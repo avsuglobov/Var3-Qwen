@@ -12,9 +12,9 @@ import { useUi } from "@/lib/stores/ui-store";
 /**
  * Верхняя панель («Тёплой редакции»; правка приёмки этапа 12): поиск, точка состояния
  * каналов (п.1.2 — видимая нейтральная точка с поповером), колокольчик, аватар.
- * П.1.1: аватар «A» открывает ТО ЖЕ личное меню профиля, что и подвал сайдбара —
- * один компонент (ProfileMenu), без дублирования кода; поповер «Агенты N/M» на аватаре
- * больше нет — строка «Агенты N из M» живёт в поповере состояния каналов.
+ * Личное меню профиля имеет единственный интерактивный вход — аватар справа в Topbar;
+ * sidebar footer сохраняет только статическую идентификацию пользователя. Поповер
+ * «Агенты N/M» на аватаре отсутствует — статус живёт в поповере состояния каналов.
  * П.1.3: одновременно открыт только один оверлей шапки (общий headerOverlay в ui-store).
  */
 export function Topbar() {
@@ -39,15 +39,22 @@ export function Topbar() {
       <button
         type="button"
         onClick={() => setPalette(true)}
-        // имя содержит видимый текст + шорткат подряд и без скобок (axe label-content-name-mismatch:
-        // токены «лидам Ctrl K» должны идти в имени неразрывно, скобки axe вырезает)
-        aria-label={`${ru.search.placeholder} ${shortcut} — открыть палитру команд`}
+        aria-label={ru.search.placeholder + " " + shortcut + " — открыть палитру команд"}
         data-testid="command-palette-trigger"
-        className="transition-ui flex h-[var(--control-touch-target)] min-w-0 max-w-[440px] sm:h-9 flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[length:var(--text-sm)] text-muted-foreground hover:border-border-strong"
+        className="transition-ui hidden h-[var(--control-touch-target)] min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[length:var(--text-sm)] text-muted-foreground hover:border-border-strong min-[480px]:flex sm:h-9"
       >
         <Search className="size-[var(--control-icon-size)] shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{ru.search.placeholder}</span>
         <kbd aria-hidden data-key className="hidden shrink-0 rounded-sm border border-border px-1.5 text-xs sm:inline">{shortcut}</kbd>
+      </button>
+      <button
+        type="button"
+        onClick={() => setPalette(true)}
+        aria-label={ru.search.placeholder + " — открыть палитру команд"}
+        data-testid="command-palette-trigger-mobile"
+        className="transition-ui flex min-h-[var(--control-touch-target)] min-w-[var(--control-touch-target)] shrink-0 items-center justify-center rounded-sm border border-border bg-card text-muted-foreground hover:border-border-strong min-[480px]:hidden"
+      >
+        <Search className="size-[var(--control-icon-size)]" aria-hidden />
       </button>
 
       <div className="ml-auto flex shrink-0 items-center gap-3">
@@ -55,7 +62,7 @@ export function Topbar() {
         <NotificationBell label={ru.topbar.notifications} />
         {/* П.1.2: видимая нейтральная точка состояния каналов с поповером (каналы, «Агенты N из M») */}
         <ChannelStatusDot />
-        {/* П.1.1: тот же профиль, что в подвале сайдбара (один компонент ProfileMenu) */}
+        {/* Единственный интерактивный вход в личное меню — правый верхний аватар. */}
         <ProfileMenu align="end" testId="topbar-avatar" ownerId="topbar" triggerClassName="inline-flex min-h-[var(--control-touch-target)] min-w-[var(--control-touch-target)] items-center justify-center">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-xs font-semibold" role="img" aria-label={ru.topbar.demoUser}>
             {ru.topbar.demoMonogram}

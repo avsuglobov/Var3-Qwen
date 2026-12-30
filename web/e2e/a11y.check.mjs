@@ -121,7 +121,7 @@ async function main() {
   }
   await setTheme("light"); await go("overview");
   // тема — в личном меню аватара (этап 3); сканируем само меню темы
-  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=topbar-avatar]").click();
   await page.waitForSelector("[role=menu]");
   check("inert-фон: при открытом меню корень приложения inert (дублируем aria-hidden Radix)", await page.evaluate(() => document.querySelector("[data-app-root]").inert === true));
   for (const x of await axeScan()) ovBad[`меню темы ${x.id}×${x.n}`] = `${x.impact || "-"}: ${x.sample.join(" | ")}`;
@@ -217,12 +217,17 @@ async function main() {
   }
   check("меню «Создать»: Escape возвращает фокус на триггер", createMenuRestored);
 
-  const profileTrigger = page.locator('[data-testid="nav-avatar-menu"]');
+  const profileTrigger = page.locator('[data-testid="topbar-avatar"]');
   await profileTrigger.click();
   const profileMenu = page.getByRole("menu").first();
   await profileMenu.waitFor({ state: "visible" });
   const profileMenuFocus = await profileMenu.evaluate((el) => el.contains(document.activeElement));
   check("личное меню: фокус переходит внутрь меню", profileMenuFocus);
+  const profileTriggerBox = await profileTrigger.boundingBox();
+  const profileMenuBox = await profileMenu.boundingBox();
+  check("личное меню: позиционирование под верхним правым триггером",
+    !!profileTriggerBox && !!profileMenuBox && profileMenuBox.y >= profileTriggerBox.y + profileTriggerBox.height - 2 && profileMenuBox.x + profileMenuBox.width <= 1440,
+    JSON.stringify({ profileTriggerBox, profileMenuBox }));
   const profileMenuAxe = await axeScan();
   const profileMenuUnexpected = profileMenuAxe.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
   check("личное меню: нет дополнительных axe-нарушений в overlay-контексте", profileMenuUnexpected.length === 0,
@@ -328,6 +333,57 @@ async function main() {
     mobileChrome.visible && mobileChrome.navHeight >= 56 && mobileChrome.minItemHeight >= 44 && mobileChrome.channelsDotHeight >= 44, JSON.stringify(mobileChrome));
   check("mobile safe-area: viewport-fit=cover и нижний отступ контента сохранены",
     mobileChrome.viewportFit && mobileChrome.contentBottomPadding >= 72, JSON.stringify(mobileChrome));
+
+  // ---------- compact mobile search: visible icon trigger, full-width top-third palette and focus return
+  const mobileSearchTrigger = page.getByTestId("command-palette-trigger-mobile");
+  const mobileHeaderState = await page.locator("header").evaluate((el) => {
+    const trigger = document.querySelector('[data-testid="command-palette-trigger-mobile"]');
+    const desktop = document.querySelector('[data-testid="command-palette-trigger"]');
+    const rect = trigger.getBoundingClientRect();
+    return { width: el.clientWidth, scrollWidth: el.scrollWidth, mobileVisible: getComputedStyle(trigger).display !== "none", desktopVisible: getComputedStyle(desktop).display !== "none", searchWidth: rect.width, searchHeight: rect.height };
+  });
+  check("mobile header <480px: компактный поиск видим, desktop trigger скрыт, нет horizontal overflow",
+    mobileHeaderState.mobileVisible && !mobileHeaderState.desktopVisible && mobileHeaderState.searchWidth >= 44 && mobileHeaderState.searchHeight >= 44 && mobileHeaderState.scrollWidth <= mobileHeaderState.width,
+    JSON.stringify(mobileHeaderState));
+  await mobileSearchTrigger.click();
+  const mobilePalette = page.getByRole("dialog");
+  await mobilePalette.waitFor({ state: "visible" });
+  const mobilePaletteGeometry = await mobilePalette.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const input = el.querySelector("input");
+    const list = el.querySelector("[cmdk-list]");
+    const inputRect = input && input.getBoundingClientRect();
+    const listRect = list && list.getBoundingClientRect();
+    return { top: rect.top, left: rect.left, right: rect.right, width: rect.width, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, inputBeforeList: !!inputRect && !!listRect && inputRect.bottom <= listRect.top + 1 };
+  });
+  check("mobile search: palette spans viewport, centered horizontally in upper third, input precedes results",
+    mobilePaletteGeometry.width >= mobilePaletteGeometry.viewportWidth - 40 &&
+    mobilePaletteGeometry.left >= 0 && mobilePaletteGeometry.right <= mobilePaletteGeometry.viewportWidth &&
+    Math.abs((mobilePaletteGeometry.left + mobilePaletteGeometry.right) / 2 - mobilePaletteGeometry.viewportWidth / 2) <= 2 &&
+    mobilePaletteGeometry.top <= mobilePaletteGeometry.viewportHeight / 3 && mobilePaletteGeometry.inputBeforeList,
+    JSON.stringify(mobilePaletteGeometry));
+  await page.keyboard.press("Escape");
+  await mobilePalette.waitFor({ state: "hidden" });
+  check("mobile search: Escape closes palette and restores focus to compact trigger",
+    await mobileSearchTrigger.evaluate((el) => document.activeElement === el));
+
+  // ---------- mobile burger routes activate only the «Меню» tab
+  await go("integrations");
+  const menuRouteState = await page.locator('[data-testid="mobile-tabbar"]').evaluate((nav) => {
+    const active = [...nav.querySelectorAll('[aria-current="true"]')];
+    return { count: active.length, activeId: active[0]?.getAttribute("data-testid") ?? null };
+  });
+  check("mobile navigation: /integrations activates only «Меню»", menuRouteState.count === 1 && menuRouteState.activeId === "tabbar-menu", JSON.stringify(menuRouteState));
+  await go("agents/ag-rop");
+  const agentRouteState = await page.locator('[data-testid="mobile-tabbar"]').evaluate((nav) => {
+    const active = [...nav.querySelectorAll('[aria-current="true"]')];
+    return { count: active.length, activeId: active[0]?.getAttribute("data-testid") ?? null };
+  });
+  check("mobile navigation: /agents/* activates only «Меню»", agentRouteState.count === 1 && agentRouteState.activeId === "tabbar-menu", JSON.stringify(agentRouteState));
+  await go("overview");
+  check("mobile navigation: /overview restores the Overview active tab",
+    (await page.locator('[data-testid="tabbar-overview"]').getAttribute("aria-current")) === "true" &&
+    !(await page.locator('[data-testid="tabbar-menu"]').getAttribute("aria-current")));
 
   // ---------- CRM Kanban horizontal scrolling remains keyboard reachable
   await go("crm");

@@ -370,20 +370,20 @@ async function main() {
   // ---------- переключатель темы («Тёплая редакция», этап 3: живёт в личном меню аватара, не в шапке)
   await setTheme("light"); await go("overview");
   check("переключатель: в шапке отдельной кнопки темы больше нет", (await page.locator("header button[aria-label='Переключить тему']").count()) === 0);
-  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=topbar-avatar]").click();
   await page.waitForSelector("[role=menu]");
   await page.getByRole("menuitemradio", { name: "Тёмная" }).click();
   check("переключатель: «Тёмная» в личном меню ставит класс dark", await page.evaluate(() => document.documentElement.classList.contains("dark")));
   await page.reload({ waitUntil: "networkidle" });
   check("переключатель: выбор сохраняется, после перезагрузки тёмная без мигания", (await page.evaluate(() => window.__cls)).includes("dark"));
-  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=topbar-avatar]").click();
   await page.waitForSelector("[role=menu]");
   await page.getByRole("menuitemradio", { name: "Системная" }).click();
 
   // ---------- местные часы (раунд 3; этап 10 A3: часы — в личном меню аватара, в шапке их больше нет)
   await setTheme("light"); await go("overview");
   check("этап 10 A3: в шапке часов нет (LocalClock переехал в личное меню аватара)", (await page.locator("header.sticky [aria-label='Местное время']").count()) === 0);
-  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=topbar-avatar]").click();
   await page.waitForSelector("[role=menu]");
   const clock = page.locator('[aria-label="Местное время"]');
   await clock.waitFor({ state: "visible", timeout: 8000 });
@@ -455,7 +455,7 @@ async function main() {
   check("R6 D: свёрнутый — точка-индикатор на иконке при наличии событий", (await page.locator("[data-testid=nav-dot]").count()) >= 1);
   // «Тёплой редакции»: «Состояние» из сайдбара перенесено в точку шапки; свёрнутый — только аватар с меню
   // П.1.2 этапа 12: точка состояния каналов — видимая нейтральная точка в шапке (в обеих темах)
-  check("R6 D: свёрнутый — колонки точек состояния нет; в шапке видимая точка состояния каналов, личное меню на аватаре", (await page.locator("[data-testid=nav-status-dots]").count()) === 0 && (await page.locator("[data-testid=channels-dot-mark]").count()) === 1 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1 && (await page.locator("[data-testid=nav-avatar-menu]").count()) === 1);
+  check("R6 D: свёрнутый — колонки точек состояния нет; в шапке видимая точка состояния каналов, личное меню на аватаре", (await page.locator("[data-testid=nav-status-dots]").count()) === 0 && (await page.locator("[data-testid=channels-dot-mark]").count()) === 1 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1);
   check("п.3.2 этапа 12: в свёрнутом сайдбаре у пункта есть title-подсказка (только для пункта под курсором)", (await page.locator("[data-testid=nav-item][data-nav-id=dialogs]").getAttribute("title")) === "Диалоги");
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
   // Развёрнутый: у пункта «Диалоги» title-подсказки нет (п.3.2 этапа 12: только свёрнутый сайдбар)
@@ -478,7 +478,7 @@ async function main() {
   // ---------- редактор меню (раунд 3): переименование, клавиатурное перемещение, мышь между группами, сброс
   // «Настроить меню» живёт в личном меню аватара («Тёплая редакция»: иконки внизу заменены меню)
   await go("crm");
-  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=topbar-avatar]").click();
   await page.locator("[data-testid=nav-personal-edit-menu]").click();
   // переименовать группу «Ещё» → «Заказчики» (Enter сохраняет)
   await page.getByRole("button", { name: "Переименовать: Ещё" }).click();
@@ -522,7 +522,7 @@ async function main() {
   const afterReload = await navState();
   check("меню: порядок и названия сохранились после перезагрузки", afterReload.groups.includes("Заказчики") && afterReload.items.slice(0, 4).join(",") === "Диалоги,Снабжение,Обзор,CRM", JSON.stringify({ groups: afterReload.groups, items: afterReload.items.slice(0, 5) }));
   // «Сбросить» с подтверждением возвращает исходное состояние
-  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=topbar-avatar]").click();
   await page.locator("[data-testid=nav-personal-edit-menu]").click();
   await page.getByRole("button", { name: "Сбросить", exact: true }).click();
   await page.getByRole("button", { name: "Сбросить" }).last().click();
@@ -530,24 +530,32 @@ async function main() {
   const reset = await navState();
   check("меню: «Сбросить» возвращает исходное состояние", reset.groups.includes("Ещё") && !reset.groups.includes("Заказчики") && reset.items.slice(0, 4).join(",") === "Обзор,Диалоги,CRM,Задачи", JSON.stringify({ groups: reset.groups, items: reset.items.slice(0, 4) }));
 
-  // ---------- п.1.5 этапа 12: один вход в профиль, один оверлей шапки одновременно
+  // ---------- п.1.5: единый профильный вход в верхней правой части шапки
   await go("overview");
-  // подвал сайдбара и аватар шапки открывают ОДНО и то же меню (один компонент)
-  await page.locator("[data-testid=nav-avatar-menu]").click();
+  const sidebarIdentity = await page.locator("[data-testid=nav-profile]").evaluate((el) => ({
+    visible: el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0,
+    interactive: !!el.querySelector("button, a, [tabindex]:not([tabindex='-1'])"),
+    text: el.textContent.replace(/\s+/g, " ").trim()
+  }));
+  check("профиль сайдбара: identity-информация остаётся видимой, но не дублирует интерактивное меню",
+    sidebarIdentity.visible && !sidebarIdentity.interactive && sidebarIdentity.text.length > 0, JSON.stringify(sidebarIdentity));
+  check("профиль: один интерактивный триггер расположен в Topbar",
+    (await page.locator("[data-testid=topbar-avatar]").count()) === 1 && (await page.locator("[data-testid=nav-avatar-menu]").count()) === 0);
+  const profileTrigger = page.locator("[data-testid=topbar-avatar]");
+  await profileTrigger.click();
   await page.locator("[data-testid=nav-personal-help]").waitFor({ state: "visible", timeout: 5000 });
-  const fromSidebar = (await page.locator("[role=menu]").innerText()).replace(/\s+/g, " ");
-  const clockInSidebarMenu = (await page.locator("[role=menu] [aria-label='Местное время']").count()) === 1;
+  const profileMenuText = (await page.locator("[role=menu]").innerText()).replace(/\s+/g, " ");
+  const profileClock = (await page.locator("[role=menu] [aria-label='Местное время']").count()) === 1;
+  const triggerBox = await profileTrigger.boundingBox();
+  const menuBox = await page.getByRole("menu").boundingBox();
+  check("профиль: меню раскрывается под правым верхним триггером без выхода за viewport",
+    !!triggerBox && !!menuBox && menuBox.y >= triggerBox.y + triggerBox.height - 2 && menuBox.x + menuBox.width <= 1440,
+    JSON.stringify({ triggerBox, menuBox }));
+  check("профиль: меню содержит часы, настройки, справку, тему, настройку меню и выход",
+    profileClock && /Настройки/.test(profileMenuText) && /Справка/.test(profileMenuText) && /Тема оформления/.test(profileMenuText) && /Настроить меню/.test(profileMenuText) && /Выйти/.test(profileMenuText),
+    profileMenuText.slice(0, 160));
   await page.keyboard.press("Escape");
-  check("п.1.5: меню из подвала сайдбара содержит часы, Настройки, Справку, Тему, Настроить меню, Выйти", clockInSidebarMenu && /Настройки/.test(fromSidebar) && /Справка/.test(fromSidebar) && /Тема оформления/.test(fromSidebar) && /Настроить меню/.test(fromSidebar) && /Выйти/.test(fromSidebar), fromSidebar.slice(0, 120));
-  await page.locator("[data-testid=topbar-avatar]").click();
-  await page.locator("[data-testid=nav-personal-help]").waitFor({ state: "visible", timeout: 5000 });
-  const fromAvatar = (await page.locator("[role=menu]").innerText()).replace(/\s+/g, " ");
-  const clockInAvatarMenu = (await page.locator("[role=menu] [aria-label='Местное время']").count()) === 1;
-  check("п.1.5: аватар «A» открывает то же меню (те же пункты и часы, один компонент)", fromAvatar === fromSidebar && clockInAvatarMenu, fromAvatar.slice(0, 120));
-  // п.1.3: одновременно открыт только один оверлей шапки. Модальное меню Radix закрывается
-  // по Escape или по клику вне; панель колокольчика — по смене оверлея (открытие точек каналов).
-  await page.keyboard.press("Escape");
-  check("п.1.3: Escape закрыл меню профиля", (await page.locator("[role=menu]").count()) === 0);
+  check("профиль: Escape закрывает меню и оставляет единственный overlay закрытым", (await page.locator("[role=menu]").count()) === 0);
   // П.2.1 этапа 13: число непрочитанных — бейджем на колокольчике (цифра, нейтральный;
   // есть срочные непрочитанные — цвет «опасность»), до 9 — число, дальше «9+»
   const badge = await page.evaluate(() => {

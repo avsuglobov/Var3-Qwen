@@ -116,7 +116,7 @@ export function CommandPalette() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent showClose={false} className="overflow-hidden p-0">
+      <DialogContent showClose={false} className="top-[18%] w-[calc(100vw-24px)] max-w-[640px] translate-y-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">{ru.search.dialogTitle}</DialogTitle>
         <DialogDescription className="sr-only">{ru.search.placeholder}</DialogDescription>
         <Command filter={rankItem} shouldFilter={true}>

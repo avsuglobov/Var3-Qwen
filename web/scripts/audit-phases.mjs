@@ -442,7 +442,7 @@ async function phaseP2() {
   await settle(page);
   await shot(page, { section: "shell", name: "menu-create-dropdown", env: "A", modal: true, state: "dropdown" });
   await page.keyboard.press("Escape").catch(() => {});
-  await page.locator("[data-testid=nav-profile], aside button:has-text('admin'), aside button:has-text('Настроить меню')").first().click().catch(() => {});
+  await page.locator("[data-testid=topbar-avatar]").click().catch(() => {});
   await settle(page);
   await shot(page, { section: "shell", name: "menu-profile", env: "A", modal: true, state: "dropdown" });
   await page.keyboard.press("Escape").catch(() => {});

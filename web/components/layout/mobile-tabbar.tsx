@@ -6,6 +6,7 @@ import { CheckSquare, Columns3, LayoutDashboard, Menu, MessagesSquare } from "lu
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
 import { cn } from "@/lib/utils";
+import { getMobileTabbarActiveId } from "@/lib/mobile-tabbar";
 
 /**
  * Нижняя панель навигации на мобильных (этап 8 «Тёплой редакции», брейкпоинт <lg): пять
@@ -19,6 +20,7 @@ import { cn } from "@/lib/utils";
 export function MobileTabbar() {
   const pathname = usePathname();
   const setMobileNav = useUi((s) => s.setMobileNav);
+  const activeTabId = getMobileTabbarActiveId(pathname);
 
   const tabs = [
     { id: "overview", label: "Обзор", icon: LayoutDashboard, href: "/overview" },
@@ -35,7 +37,7 @@ export function MobileTabbar() {
       style={{ height: "calc(56px + env(safe-area-inset-bottom, 0px))", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
       {tabs.map((t) => {
-        const active = pathname === t.href || pathname.startsWith(`${t.href}/`);
+        const active = activeTabId === t.id;
         const Icon = t.icon;
         return (
           <Link
@@ -56,10 +58,11 @@ export function MobileTabbar() {
       <button
         type="button"
         data-testid="tabbar-menu"
+        aria-current={activeTabId === "menu" ? "true" : undefined}
         onClick={() => setMobileNav(true)}
-        className="transition-ui flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+        className={cn("transition-ui flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs", activeTabId === "menu" ? "text-accent" : "text-muted-foreground hover:text-foreground")}
       >
-        <Menu className="size-5" aria-hidden />
+        <Menu className={cn("size-5", activeTabId === "menu" && "text-accent")} aria-hidden />
         <span>{ru.nav.tabbarMenu}</span>
       </button>
     </nav>

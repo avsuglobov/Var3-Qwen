@@ -9,7 +9,7 @@ import { SidebarBottom } from "@/components/layout/sidebar-bottom";
 /**
  * Тело сайдбара (R6, блок B) — единый компонент для десктопного aside и мобильной шторки:
  * бренд, «Создать», навигация с индикаторами, режим редактирования меню (когда включён)
- * и закреплённый нижний блок (настройка, пробный период, личное меню на аватаре).
+ * и закреплённый нижний блок (прогресс, Workspace selector и статическая identity).
  * Один набор данных (useNavIndicators вызывается внутри компонентов), один и тот же вид.
  */
 export function SidebarBody({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {

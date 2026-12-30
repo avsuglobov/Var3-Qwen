@@ -3,7 +3,6 @@
 import { useAuthStatus } from "@/lib/api/hooks";
 import { userRoleLabel } from "@/lib/constants";
 import { useNavIndicators } from "@/lib/hooks/use-nav-indicators";
-import { ProfileMenu } from "@/components/layout/profile-menu";
 import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
 import { ru } from "@/lib/i18n/ru";
 import { cn } from "@/lib/utils";
@@ -16,14 +15,11 @@ import { cn } from "@/lib/utils";
  *     Скрыта при N = M.
  *  b. Переключатель компании (WorkspaceSwitcher): активное Workspace и lifecycle из /api/workspaces.
  *  c. «Пробный период · N дн.» и ссылка «Тариф».
- *  d. Личное меню (аватар) — ОДИН компонент с шапкой (ProfileMenu, правка приёмки этапа 12
- *     п.1.1): местные часы, «Настройки» (кроме наблюдателя), «Справка», выбор темы
- *     (Системная/Светлая/Тёмная), «Настроить меню», «Выйти». Признак демо-режима живёт в
- *     самом меню. Имя и роль: если подпись роли совпадает с именем («Администратор» в
- *     открытом режиме) — показывается один раз (правка приёмки 2.7).
- * Свёрнутый режим: только аватар; личное меню доступно и оттуда.
+ *  d. Статическая идентификация пользователя (имя/роль); интерактивное личное меню
+ *     доступно только из верхнего правого аватара в Topbar.
+ * Свёрнутый режим: компактный аватар с доступным текстовым именем.
  */
-export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+export function SidebarBottom({ collapsed = false }: { collapsed?: boolean; onNavigate?: () => void }) {
   const indicators = useNavIndicators();
   const auth = useAuthStatus();
   const user = auth.data?.user;
@@ -61,31 +57,23 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
         </>
       ) : null}
 
-      {/* c. Личное меню: тот же ProfileMenu, что у аватара шапки (п.1.1) */}
-      <div className={cn("flex items-center px-3 py-3", collapsed && "justify-center px-0")} data-testid="nav-profile">
-        <ProfileMenu
-          align={collapsed ? "center" : "start"}
-          onNavigate={onNavigate}
-          testId="nav-avatar-menu"
-          ownerId="sidebar"
-          triggerClassName={cn("flex w-full items-center gap-2.5", collapsed && "justify-center")}
+      {/* Идентификация пользователя остаётся в сайдбаре; интерактивное личное меню — только в Topbar. */}
+      <div className={cn("flex items-center gap-2.5 px-3 py-3", collapsed && "justify-center px-0")} data-testid="nav-profile">
+        <span
+          className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-accent-soft text-xs font-semibold text-foreground"
+          aria-hidden
+          data-testid="nav-avatar"
         >
-          <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-accent-soft text-xs font-semibold text-foreground"
-            aria-hidden
-            data-testid="nav-avatar"
-          >
-            {initials}
+          {initials}
+        </span>
+        {!collapsed ? (
+          <span className="min-w-0 flex-1 leading-tight text-left">
+            <span className="block truncate text-[13px] font-medium">{name}</span>
+            {showRole ? <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span> : null}
           </span>
-          {!collapsed ? (
-            <span className="min-w-0 flex-1 leading-tight text-left">
-              <span className="block truncate text-[13px] font-medium">{name}</span>
-              {showRole ? <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span> : null}
-            </span>
-          ) : (
-            <span className="sr-only">{name}{showRole ? `, ${roleLabel}` : ""}</span>
-          )}
-        </ProfileMenu>
+        ) : (
+          <span className="sr-only">{name}{showRole ? ", " + roleLabel : ""}</span>
+        )}
       </div>
     </div>
   );
