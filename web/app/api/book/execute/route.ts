@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { executeBooking } from "@/lib/server/booking";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * Подтверждение брони ИИ-сотрудника менеджером (Волна 2, Шаг 7): POST /api/book/execute
@@ -30,6 +31,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!body.success) {
       throw new ApiError("validation", `Некорректная бронь: ${body.error.issues[0]?.message ?? "проверьте поля"}`);
     }
+    await assertTenantSideEffectAllowed();
     const result = await executeBooking({
       date: body.data.date,
       time: body.data.time,
