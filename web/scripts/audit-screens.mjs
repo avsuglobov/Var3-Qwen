@@ -238,7 +238,7 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
     const message = m.text();
     // Auth-gate requests before a role session is established are expected bootstrap noise.
     // Keep every other console error, and keep 401/403 probes when no login bootstrap is active.
-    if (page._audit?.authBootstrap && /Failed to load resource:.*\\b(?:401|403)\\b/.test(message)) return;
+    if (page._audit?.authBootstrap && /Failed to load resource:.*(?:401|403)/.test(message)) return;
     consoleProblems.push(m.type() + ": " + message.slice(0, 200));
   });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
