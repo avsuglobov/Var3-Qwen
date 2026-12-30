@@ -4,8 +4,9 @@ import { invoiceByPayToken, PAY_TOKEN_RE } from "@/lib/server/billing";
 import { paymentsEnabled, readPaymentsBlock, recordPaymentsError, yookassaCreatePayment } from "@/lib/server/billing/yookassa";
 import { limit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/server/store";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * POST /api/pay/<токен>/start — ПУБЛИЧНЫЙ маршрут страницы оплаты /pay/<токен> (Волна 4,
@@ -34,22 +35,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     if (!PAY_TOKEN_RE.test(token)) {
       return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
     }
-    const invoice = await invoiceByPayToken(token);
-    if (!invoice) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
-    if (invoice.status === "paid") return Response.json({ error: "validation", message: "Счёт уже оплачен" }, { status: 409, headers: { "cache-control": "no-store" } });
-    if (invoice.status === "cancelled") return Response.json({ error: "validation", message: "Счёт отменён" }, { status: 409, headers: { "cache-control": "no-store" } });
-
-    const wsId = await publicRouteWorkspace("pay", token);
-    if (!wsId) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
+    const identity = await publicRouteTenantIdentity("pay", token);
+    if (!identity) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
     const start = async (): Promise<Response> => {
-      const block = readPaymentsBlock();
-      if (!block || !paymentsEnabled()) {
-        return Response.json({ error: "unavailable", message: "Онлайн-оплата не подключена — заплатите переводом по реквизитам на странице счёта" }, { status: 503, headers: { "cache-control": "no-store" } });
-      }
-      // Возврат клиента — на страницу оплаты (статус обновится после вебхука; кнопка «Статус платежа»).
-      const origin = new URL(req.url).origin;
-      const returnUrl = `${origin}/pay/${token}`;
       try {
+        const invoice = await invoiceByPayToken(token);
+        if (!invoice) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
+        if (invoice.status === "paid") return Response.json({ error: "validation", message: "Счёт уже оплачен" }, { status: 409, headers: { "cache-control": "no-store" } });
+        if (invoice.status === "cancelled") return Response.json({ error: "validation", message: "Счёт отменён" }, { status: 409, headers: { "cache-control": "no-store" } });
+        const block = readPaymentsBlock();
+        if (!block || !paymentsEnabled()) {
+          return Response.json({ error: "unavailable", message: "Онлайн-оплата не подключена — заплатите переводом по реквизитам на странице счёта" }, { status: 503, headers: { "cache-control": "no-store" } });
+        }
+        const origin = new URL(req.url).origin;
+        const returnUrl = `${origin}/pay/${token}`;
+        await assertTenantSideEffectAllowed();
         const payment = await yookassaCreatePayment(
           block,
           {
@@ -64,8 +64,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
         if (payment.status !== "pending" || !confirmationUrl) {
           throw new ApiError("unavailable", "ЮKassa не вернула адрес подтверждения оплаты");
         }
-        // Связка платежа со счётом — для вебхука: оплата подтверждается только когда
-        // payment.id совпадает с записанным на счёте (перебор чужих платежей не работает).
+        await assertTenantSideEffectAllowed();
         const now = new Date().toISOString().slice(0, 16).replace("T", " ");
         await (await import("@/lib/server/store")).getServerStore().api.invoices.update(invoice.id, {
           payPaymentId: payment.id,
@@ -78,7 +77,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
         return Response.json({ error: "provider", message }, { status: 502, headers: { "cache-control": "no-store" } });
       }
     };
-    return runWithWorkspace(wsId, start);
+    return runWithWorkspace(identity.workspaceId, start, { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous" });
   } catch (e) {
     return errorResponse(e);
   }
