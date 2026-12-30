@@ -226,6 +226,6 @@ CRM triggers читают данные через `getServerStore().api` тек�
 
 ## Файлы машинных результатов
 
-- `unresolved-220.json` — все 220 edge records и классификация.
-- `tenant-isolation-evidence.json` — coverage matrix и проверенные PG16/PG17 acceptance artifacts.
-- `summary.json` — агрегированные числа и findings.
+- `unresolved-220.json.gz` — gzip-compressed JSON со всеми 220 edge records и классификацией; распаковать командой `gzip -d unresolved-220.json.gz`.
+- Coverage matrix и PG16/PG17 acceptance evidence приведены в этом отчёте.
+- Агрегированные числа и findings приведены в Executive summary и разделе 3.
