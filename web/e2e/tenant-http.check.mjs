@@ -764,6 +764,11 @@ try {
         res.end("retryable temporary failure");
         return;
       }
+      if (pathname.startsWith("/crm-fail/")) {
+        res.statusCode = 503;
+        res.end("Tenant CRM receiver temporarily unavailable");
+        return;
+      }
       if (pathname.startsWith("/crm-a/") || pathname.startsWith("/crm-b/")) {
         const method = pathname.split("/").pop();
         const result = method === "crm.contact.add" ? (pathname.startsWith("/crm-a/") ? 1101 : 3101)
@@ -887,6 +892,44 @@ try {
   const crmLeadCallsAfterReplay = receiverRequests.filter((r) => r.path === "/crm-a/crm.lead.add").length;
   check("manual CRM replay adds only a timeline note and does not create a duplicate lead",
     crmReplayA.status === 200 && crmLeadCallsAfterReplay === 1);
+
+  const crmFailureConfigA = await json("PUT", "/api/crm/config", {
+    crm: { provider: "bitrix24", triggerMode: "on_lead_or_booking", webhookUrl: receiverUrl("/crm-fail") }
+  }, { cookie: cookieA });
+  const crmFailureName = `CRM failure Tenant A ${suffix}`;
+  const crmFailureBooking = await json("POST", `/api/book/${wsA}`, {
+    date: bookingDate, time: "18:00", name: crmFailureName, contact: "crm-failure@example.invalid"
+  });
+  const crmFailureBody = await crmFailureBooking.json().catch(() => ({}));
+  let crmFailureLead = null;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const response = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+    const leads = await response.json().catch(() => []);
+    crmFailureLead = leads.find((lead) => lead.id === crmFailureBody.leadId) ?? null;
+    if (crmFailureLead?.crmSync?.status === "error") break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  check("CRM receiver failure is recorded only on the originating Tenant lead",
+    crmFailureConfigA.status === 200 && crmFailureBooking.status === 200 &&
+      crmFailureLead?.crmSync?.status === "error" && !crmFailureLead.crmSync.externalId);
+
+  const crmRecoveryConfigA = await json("PUT", "/api/crm/config", {
+    crm: { provider: "bitrix24", triggerMode: "on_lead_or_booking", webhookUrl: receiverUrl("/crm-a") }
+  }, { cookie: cookieA });
+  const crmRecoveryA = await json("POST", "/api/crm/sync", { leadId: crmFailureBody.leadId }, { cookie: cookieA });
+  const crmRecoveryBody = await crmRecoveryA.json().catch(() => ({}));
+  let crmRecoveredLead = null;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const response = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+    const leads = await response.json().catch(() => []);
+    crmRecoveredLead = leads.find((lead) => lead.id === crmFailureBody.leadId) ?? null;
+    if (crmRecoveredLead?.crmSync?.status === "synced") break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  check("CRM manual recovery retries a failed Tenant-local sync without affecting Tenant B",
+    crmRecoveryConfigA.status === 200 && crmRecoveryA.status === 200 && crmRecoveryBody.ok === true &&
+      crmRecoveredLead?.crmSync?.status === "synced" &&
+      !crmRecoveredLead.crmSync.externalId?.includes("tenant-b"));
 
   const outboundConfigA = await json("PUT", "/api/outbound", {
     url: receiverUrl("/export-a"), secret: "export-secret-a", intervalHours: 0
