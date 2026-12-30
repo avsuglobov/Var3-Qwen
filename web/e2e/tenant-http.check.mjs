@@ -586,10 +586,12 @@ try {
   }
   const searchBResponse = await json("GET", `/api/search?q=${encodeURIComponent(`Widget visitor A ${suffix}`)}&type=lead&limit=10`, undefined, { cookie: cookieB });
   const searchBBody = await searchBResponse.json().catch(() => ({ results: [] }));
-  check("public search returns Tenant A document only inside A; B sees no result or count side-channel",
+  check("public search returns Tenant A document only inside A; B sees no result, snippet or metadata side-channel",
     searchAResponse.status === 200 && (searchABody.results || []).some((item) => item.title === `Widget visitor A ${suffix}`) &&
       searchBResponse.status === 200 && (searchBBody.results || []).length === 0 &&
-      !("total" in searchBBody) && !("count" in searchBBody),
+      !JSON.stringify(searchBBody).includes(`Widget visitor A ${suffix}`) &&
+      !("total" in searchBBody) && !("count" in searchBBody) &&
+      !("facets" in searchBBody) && !("metadata" in searchBBody),
     "A=" + (searchABody.results || []).length + ", B=" + (searchBBody.results || []).length);
   const [parallelSearchA, parallelSearchB] = await Promise.all([
     json("GET", `/api/search?q=${encodeURIComponent(`Widget visitor A ${suffix}`)}&type=lead&limit=1`, undefined, { cookie: cookieA }),
@@ -626,6 +628,23 @@ try {
   }
   const rateTokenA = rateMapping.rows[0]?.key ? String(rateMapping.rows[0].key).slice("aiws-route:rate:".length) : "";
   check("CSAT rate token is durably mapped to Tenant A Workspace", /^rt-[a-f0-9]{24}$/.test(rateTokenA));
+
+  const ratePageA = await fetch(`${base}/rate/${rateTokenA}?workspaceId=${wsB}`, {
+    headers: { "x-workspace": wsB, "x-tenant-id": tenantB }
+  });
+  const ratePageAHtml = await ratePageA.text();
+  check("GET /rate/<token A> renders the real public page from approved Tenant A mapping despite forged Tenant B headers",
+    ratePageA.status === 200 && ratePageAHtml.includes("Оценка качества"),
+    "status=" + ratePageA.status);
+  const unknownRatePage = await fetch(`${base}/rate/rt-000000000000000000000000`);
+  check("GET /rate/<unknown token> returns 404 instead of rendering a default/global page",
+    unknownRatePage.status === 404, "status=" + unknownRatePage.status);
+
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE tenant_id=$1", [tenantA]);
+  const revokedRatePage = await fetch(`${base}/rate/${rateTokenA}`);
+  check("GET /rate/<token A> fails closed after Tenant A mapping revocation",
+    revokedRatePage.status === 404, "status=" + revokedRatePage.status);
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
 
   const rateStateA = await json("GET", `/api/rate/${rateTokenA}?workspaceId=${wsB}`, undefined, {
     "x-workspace": wsB, "x-tenant-id": tenantB
