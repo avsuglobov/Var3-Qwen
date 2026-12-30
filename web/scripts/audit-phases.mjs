@@ -187,6 +187,7 @@ async function provisionAuditTenant(cookie) {
   if (!switched.ok) {
     throw new Error("workspace switch → " + switched.status + " " + (await switched.text()).slice(0, 160));
   }
+  return { tenantId, workspaceId, adminUserId: userId };
 }
 
 async function adminSession(page) {
@@ -225,6 +226,8 @@ async function adminSession(page) {
     if (!switched.ok) throw new Error("browser workspace switch → " + switched.status);
     await page.reload({ waitUntil: "networkidle" });
   }
+  // Discard only pre-auth/bootstrap responses collected while the login gate was active.
+  if (page._audit?.failed) page._audit.failed.length = 0;
   await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
   // диагностика этапа 12: стабильный FAIL «гейта нет» — смотрим фактическое состояние
   const dbgGate = await page.locator("[data-testid=auth-gate]").count();
@@ -238,11 +241,62 @@ async function prepareEnvA({ users = true, demo = true } = {}) {
   swapData(null);
   await startServer();
   const cookie = await bootstrapAdmin();
-  await provisionAuditTenant(cookie);
+  const tenantFixture = await provisionAuditTenant(cookie);
   if (demo) { const r = await fetch(BASE + "/api/data/demo", { method: "POST", headers: { cookie } }); if (!r.ok) throw new Error("demo → " + r.status + " " + (await r.text()).slice(0, 160)); }
-  if (users) for (const [login, role] of [["manager1", "manager"], ["viewer1", "viewer"]]) {
-    const r = await fetch(BASE + "/api/auth/users", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ login, password: "Password123", password2: "Password123", role }) });
-    if (r.status !== 201 && r.status !== 409) throw new Error("users " + login + " → " + r.status);
+  if (users) {
+    const roleUsers = [];
+    for (const [login, role] of [["manager1", "manager"], ["viewer1", "viewer"]]) {
+      const response = await fetch(BASE + "/api/auth/users", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ login, password: "Password123", password2: "Password123", role })
+      });
+      if (response.status !== 201 && response.status !== 409) throw new Error("users " + login + " → " + response.status);
+      let user;
+      if (response.status === 201) {
+        user = await response.json();
+      } else {
+        const listed = await fetch(BASE + "/api/auth/users", { headers: { cookie } });
+        if (!listed.ok) throw new Error("users list → " + listed.status);
+        user = (await listed.json()).users.find((candidate) => candidate.login === login);
+      }
+      if (!user?.id) throw new Error("users " + login + " → account id is missing");
+      roleUsers.push({ userId: user.id, role });
+    }
+
+    // Global account creation is deliberately separate from Tenant/Workspace membership.
+    // Seed both durable membership edges in this disposable audit fixture; never weaken guards.
+    const { Pool } = require("pg");
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    try {
+      for (const { userId, role } of roleUsers) {
+        await pool.query(
+          `INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status, scope_generation_epoch)
+           SELECT $1, $2, 'member', 'active', generation_epoch FROM saas_tenants WHERE id = $1
+           ON CONFLICT (tenant_id, user_id) DO UPDATE
+             SET role = 'member', status = 'active', revoked_at = NULL,
+                 scope_generation_epoch = EXCLUDED.scope_generation_epoch, updated_at = now()`,
+          [tenantFixture.tenantId, userId]
+        );
+        await pool.query(
+          `INSERT INTO workspace_members (workspace_id, user_id, role)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role`,
+          [tenantFixture.workspaceId, userId, role]
+        );
+      }
+      const counts = await pool.query(
+        `SELECT
+           (SELECT count(*)::int FROM saas_tenant_memberships WHERE tenant_id = $1 AND status = 'active') AS tenant_members,
+           (SELECT count(*)::int FROM workspace_members WHERE workspace_id = $2) AS workspace_members`,
+        [tenantFixture.tenantId, tenantFixture.workspaceId]
+      );
+      if (counts.rows[0]?.tenant_members !== 3 || counts.rows[0]?.workspace_members !== 3) {
+        throw new Error("audit role fixture must contain one admin, one manager and one viewer membership");
+      }
+    } finally {
+      await pool.end();
+    }
   }
   check(`среда подготовлена (demo=${demo}, users=${users})`, true);
 }

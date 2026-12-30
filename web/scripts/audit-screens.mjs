@@ -253,6 +253,33 @@ async function loginAs(page, role) {
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
   }
+
+  // Every role must select the approved Tenant Workspace before any scoped page is audited.
+  const workspaceState = await page.evaluate(async () => {
+    const response = await fetch("/api/workspaces", { cache: "no-store" });
+    if (!response.ok) throw new Error("workspace discovery → " + response.status);
+    return response.json();
+  });
+  if (!workspaceState.activeWorkspaceId || workspaceState.activeWorkspaceId === "default") {
+    const candidateWorkspace = workspaceState.workspaces?.[0];
+    if (!candidateWorkspace?.id) {
+      throw new Error("role fixture has no approved Tenant Workspace for " + role);
+    }
+    const switched = await page.evaluate(async (workspaceId) => {
+      const response = await fetch("/api/workspaces/switch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workspaceId })
+      });
+      return { ok: response.ok, status: response.status };
+    }, candidateWorkspace.id);
+    if (!switched.ok) throw new Error("role Workspace switch → " + switched.status);
+    await page.reload({ waitUntil: "networkidle" });
+  }
+  await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
+  // The initial auth gate intentionally makes unauthenticated API requests. They are
+  // outside the authenticated screenshot baseline; post-login failures remain visible.
+  if (page._audit?.failed) page._audit.failed.length = 0;
 }
 
 const THEME_LABELS = { light: "Светлая", dark: "Тёмная" };
