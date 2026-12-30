@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { assertUiAuditDatabase, assertUiAuditFileFixture } from "../e2e/lib/ui-audit-db-safety.mjs";
 
 const ENV = { A: path.join(BASE_DIR(), "env", "A"), B: path.join(BASE_DIR(), "env", "B") };
 function BASE_DIR() { return path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "audit-output"); }
@@ -31,13 +32,18 @@ function dumpAuditPostgres() {
   }
 }
 
-function restoreAuditPostgres() {
+async function restoreAuditPostgres() {
   if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
     throw new Error("для восстановления среды A требуется PostgreSQL");
   }
   if (!existsSync(PG_SNAPSHOT) || !readFileSync(PG_SNAPSHOT).length) {
     throw new Error("не найден снимок PostgreSQL среды A: " + PG_SNAPSHOT);
   }
+  // Verify ownership again immediately before the destructive restore.
+  const { Pool } = require("pg");
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  try { await assertUiAuditDatabase(pool); }
+  finally { await pool.end(); }
   // Вызывается до startServer(): у приложения нет открытых соединений с очищаемой БД.
   execFileSync("pg_restore", [
     "--clean", "--if-exists", "--no-owner", "--no-privileges",
@@ -67,6 +73,7 @@ async function resetAuditPostgres() {
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
+    await assertUiAuditDatabase(pool);
     const tables = await pool.query(
       "SELECT to_regclass('public.workspaces') AS workspaces, to_regclass('public.saas_tenants') AS tenants"
     );
@@ -103,6 +110,7 @@ async function provisionAuditTenant(cookie) {
   let userId;
   let workspaceId;
   try {
+    await assertUiAuditDatabase(pool);
     const adminMemberships = await pool.query(
       `SELECT wm.workspace_id, wm.user_id
          FROM workspace_members wm
@@ -379,7 +387,7 @@ async function emptySubmitValidate(page, submitName) {
 }
 
 async function phaseP2() {
-  restoreAuditPostgres();
+  await restoreAuditPostgres();
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
@@ -875,6 +883,12 @@ if (!phase) { console.error("фаза не найдена: " + (resolvePhase(pro
 
 async function runPhase() {
   try {
+    const { Pool } = require("pg");
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+    try { await assertUiAuditDatabase(pool); }
+    finally { await pool.end(); }
+    const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+    assertUiAuditFileFixture({ root, dataDir: path.join(root, ".data") });
     await phase();
   } catch (error) {
     stopServer();

@@ -4,6 +4,7 @@ import { useAuthStatus } from "@/lib/api/hooks";
 import { userRoleLabel } from "@/lib/constants";
 import { useNavIndicators } from "@/lib/hooks/use-nav-indicators";
 import { ProfileMenu } from "@/components/layout/profile-menu";
+import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
 import { ru } from "@/lib/i18n/ru";
 import { cn } from "@/lib/utils";
 
@@ -13,8 +14,9 @@ import { cn } from "@/lib/utils";
  *     и ссылки «Дальше: …» — только 6 px полоска токеном primary и aria-label
  *     «Прогресс онбординга · N из M» (подробности о следующем шаге — в баннере «Обзора»).
  *     Скрыта при N = M.
- *  b. «Пробный период · N дн.» и ссылка «Тариф».
- *  c. Личное меню (аватар) — ОДИН компонент с шапкой (ProfileMenu, правка приёмки этапа 12
+ *  b. Переключатель компании (WorkspaceSwitcher): активное Workspace и lifecycle из /api/workspaces.
+ *  c. «Пробный период · N дн.» и ссылка «Тариф».
+ *  d. Личное меню (аватар) — ОДИН компонент с шапкой (ProfileMenu, правка приёмки этапа 12
  *     п.1.1): местные часы, «Настройки» (кроме наблюдателя), «Справка», выбор темы
  *     (Системная/Светлая/Тёмная), «Настроить меню», «Выйти». Признак демо-режима живёт в
  *     самом меню. Имя и роль: если подпись роли совпадает с именем («Администратор» в
@@ -53,6 +55,9 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
             </div>
           ) : null}
 
+          {/* FINDING-2: восстановлен существующий WorkspaceSwitcher на историческом месте.
+              Состояние и capabilities поступают только из серверной проекции /api/workspaces. */}
+          <WorkspaceSwitcher collapsed={collapsed} />
         </>
       ) : null}
 

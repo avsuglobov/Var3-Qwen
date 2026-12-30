@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertUiAuditDatabase, assertUiAuditFileFixture } from "./ui-audit-db-safety.mjs";
 
 const require = createRequire(import.meta.url);
 const ADMIN = { login: "admin", password: "Password123" };
@@ -16,6 +17,7 @@ export async function resetA11yFixture() {
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
+    await assertUiAuditDatabase(pool);
     const tables = await pool.query(
       "SELECT to_regclass('public.workspaces') AS workspaces, to_regclass('public.saas_tenants') AS tenants"
     );
@@ -31,8 +33,9 @@ export async function resetA11yFixture() {
   } finally {
     await pool.end();
   }
-  // Match audit-phases.mjs: clear file-backed auth/bootstrap state before starting Next.js.
-  rmSync(path.join(ROOT, ".data"), { force: true, recursive: true });
+  // Remove only this workflow run's workspace-local file fixture; reject symlinks/out-of-workspace paths.
+  const dataDir = assertUiAuditFileFixture({ root: ROOT, dataDir: path.join(ROOT, ".data") });
+  rmSync(dataDir, { force: true, recursive: true });
 }
 
 async function bootstrapAdmin(base) {
@@ -56,6 +59,7 @@ async function provisionAuditTenant(base, cookie) {
   let userId;
   let workspaceId;
   try {
+    await assertUiAuditDatabase(pool);
     const admins = await pool.query(`SELECT wm.workspace_id, wm.user_id
       FROM workspace_members wm JOIN workspaces w ON w.id = wm.workspace_id
       WHERE wm.role = 'admin'`);

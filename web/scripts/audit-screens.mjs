@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
+import { assertUiAuditFileFixture } from "../e2e/lib/ui-audit-db-safety.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); // web/
 const OUT = path.join(ROOT, "..", "audit-output");
@@ -204,7 +205,8 @@ async function waitReady() {
 /* ---------- окружения .data ---------- */
 // envStore("A") — каталог снимка состояния; активное .data подменяется до старта сервера.
 function swapData(src) {
-  rmSync(path.join(ROOT, ".data"), { force: true, recursive: true });
+  const dataDir = assertUiAuditFileFixture({ root: ROOT, dataDir: path.join(ROOT, ".data") });
+  rmSync(dataDir, { force: true, recursive: true });
   if (src) cpSync(src, path.join(ROOT, ".data"), { recursive: true });
 }
 function saveData(dst) {

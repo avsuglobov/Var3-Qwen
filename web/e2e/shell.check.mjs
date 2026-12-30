@@ -4,12 +4,15 @@
    Запуск: npm run build && npm run e2e   (сервер `next start` поднимается скриптом; BASE_URL — чтобы использовать свой).
    Переменные: PORT, BASE_URL, CHROMIUM_PATH, CHROMIUM_ARGS, PLAYWRIGHT_MODULE. */
 import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { stopServer } from "./lib/harness.mjs";
 
 const PORT = process.env.PORT || "3101";
 const BASE = process.env.BASE_URL || `http://127.0.0.1:${PORT}`;
+const ARTIFACT_DIR = process.env.UI002_ARTIFACT_DIR || "artifacts/ui-002";
 const mod = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 const chromium = mod.chromium ?? mod.default?.chromium;
 
@@ -24,12 +27,18 @@ async function waitReady() {
 }
 
 async function main() {
+  mkdirSync(ARTIFACT_DIR, { recursive: true });
   // запуск напрямую через node (не npx), чтобы server.kill() действительно останавливал сервер, а не его обёртку
   if (!process.env.BASE_URL) server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: "ignore", env: { ...process.env, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
   await waitReady();
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
+  // Как и в специальных keyboard contexts выше, изолируем каркас от autoOpen мастера
+  // первого запуска: этот сценарий проверяет skip-link, а не модальный onboarding.
+  await page.addInitScript(() => {
+    try { localStorage.setItem("aiws-onboarding-wizard-done", "1"); } catch { /* изоляция теста */ }
+  });
 
   const problems = [], hosts = new Set();
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
@@ -39,6 +48,185 @@ async function main() {
 
   const go = async (route) => { await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" }); };
   const setTheme = async (t) => { await page.emulateMedia({ colorScheme: t, reducedMotion: "no-preference" }); if (page.url().startsWith("http")) await page.evaluate(() => localStorage.removeItem("aiws-theme")); };
+
+  // ---------- UI-002: реальная видимость skip-link и переход к main в свежих контекстах
+  for (const theme of ["light", "dark"]) {
+    for (const viewport of [{ width: 375, height: 800 }, { width: 768, height: 900 }, { width: 1440, height: 900 }]) {
+      for (const reducedMotion of ["no-preference", "reduce"]) {
+        const keyboardContext = await browser.newContext({ viewport, colorScheme: theme, reducedMotion });
+        await keyboardContext.tracing.start({ screenshots: true, snapshots: true, sources: true });
+        const keyboardPage = await keyboardContext.newPage();
+        // UI-002 проверяет доступность каркаса, а не модального мастера первого запуска.
+        // В пустом workspace мастер autoOpen корректно делает app root inert; фиксируем
+        // завершённый onboarding в изолированном браузерном контексте до первой навигации.
+        await keyboardPage.addInitScript(() => {
+          try { localStorage.setItem("aiws-onboarding-wizard-done", "1"); } catch { /* недоступное хранилище не должно ломать E2E */ }
+        });
+        keyboardPage.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
+        keyboardPage.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 160)));
+        await keyboardPage.goto(`${BASE}/overview`, { waitUntil: "networkidle" });
+        await keyboardPage.waitForFunction(() => document.querySelector("a.skip-link") && document.querySelector("main#main"));
+        if (theme === "dark") await keyboardPage.waitForFunction(() => document.documentElement.classList.contains("dark"));
+        else await keyboardPage.waitForFunction(() => !document.documentElement.classList.contains("dark"));
+        await keyboardPage.keyboard.press("Tab");
+        const skipState = await keyboardPage.evaluate(() => {
+          const link = document.querySelector("a.skip-link");
+          const rect = link.getBoundingClientRect();
+          const style = getComputedStyle(link);
+          return {
+            focused: document.activeElement === link,
+            href: link.getAttribute("href"),
+            label: link.textContent.trim(),
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: link.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor,
+            top: style.top,
+            activeElement: (() => {
+              const active = document.activeElement;
+              return {
+                tag: active?.tagName ?? null,
+                id: active?.id ?? null,
+                role: active?.getAttribute?.("role") ?? null,
+                ariaLabel: active?.getAttribute?.("aria-label") ?? null,
+                tabIndex: active?.tabIndex ?? null,
+                html: active?.outerHTML?.slice(0, 500) ?? null
+              };
+            })(),
+            documentHasFocus: document.hasFocus(),
+            focusAncestors: (() => {
+              const chain = [];
+              let node = link;
+              while (node && node instanceof Element) {
+                const nodeStyle = getComputedStyle(node);
+                chain.push({
+                  tag: node.tagName,
+                  id: node.id || null,
+                  className: typeof node.className === "string" ? node.className : null,
+                  inert: node.inert,
+                  ariaHidden: node.getAttribute("aria-hidden"),
+                  hidden: node.hidden,
+                  display: nodeStyle.display,
+                  visibility: nodeStyle.visibility,
+                  opacity: nodeStyle.opacity,
+                  pointerEvents: nodeStyle.pointerEvents,
+                  contentVisibility: nodeStyle.contentVisibility
+                });
+                node = node.parentElement;
+              }
+              return chain;
+            })(),
+            sequentialCandidates: [...document.querySelectorAll("a[href], area[href], input:not([type=hidden]), select, textarea, button, iframe, object, embed, [contenteditable=true], [tabindex]:not([tabindex='-1'])")]
+              .filter((element) => {
+                const candidateStyle = getComputedStyle(element);
+                return !element.disabled && !element.closest("[inert]") &&
+                  candidateStyle.display !== "none" && candidateStyle.visibility !== "hidden" &&
+                  element.getClientRects().length > 0;
+              })
+              .slice(0, 20)
+              .map((element) => ({
+                tag: element.tagName,
+                id: element.id || null,
+                className: typeof element.className === "string" ? element.className : null,
+                tabIndex: element.tabIndex,
+                href: element.getAttribute("href"),
+                ariaLabel: element.getAttribute("aria-label"),
+                inertAncestor: !!element.closest("[inert]"),
+                ariaHiddenAncestor: !!element.closest('[aria-hidden="true"]'),
+                opacity: getComputedStyle(element).opacity,
+                pointerEvents: getComputedStyle(element).pointerEvents
+              })),
+            appRootState: (() => {
+              const root = document.querySelector("[data-app-root]");
+              return root ? {
+                inert: root.inert,
+                ariaHidden: root.getAttribute("aria-hidden"),
+                html: root.outerHTML.slice(0, 800)
+              } : null;
+            })(),
+            openDialogs: [...document.querySelectorAll('[role="dialog"], [data-state="open"]')]
+              .slice(0, 10)
+              .map((element) => ({
+                tag: element.tagName,
+                role: element.getAttribute("role"),
+                state: element.getAttribute("data-state"),
+                ariaModal: element.getAttribute("aria-modal"),
+                ariaHidden: element.getAttribute("aria-hidden")
+              }))
+          };
+        });
+        const expectedRing = theme === "dark" ? "rgb(220, 127, 91)" : "rgb(184, 67, 26)";
+        check(`UI-002: первый Tab показывает skip-link в ${theme} ${viewport.width}x${viewport.height} (reduced-motion: ${reducedMotion})`,
+          skipState.focused && skipState.href === "#main" && skipState.label.length > 0 &&
+          skipState.visible && skipState.inViewport && skipState.focusVisible &&
+          skipState.outlineStyle === "solid" && skipState.outlineWidth === "2px" &&
+          skipState.outlineColor === expectedRing && skipState.top === "8px",
+          JSON.stringify(skipState));
+        await keyboardPage.keyboard.press("Enter");
+        await keyboardPage.waitForFunction(() => location.hash === "#main" && document.activeElement?.id === "main");
+        const targetState = await keyboardPage.evaluate(() => ({
+          focused: document.activeElement === document.querySelector("main#main"),
+          hash: location.hash,
+          landmark: document.querySelector("main#main")?.getAttribute("id"),
+          tabIndex: document.querySelector("main#main")?.getAttribute("tabindex")
+        }));
+        check(`UI-002: Enter переводит фокус к main#main в ${theme} ${viewport.width}x${viewport.height} (reduced-motion: ${reducedMotion})`,
+          targetState.focused && targetState.hash === "#main" && targetState.landmark === "main" && targetState.tabIndex === "-1",
+          JSON.stringify(targetState));
+        await keyboardPage.keyboard.press("Tab");
+        const forwardFocus = await keyboardPage.evaluate(() => {
+          const element = document.activeElement;
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName,
+            id: element.id,
+            role: element.getAttribute("role"),
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: element.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor
+          };
+        });
+        check(`UI-002: следующий Tab сохраняет видимый focus ring в ${theme} ${viewport.width}x${viewport.height}`,
+          forwardFocus.visible && forwardFocus.inViewport && forwardFocus.focusVisible &&
+          forwardFocus.outlineStyle === "solid" && forwardFocus.outlineWidth === "2px" &&
+          forwardFocus.outlineColor === expectedRing,
+          JSON.stringify(forwardFocus));
+        await keyboardPage.keyboard.press("Shift+Tab");
+        const reverseFocus = await keyboardPage.evaluate(() => {
+          const element = document.activeElement;
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName,
+            id: element.id,
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: element.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor
+          };
+        });
+        check(`UI-002: Shift+Tab сохраняет видимый focus ring в ${theme} ${viewport.width}x${viewport.height}`,
+          reverseFocus.visible && reverseFocus.inViewport && reverseFocus.focusVisible &&
+          reverseFocus.outlineStyle === "solid" && reverseFocus.outlineWidth === "2px" &&
+          reverseFocus.outlineColor === expectedRing,
+          JSON.stringify(reverseFocus));
+        const artifactStem = `ui002-${theme}-${viewport.width}-${reducedMotion === "reduce" ? "reduced-motion" : "motion"}`;
+        await keyboardPage.screenshot({ path: join(ARTIFACT_DIR, `${artifactStem}.png`), fullPage: false });
+        await keyboardContext.tracing.stop({ path: join(ARTIFACT_DIR, `${artifactStem}-trace.zip`) });
+        await keyboardContext.close();
+      }
+    }
+  }
+
+
 
   await go("overview");   // localStorage доступен только после первой навигации
   // ---------- overflow на всех разделах, в обеих темах и трёх ширинах
@@ -70,7 +258,16 @@ async function main() {
   // ---------- шрифты: реально загружены кириллические подмножества, внешних запросов нет
   // Правка приёмки (п.1): одна family на семейство, два лица с unicode-range — кириллица
   // берётся из кириллического файла, а не из metric-fallback (раньше он перехватывал её).
-  await page.evaluate(() => document.fonts.ready);
+  // Явно запрашиваем кириллические глифы каждого семейства: document.fonts.ready
+  // загружает только реально использованные лица, а AppMono на этой странице может не встретить кириллицу.
+  await page.evaluate(async () => {
+    await Promise.all([
+      document.fonts.load("28px AppSerif", "Заголовок"),
+      document.fonts.load("14px AppSans", "Требует человека"),
+      document.fonts.load("12px AppMono", "Привет")
+    ]);
+    await document.fonts.ready;
+  });
   const faces = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family + " " + f.unicodeRange));   // браузер нормализует unicode-range: U+0-FF, U+400-45F
   const hasFace = (fam, re) => faces.some((r) => r.startsWith(fam + " ") && re.test(r));
   check("шрифты: у всех трёх семейств загружено кириллическое лицо (U+400-45F)", hasFace("AppSerif", /U\+400-45F/) && hasFace("AppSans", /U\+400-45F/) && hasFace("AppMono", /U\+400-45F/), faces.join(" | ").slice(0, 160));
@@ -122,7 +319,7 @@ async function main() {
   await go("docs");
   check("вкладки: /docs редиректит на вкладку «Документы» CRM", page.url().includes("/crm?tab=docs") && (await page.locator("[data-testid=section-tab][data-tab-id=docs][aria-current=page]").count()) === 1);
   await go("team");
-  check("вкладки: /team редиректит на вкладку «Цепочки» AI-сотрудников (бейдж «Бета» в шапке раздела)", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "AI-сотрудники" && (await page.locator("[data-testid=page-beta]").count()) === 1);
+  check("вкладки: /team редиректит на вкладку «Цепочки» AI-сотрудников без устаревшего beta-бейджа", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "AI-сотрудники" && (await page.locator("[data-testid=page-beta]").count()) === 0);
   await go("calendar");
   check("вкладки: /calendar редиректит на вкладку «Календарь» Задач", page.url().includes("/tasks?tab=calendar") && (await page.locator("[data-testid=calendar-grid], main [role=alert]").count()) >= 1);
 
@@ -137,7 +334,13 @@ async function main() {
     return sec ? [...sec.querySelectorAll("[cmdk-item]")].map((e) => e.textContent.trim()) : [];
   });
   check("⌘K: поиск по подстроке — «задач» находит в «Разделах» только «Задачи» (без нечётких совпадений)", found.length === 1 && found[0] === "Задачи", JSON.stringify(found));
-  // Этап 26: серверный FTS-поиск в палитре — «тариф» находит сущности данных с пометкой типа и сниппетом
+  // Этап 26: серверный FTS-поиск в палитре — «тариф» находит сущности данных с пометкой типа и сниппетом.
+  // Серверный чистый старт намеренно пустой (этап 31): тест не должен полагаться на скрытые
+  // demo seed defaults. Поднимаем демо-данные явно в изолированном AIWS_DATA_DIR этого CI job.
+  const searchFixture = await fetch(`${BASE}/api/data/demo`, { method: "POST" });
+  const searchFixtureBody = await searchFixture.text();
+  check("этап 26: подготовка изолированных demo-данных для FTS-поиска", searchFixture.ok, `${searchFixture.status}: ${searchFixtureBody.slice(0, 180)}`);
+  if (!searchFixture.ok) throw new Error(`FTS E2E fixture seed failed: ${searchFixture.status} ${searchFixtureBody.slice(0, 300)}`);
   await page.locator("[cmdk-input]").fill("тариф");
   await page.waitForSelector("[data-testid^=search-result]", { timeout: 8000 });
   const hits = await page.evaluate(() => [...document.querySelectorAll("[data-testid^=search-result]")].map((e) => e.getAttribute("data-testid")));
@@ -195,19 +398,27 @@ async function main() {
   // подпись зоны — короткое имя локальной зоны: «GMT+3», для UTC-систем — «UTC»
   check("часы: подписаны часовым поясом (GMT…/UTC), метки «Время UTC» в шапке нет", /^(gmt|utc)/i.test(zone) && (await page.locator('[aria-label="Время UTC"]').count()) === 0, `зона «${zone}»`);
 
-  // ---------- бейдж «Бета» в меню (R5, пункт 3): источник lib/wip.ts; «Цепочки» теперь вкладка
-  // AI-сотрудников (бейдж живёт в её заголовке), в меню остаётся «Снабжение»
+  // ---------- beta registry (lib/wip.ts): Team and Supply are released; no menu/header beta badges remain
   const betaIds = await page.locator("[data-testid=nav-beta]").evaluateAll((els) => els.map((e) => e.getAttribute("data-nav-id")));
-  check("меню: бейдж «Бета» ровно у «Снабжения» (lib/wip.ts; «Цепочки» — вкладка с бейджем в заголовке)", betaIds.length === 1 && betaIds[0] === "supply", JSON.stringify(betaIds));
+  check("меню: beta-бейджей нет после выпуска Team и Supply", betaIds.length === 0, JSON.stringify(betaIds));
 
   // ---------- сворачиваемый сайдбар (кука, без «прыжка»)
   await setTheme("light"); await ctx.clearCookies(); await go("overview");
   // ширину читаем, когда анимация закончилась (две одинаковые подряд), а не по фиксированной паузе
   const settledWidth = async () => { let prev = -1; for (let i = 0; i < 40; i++) { const w = await page.evaluate(() => Math.round(document.querySelector("aside").getBoundingClientRect().width)); if (w === prev) return w; prev = w; await page.waitForTimeout(120); } return prev; };
   const wOpen = await settledWidth();
+  // ---------- FINDING-2: компонент WorkspaceSwitcher смонтирован в expanded sidebar.
+  // В file/open-mode серверная проекция сообщает legacy_default; ждём именно готового
+  // состояния fetch, чтобы не маскировать гонку загрузки.
+  const switcherReady = await page.waitForSelector("aside [data-testid=nav-workspaces] [data-testid=workspace-legacy-default]", { timeout: 10000 }).then(() => true).catch(() => false);
+  check("FINDING-2: WorkspaceSwitcher смонтирован в подвале сайдбара (legacy-default)", switcherReady, "aside [data-testid=nav-workspaces] не найден");
+  check("FINDING-2: переключатель имеет подпись «Компания»",
+    switcherReady && (await page.locator("aside [data-testid=nav-workspaces]").innerText()).includes("Компания"));
+
   await page.getByRole("button", { name: "Свернуть меню" }).click();
   const wClosed = await settledWidth();
   check("сайдбар: 272px → 64px при сворачивании (R6, блок B)", wOpen === 272 && wClosed === 64, `${wOpen}→${wClosed}`);
+  check("FINDING-2: в свёрнутом сайдбаре WorkspaceSwitcher скрыт", (await page.locator("aside [data-testid=nav-workspaces]").count()) === 0, "nav-workspaces виден в свёрнутом сайдбаре");
   await page.reload({ waitUntil: "networkidle" });
   check("сайдбар: свёрнутость из куки, на DOMContentLoaded уже 64px (нет прыжка)", (await page.evaluate(() => window.__asideW)) === 64);
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
@@ -387,10 +598,22 @@ async function main() {
   // ---------- контраст AA на всех разделах, в обеих темах, плюс палитра и drawer
   await page.setViewportSize({ width: 1440, height: 900 });
   const bad = {};
+  const waitForVisualTransitions = async () => page.evaluate(async () => {
+    const running = document.getAnimations().filter((animation) =>
+      animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity
+    );
+    await Promise.all(running.map((animation) => animation.finished.catch(() => undefined)));
+  });
   for (const theme of ["light", "dark"]) {
     await setTheme(theme);
-    for (const r of ROUTES) { await go(r); Object.assign(bad, Object.fromEntries(Object.entries(await page.evaluate(contrastProbe)).map(([k, v]) => [theme + " /" + r + " " + k, v]))); }
+    await waitForVisualTransitions();
+    for (const r of ROUTES) {
+      await go(r);
+      await waitForVisualTransitions();
+      Object.assign(bad, Object.fromEntries(Object.entries(await page.evaluate(contrastProbe)).map(([k, v]) => [theme + " /" + r + " " + k, v])));
+    }
     await go("overview"); await page.keyboard.press("Control+k"); await page.waitForSelector("[role=dialog]");
+    await waitForVisualTransitions();
     Object.assign(bad, Object.fromEntries(Object.entries(await page.evaluate(contrastProbe)).map(([k, v]) => [theme + " palette " + k, v]))); await page.keyboard.press("Escape");
   }
   check("контраст WCAG AA: нарушений нет во всех разделах и оверлеях" + (Object.keys(bad).length ? "\n     " + Object.entries(bad).slice(0, 5).map(([k, v]) => `${v.ratio} ${k}`).join("\n     ") : ""), Object.keys(bad).length === 0);

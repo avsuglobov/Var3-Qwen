@@ -6,5 +6,5 @@ export default defineConfig({
   oxc: { jsx: { runtime: "automatic" } },
   resolve: { alias: { "@": path.resolve(__dirname) } },
   // AIWS_DEBUG=1: юнит-тесты вызывают обработчик /api/debug напрямую, в проде он выключен флагом (этап 19)
-  test: { include: ["tests/**/*.test.ts"], environment: "node", env: { AIWS_DEBUG: "1" } }
+  test: { include: ["tests/**/*.test.ts", "tests/**/*.test.mjs"], environment: "node", env: { AIWS_DEBUG: "1" } }
 });
