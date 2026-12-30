@@ -48,7 +48,7 @@ def inventory(db,root,work,expected):
    if theme in groups[key]: raise ValueError(f"duplicate {theme} row: {key}")
    groups[key][theme]=r
  complete={k:v for k,v in groups.items() if set(v)=={"light","dark"}}
- unpaired=[{"key":list(k),"themes":sorted(v)} for k,v in groups.items() if set(v)!={"light","dark"}]
+ unpaired=[{"key":list(k),"themes":sorted(v),"files":[r.get("file","") for r in v.values()]} for k,v in groups.items() if set(v)!={"light","dark"}]
  if len(complete)!=expected: raise ValueError(f"{db}: expected {expected} complete Light/Dark groups, found {len(complete)}")
  root_pairs=extract(root,Path(work)/db); files={}
  for p in root_pairs.rglob("*.png"):
@@ -189,7 +189,9 @@ def reports(invs,comps,reviews,sheets,out,expected):
  for r in reviews:
   if r["status"] not in ("REVIEWED","REUSED_IDENTICAL_IMAGE"): continue
   for f in r.get("findings",[]): lines += [f"### [{f['severity'].upper()}] {f['title']}",f"- Screenshot: {r['database']}/{r['filename']}; {f['category']}; confidence {f['confidence']:.2f}",f"- Evidence: {f['description']}",f"- Recommendation: {f['recommendation']}",""]
- lines += ["## Human verification queue",""]+[f"- {q['database']}/{q['filename']} — {q['finding']['severity']}: {q['finding']['title']} ({q['finding']['confidence']:.2f})" for q in queue] or ["- No Major/Critical or low-confidence findings; any proposed fix still requires browser verification."]
+ lines += ["## Human verification queue",""]
+ if queue: lines += [f"- {q['database']}/{q['filename']} — {q['finding']['severity']}: {q['finding']['title']} ({q['finding']['confidence']:.2f})" for q in queue]
+ else: lines += ["- No Major/Critical or low-confidence findings; any proposed fix still requires browser verification."]
  lines += ["","Evidence: inventory.json, comparison.csv, comparisons.json, review-manifest.csv, ai-review.json, report.json, index.html, contact-sheets/, diffs/, annotated/."]
  (Path(out)/"report.md").write_text("\n".join(lines),encoding="utf-8")
  idx={i["database"]:{r["filename"]:r for r in i["pair_images"]} for i in invs}; htmlrows=[]
