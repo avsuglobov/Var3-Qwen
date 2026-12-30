@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ApiError } from "@/lib/api/types";
 import type { AiBlock, AiProviderProfile } from "@/lib/integrations/types";
-import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
+import { DEFAULT_WORKSPACE_ID, currentWorkspaceId, workspaceContext } from "@/lib/server/workspaces/context";
 import { readAiBlock, readAiGatewayBlock } from "@/lib/server/secrets";
 import { emitEvent } from "@/lib/server/events/bus";
 import { forbidScriptedFallback } from "@/lib/server/ai/production-guard";
@@ -297,6 +297,9 @@ async function persistTenantProviderUsage(
     // The provider has already completed. Do not turn a successful response into a retryable
     // provider failure; emit a server-side signal so persistence failures are observable.
     console.error("[gateway] tenant AI usage persistence failed", error);
+    if (workspaceContext()?.actorType === "public_widget_anonymous") {
+      throw new ApiError("unavailable", "Tenant AI usage could not be durably recorded");
+    }
   }
 }
 
