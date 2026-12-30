@@ -1,10 +1,11 @@
 import { limit } from "@/lib/rate-limit";
 import { ApiError } from "@/lib/api/types";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { ipOf } from "@/lib/server/auth";
 import { WIDGET_SESSION_RE, widgetBlockByToken } from "@/lib/server/widget";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 import { csatRequestForConversation, submitCsatRating } from "@/lib/server/csat";
 
 type Ctx = { params: Promise<{ token: string }> };
@@ -17,9 +18,11 @@ type Ctx = { params: Promise<{ token: string }> };
  */
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
-  const workspaceId = await publicRouteWorkspace("widget", token);
-  if (!workspaceId) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
-  return runWithWorkspace(workspaceId, () => handlePost(req, token));
+  const identity = await publicRouteTenantIdentity("widget", token);
+  if (!identity) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, () => handlePost(req, token), {
+    userId: null, role: null, tenantId: identity.tenantId, actorType: "public_widget_anonymous"
+  });
 }
 
 async function handlePost(req: Request, token: string): Promise<Response> {
@@ -40,6 +43,7 @@ async function handlePost(req: Request, token: string): Promise<Response> {
     if (!conversation) throw new ApiError("not_found", "Диалог этой сессии не найден");
     const request = csatRequestForConversation(conversation.id);
     if (!request) throw new ApiError("not_found", "Оценка ещё не запрошена — блок появится после закрытия диалога");
+    await assertTenantSideEffectAllowed();
     await submitCsatRating(request.token, score, comment);
     return Response.json({ ok: true });
   } catch (e) {
