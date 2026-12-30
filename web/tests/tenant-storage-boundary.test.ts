@@ -46,7 +46,7 @@ describe("CORE Tenant storage driver boundary", () => {
     const backend = driver.search("ws-tenant-a");
     backend?.replaceAll([{
       key: "lead:lead-tenant-a", type: "lead", refId: "lead-tenant-a",
-      title: "Tenant A private search title", body: "Tenant A secret searchable metadata",
+      title: "Tenant A private search title", body: "private Tenant A secret searchable metadata",
       section: "leads", typeLabel: "Lead"
     }]);
     expect(await backend?.query("private", { limit: 10 })).toEqual(expect.arrayContaining([
