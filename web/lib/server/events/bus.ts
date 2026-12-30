@@ -8,6 +8,7 @@ import { getServerStore } from "@/lib/server/store";
 import { runWorkflowRules } from "@/lib/server/workflows";
 import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
+import { enqueueOutboxDelivery, runOutboxWorkerBatch } from "@/lib/server/outbox";
 
 /**
  * Внутренняя шина событий (этап 23): единая точка emitEvent — запись в коллекцию
@@ -170,8 +171,29 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
   }
 
   if (webhook && block?.webhooks?.enabled && block.webhooks.urls.length > 0) {
-    // Тело webhook обрезается до того же лимита 2000, что и запись колокольчика
-    void deliverWebhooks(block.webhooks.urls, { eventId, code, title: def.title, text: opts.text.slice(0, 2000), at: Date.now() }, opts.fetchImpl, block.webhooks.secret);
+    // Persist every destination-specific delivery before a worker can perform any HTTP request.
+    const deliveryPayload = { eventId, code, title: def.title, text: opts.text.slice(0, 2000), at: Date.now() };
+    if (getServerStore().driver.name === "postgres") {
+      try {
+        await Promise.all(block.webhooks.urls.map((destination) => enqueueOutboxDelivery({
+          kind: "webhook",
+          destination,
+          secret: block.webhooks!.secret,
+          payload: deliveryPayload,
+          idempotencyKey: eventId
+        })));
+        // Fast path; the startup poller and other workers recover the same durable rows after a crash.
+        void runOutboxWorkerBatch({ fetchImpl: opts.fetchImpl }).catch((error) => {
+          console.warn("[events] durable webhook worker deferred:", error instanceof Error ? error.message : "unknown error");
+        });
+      } catch (error) {
+        // Fail closed: never fall back to an unpersisted network delivery on PostgreSQL.
+        console.warn("[events] durable webhook enqueue failed; delivery remains unsent:", error instanceof Error ? error.message : "unknown error");
+      }
+    } else {
+      // File/SQLite legacy mode is not Tenant production runtime and has no PostgreSQL outbox.
+      void deliverWebhooks(block.webhooks.urls, deliveryPayload, opts.fetchImpl, block.webhooks.secret);
+    }
   }
 
   // Этап 27: событийные правила автоматизаций — после записи события; fire-and-forget,
