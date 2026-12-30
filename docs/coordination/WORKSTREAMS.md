@@ -90,3 +90,15 @@ Coordination — отдельный обязательный центр зада
 - Полная runtime/browser приёмка объединённого продукта не подтверждена; acceptance plan содержит NOT RUN до появления фактических run reports.
 
 **Обязательное правило:** до любого действия агент читает `AGENT_MANDATORY_GATE.md` и актуальные координационные документы. При недоступности Coordination — BLOCKED. CORE/UI являются ролями; новая продуктовая task branch создаётся от проверенного main только по отдельному заданию. Coordination не merge/rebase в main.
+
+---
+## Current workstream routing — 2026-12-30
+
+Текущая маршрутизация supersedes исторические branch references в этом документе. См. LIVE_BRANCH_REGISTRY.md.
+
+- CORE: единственная активная ветка core/CORE-FIX-POSTGRES-PROVISIONING-20261230, PR #172, HEAD d7923f07efae9d34ff782cc299849800274b5af9. Все пять перечисленных exact-head workflow runs SUCCESS.
+- DESIGN: единственная активная ветка design/DESIGN-FINDING2-WS-PAY-20261229, PR #168, HEAD 3a5be3849607860af8c29e39262b302dd33a329f. Migrations PASS; CORE hosted и CI security E2E FAIL; CI/UI audit были in progress на момент snapshot.
+- main: c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48.
+- Coordination до этой серии обновлений: 96bf262b1e5f6b474997606c056de84bc14a6df6.
+
+PR #167/#171 закрыты unmerged; изменения перенесены в #168/#172. Их исходные ветки отсутствуют в текущем branch inventory. Новые ветки/PR не создавать; main не менять; DESIGN не синхронизировать автоматически с main.
