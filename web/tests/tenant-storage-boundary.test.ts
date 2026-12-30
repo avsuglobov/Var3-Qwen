@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertTenantStorageBoundary } from "@/lib/server/store";
+import { assertTenantStorageBoundary, getServerStore } from "@/lib/server/store";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 describe("CORE Tenant storage driver boundary", () => {
@@ -17,6 +17,14 @@ describe("CORE Tenant storage driver boundary", () => {
         workspaceId: "ws-tenant-a", userId: null, role: null, tenantId: "tenant-a"
       });
     }, { userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker" })).not.toThrow();
+  });
+
+  it("blocks getServerStore itself before Tenant code can reach blob/search on file or SQLite", () => {
+    const store = getServerStore();
+    if (store.driver.name === "postgres") return;
+    expect(() => runWithWorkspace("ws-tenant-a", () => getServerStore(), {
+      userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker"
+    })).toThrow("Tenant runtime requires PostgreSQL-backed workspace, blob and search isolation");
   });
 
   it("does not change legacy non-Tenant file/SQLite compatibility", () => {
