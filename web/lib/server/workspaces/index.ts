@@ -390,6 +390,14 @@ export async function resolveMappedTenantWorkspace(workspaceId: string): Promise
   );
 }
 
+/** Resolve both Workspace and Tenant for slug-addressed public resources. */
+export async function resolveMappedTenantIdentity(workspaceId: string): Promise<{ workspaceId: string; tenantId: string } | null> {
+  if (!workspaceId || workspaceId === DEFAULT_WORKSPACE_ID || !WORKSPACE_ID_RE.test(workspaceId)) return null;
+  const pg = await pgDriver();
+  if (!pg) return null;
+  return resolvePublicRouteTenantIdentity({ query: (sql, values) => pg.query(sql, values) }, workspaceId);
+}
+
 /**
  * Разрешает публичный ресурс только через явную привязку к Workspace, одобренную
  * Control Plane. default/file/sqlite, отсутствующая или повреждённая привязка,
