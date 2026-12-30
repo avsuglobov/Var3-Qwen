@@ -196,7 +196,7 @@ describe("emitEvent (этап 23)", () => {
     expect(calls[0].signature).toBe(calls[1].signature);
   });
 
-  it("webhook replay after caller restart preserves eventId and receiver idempotency key", async () => {
+  it("webhook re-delivery of a caller-supplied stable payload preserves receiver idempotency key", async () => {
     const body = {
       eventId: "persisted-event-replay-tenant-a-0001",
       code: "email.received",
@@ -210,7 +210,7 @@ describe("emitEvent (этап 23)", () => {
       calls.push({ body: String(init?.body ?? ""), key: headers["Idempotency-Key"] ?? "" });
       return new Response("ok", { status: 200 });
     }) as unknown as typeof fetch;
-    // The second invocation models replaying the same persisted payload/id after a sender restart; the receiver deduplicates it.
+    // This only verifies receiver-side deduplication for a caller-supplied stable payload; it does not prove sender-side durable persistence or restart recovery.
     await deliverWebhooks(["https://hook.test/replay"], body, fetchImpl, "replay-secret");
     await deliverWebhooks(["https://hook.test/replay"], body, fetchImpl, "replay-secret");
     expect(calls).toHaveLength(2);
