@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, lstatSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 
@@ -47,20 +47,58 @@ export function assertUiAuditFileFixture({ root, dataDir = path.join(root, ".dat
   requiredRunContext(env);
   if (env.AIWS_UI_AUDIT_DISPOSABLE !== "1") throw new Error("UI audit file cleanup requires the per-run disposable fixture marker");
   if (!env.GITHUB_WORKSPACE) throw new Error("GITHUB_WORKSPACE is required for UI audit file cleanup");
-  const workspace = path.resolve(env.GITHUB_WORKSPACE);
-  const resolvedRoot = path.resolve(root);
-  const resolvedData = path.resolve(dataDir);
-  const insideWorkspace = (candidate) => {
+
+  const hasTraversal = (value) => String(value).split(/[\\/]+/).includes("..");
+  if (hasTraversal(env.GITHUB_WORKSPACE) || hasTraversal(root) || hasTraversal(dataDir)) {
+    throw new Error("UI audit file cleanup refuses path traversal");
+  }
+
+  const workspacePath = path.resolve(env.GITHUB_WORKSPACE);
+  const rootPath = path.resolve(root);
+  const dataPath = path.resolve(dataDir);
+  const assertNoSymlinkComponents = (candidate, { allowMissingLeaf = false } = {}) => {
+    const parsed = path.parse(candidate);
+    const parts = candidate.slice(parsed.root.length).split(path.sep).filter(Boolean);
+    let current = parsed.root;
+    for (let index = 0; index < parts.length; index += 1) {
+      current = path.join(current, parts[index]);
+      try {
+        const stat = lstatSync(current);
+        if (stat.isSymbolicLink()) throw new Error("UI audit refuses symlinked workspace/root/data paths");
+        if (index < parts.length - 1 && !stat.isDirectory()) {
+          throw new Error("UI audit cleanup path contains a non-directory component");
+        }
+      } catch (error) {
+        if (error?.code === "ENOENT" && allowMissingLeaf && index === parts.length - 1) return;
+        throw error;
+      }
+    }
+  };
+
+  assertNoSymlinkComponents(workspacePath);
+  assertNoSymlinkComponents(rootPath);
+  assertNoSymlinkComponents(dataPath, { allowMissingLeaf: true });
+
+  const workspace = realpathSync(workspacePath);
+  const canonicalRoot = realpathSync(rootPath);
+  const insideOrEqual = (candidate) => {
+    const relative = path.relative(workspace, candidate);
+    return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  };
+  const strictChild = (candidate) => {
     const relative = path.relative(workspace, candidate);
     return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
   };
-  if (!workspace || !insideWorkspace(resolvedRoot) || !insideWorkspace(resolvedData)) {
-    throw new Error("UI audit file cleanup target must be inside this GitHub workspace");
+  if (!insideOrEqual(canonicalRoot) || path.resolve(canonicalRoot, ".data") !== dataPath || !strictChild(dataPath)) {
+    throw new Error("UI audit file cleanup target must be the exact .data child inside this GitHub workspace");
   }
-  if (existsSync(resolvedData) && lstatSync(resolvedData).isSymbolicLink()) {
-    throw new Error("UI audit refuses to remove a symlinked .data directory");
+  if (existsSync(dataPath)) {
+    const dataStat = lstatSync(dataPath);
+    if (!dataStat.isDirectory() || dataStat.isSymbolicLink() || realpathSync(dataPath) !== dataPath) {
+      throw new Error("UI audit refuses to remove a non-directory or redirected .data target");
+    }
   }
-  return resolvedData;
+  return dataPath;
 }
 
 export async function assertUiAuditDatabase(pool, env = process.env) {
