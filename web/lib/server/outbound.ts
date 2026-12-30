@@ -3,6 +3,7 @@ import { readOutboundBlock, saveOutboundResult } from "@/lib/server/hooks";
 import { getServerStore } from "@/lib/server/store";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * Выгрузка лидов наружу (этап 34): generic webhook-приёмник — URL и секрет задаёт
@@ -31,6 +32,7 @@ export function buildExportPayload(leads: readonly Lead[], sentAt = new Date()):
 /** POST выгрузки в приёмник; возвращает число отправленных лидов или бросает понятную ошибку.
  *  Волна 6 (Шаг 22): заданный secret — HMAC-подпись тела (X-AIWS-Timestamp/X-AIWS-Signature). */
 export async function postOutboundExport(url: string, secret: string | undefined, payload: unknown, fetchImpl: typeof fetch = fetch): Promise<number> {
+  await assertTenantSideEffectAllowed();
   const rawBody = JSON.stringify(payload);
   const res = await fetchImpl(url, {
     method: "POST",
