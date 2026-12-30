@@ -15,6 +15,7 @@ import { dueCheckTickSafe } from "@/lib/server/events/due-checker";
 import { decryptSecretsText } from "@/lib/server/secrets";
 import { writeCredentials, writeEventsBlock, readEventsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 import { GET as eventsGet, PUT as eventsPut } from "@/app/api/events/route";
 
 /* --------------------------------------------------------- фейковый SMTP-сервер */
@@ -75,6 +76,7 @@ describe("emitEvent (этап 23)", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-events-"));
 
   beforeEach(async () => {
+    enterWorkspaceContext("default", { userId: null, role: null });
     process.env.AIWS_DATA_DIR = dir;
     process.env.AIWS_DB_DRIVER = "file";
     delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
@@ -87,6 +89,7 @@ describe("emitEvent (этап 23)", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    enterWorkspaceContext("default", { userId: null, role: null });
   });
 
   it("дефолт: запись в NOTIFICATIONS с type=code, без roles (lead.created виден всем), текст и время заполнены", async () => {
