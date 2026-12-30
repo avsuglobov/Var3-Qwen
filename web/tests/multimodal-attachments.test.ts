@@ -38,7 +38,7 @@ vi.mock("@/lib/server/workspaces", async (importOriginal) => {
  */
 
 const json = (body: unknown, method = "POST"): Request =>
-  new Request("http://x/widget", { method, headers: { "content-type": "application/json" }, body: method === "GET" ? undefined : JSON.stringify(body) });
+  new Request("http://x/widget", { method, headers: { "content-type": "application/json", "idempotency-key": "test-widget-operation-0001" }, body: method === "GET" ? undefined : JSON.stringify(body) });
 
 const SESS = "sess-mm-1234567";
 const TXT_DATA = Buffer.from("Отчёт о поставке: позиций 12, сумма 45000 руб.").toString("base64");
