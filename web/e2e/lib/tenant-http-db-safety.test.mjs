@@ -112,7 +112,7 @@ test("rejects foreign run markers and wrong live server identity", async () => {
 });
 
 test("workflow requires real-HTTP on active push/PR events and never accepts skipped on them", () => {
-  const workflow = readFileSync(new URL("../../../../.github/workflows/core-hosted-e2e.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../../../.github/workflows/core-hosted-e2e.yml", import.meta.url), "utf8");
   assert.ok(workflow.includes("github.event_name == 'push'"));
   assert.ok(workflow.includes("github.event_name == 'pull_request'"));
   assert.ok(workflow.includes("HTTP_TENANT_REQUIRED"));
