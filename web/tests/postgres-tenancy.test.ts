@@ -137,6 +137,48 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await flush();
   };
 
+  it("rejects cross-Workspace access through retained PostgreSQL driver and search handles", async () => {
+    const suffix = randomUUID();
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const wsA = await makeWs!("Direct scope A " + suffix);
+    const wsB = await makeWs!("Direct scope B " + suffix);
+    const pg = store.driver as unknown as { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
+    const driver = store.driver;
+    const contextA = { userId: null, role: null, tenantId: tenantA, actorType: "system_worker" as const };
+    const contextB = { userId: null, role: null, tenantId: tenantB, actorType: "system_worker" as const };
+    try {
+      await pg.query("INSERT INTO saas_tenants(id,name,status) VALUES($1,$2,'active'),($3,$4,'active')", [
+        tenantA, "Direct scope A " + suffix, tenantB, "Direct scope B " + suffix
+      ]);
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces(workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES($1,$2,'approved',now(),'scope-test'),($3,$4,'approved',now(),'scope-test')",
+        [wsA.id, tenantA, wsB.id, tenantB]
+      );
+
+      const backendA = await runWs!(wsA.id, () => driver.search(wsA.id), contextA);
+      expect(backendA).not.toBeNull();
+
+      await runWs!(wsA.id, () => {
+        expect(() => driver.getItem(`aiws-db-v2@@ws:${wsB.id}`)).toThrow("PostgreSQL Tenant workspace boundary violation");
+        expect(() => driver.setItem(`aiws-db-v2@@ws:${wsB.id}`, "{}")).toThrow("PostgreSQL Tenant workspace boundary violation");
+        expect(() => driver.removeItem(`aiws-db-v2@@ws:${wsB.id}`)).toThrow("PostgreSQL Tenant workspace boundary violation");
+        expect(() => driver.getBlob("deadbeef", wsB.id)).toThrow("PostgreSQL Tenant workspace boundary violation");
+        expect(() => driver.writeGarbage("{}", wsB.id)).toThrow("PostgreSQL Tenant workspace boundary violation");
+        expect(() => driver.search(wsB.id)).toThrow("PostgreSQL Tenant workspace boundary violation");
+      }, contextA);
+
+      await runWs!(wsB.id, async () => {
+        await expect(backendA!.query("cross tenant secret", { limit: 10 })).rejects.toThrow("PostgreSQL Tenant workspace boundary violation");
+        expect(() => backendA!.replaceAll([])).toThrow("PostgreSQL Tenant workspace boundary violation");
+      }, contextB);
+    } finally {
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id = ANY($1::uuid[])", [[tenantA, tenantB]]);
+      await pg.query("DELETE FROM saas_tenants WHERE id = ANY($1::uuid[])", [[tenantA, tenantB]]);
+      await pg.query("DELETE FROM workspaces WHERE id = ANY($1::text[])", [[wsA.id, wsB.id]]);
+    }
+  });
+
   it("rejects a stale Tenant membership scope epoch on the next authorization request", async () => {
     const suffix = randomUUID();
     const tenantId = randomUUID();
