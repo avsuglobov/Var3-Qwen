@@ -42,6 +42,32 @@ export async function withApprovedPublicRouteFixture<T extends object>(importOri
       }
       if (typeof raw !== "string" || raw === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(raw)) return null;
       return raw;
+    },
+    publicRouteTenantIdentity: async (kind: string, routeId: string): Promise<{ workspaceId: string; tenantId: string } | null> => {
+      if (!routeId || routeId.length > 256) return null;
+      const [{ getServerStore }, { runWithoutWorkspace }] = await Promise.all([
+        import("@/lib/server/store"),
+        import("@/lib/server/workspaces/context")
+      ]);
+      const driver = getServerStore().driver;
+      let raw: unknown;
+      if (driver.name === "postgres") {
+        const pg = driver as typeof driver & {
+          query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+        };
+        const result = await pg.query(
+          "SELECT value #>> '{}' AS workspace_id FROM workspace_kv WHERE workspace_id = 'default' AND key = $1 LIMIT 1",
+          [`aiws-route:${kind}:${routeId}`]
+        );
+        raw = result.rows[0]?.workspace_id;
+      } else {
+        raw = runWithoutWorkspace(() => driver.getItem(`aiws-route:${kind}:${routeId}`));
+      }
+      if (typeof raw !== "string" || raw === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(raw)) return null;
+      // File/SQLite handler tests are legacy-only fixtures, not Tenant acceptance.
+      // Empty tenantId intentionally keeps them outside the production Tenant runtime
+      // fence; PostgreSQL integration tests exercise real tenant identity.
+      return { workspaceId: raw, tenantId: driver.name === "postgres" ? "00000000-0000-4000-8000-000000000001" : "" };
     }
   };
 }
