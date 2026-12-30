@@ -191,6 +191,7 @@ async function provisionAuditTenant(cookie) {
 }
 
 async function adminSession(page) {
+  if (page._audit) page._audit.authBootstrap = true;
   await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
   // ждём появления либо гейта, либо каркаса (гейт рендерится клиентом, на domcontentloaded его может не быть)
   // 40с: на холодной VM первый рендер каркаса после старта сервера может превышать 15с
@@ -228,6 +229,7 @@ async function adminSession(page) {
   }
   // Discard only pre-auth/bootstrap responses collected while the login gate was active.
   if (page._audit?.failed) page._audit.failed.length = 0;
+  if (page._audit) page._audit.authBootstrap = false;
   await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
   // диагностика этапа 12: стабильный FAIL «гейта нет» — смотрим фактическое состояние
   const dbgGate = await page.locator("[data-testid=auth-gate]").count();

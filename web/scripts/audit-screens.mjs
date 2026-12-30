@@ -233,16 +233,24 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   const page = await ctx.newPage();
   if (clock) await page.clock.install({ time: FIXED_DATE }); // фиксированные часы (зона — из контекста, Asia/Tomsk)
   const consoleProblems = [], failed = [];
-  page.on("console", (m) => { if (["error", "warning"].includes(m.type())) consoleProblems.push(m.type() + ": " + m.text().slice(0, 200)); });
+  page.on("console", (m) => {
+    if (!["error", "warning"].includes(m.type())) return;
+    const message = m.text();
+    // Auth-gate requests before a role session is established are expected bootstrap noise.
+    // Keep every other console error, and keep 401/403 probes when no login bootstrap is active.
+    if (page._audit?.authBootstrap && /Failed to load resource:.*\\b(?:401|403)\\b/.test(message)) return;
+    consoleProblems.push(m.type() + ": " + message.slice(0, 200));
+  });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
   page.on("requestfailed", (r) => failed.push("failed " + new URL(r.url()).pathname));
-  page._audit = { consoleProblems, failed };
+  page._audit = { consoleProblems, failed, authBootstrap: false };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
   if (role !== "admin") await loginAs(page, role);
   return page;
 }
 
 async function loginAs(page, role) {
+  if (page._audit) page._audit.authBootstrap = true;
   // сессия роли: вход через UI (cookie сессии в контексте); users созданы в среде A
   await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
   await page.waitForSelector("[data-testid=auth-gate], aside", { timeout: 15000 }).catch(() => {});
@@ -280,6 +288,7 @@ async function loginAs(page, role) {
   // The initial auth gate intentionally makes unauthenticated API requests. They are
   // outside the authenticated screenshot baseline; post-login failures remain visible.
   if (page._audit?.failed) page._audit.failed.length = 0;
+  if (page._audit) page._audit.authBootstrap = false;
 }
 
 const THEME_LABELS = { light: "Светлая", dark: "Тёмная" };
