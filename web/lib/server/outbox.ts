@@ -332,10 +332,10 @@ export async function getOutboxDeliveryStatus(id: string): Promise<OutboxDeliver
 }
 
 /** Starts a process-local poller; the durable queue itself and all claims live in PostgreSQL. */
-export function startOutboxWorker(): void {
+export function startOutboxWorker(options: { afterSendBeforeAck?: (row: { id: string; kind: OutboxKind }) => Promise<void> } = {}): void {
   if (globalOutbox.__aiwsDurableOutboxTimer) return;
   const tick = () => {
-    void runOutboxWorkerBatch().catch((error) => {
+    void runOutboxWorkerBatch(options).catch((error) => {
       console.warn("[outbox] worker batch failed:", safeError(error));
     });
   };
