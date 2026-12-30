@@ -2,7 +2,7 @@ name: CORE hosted end-to-end
 on:
   push:
     # Target CORE integration branch and historical r20 branch.
-    branches: ["core/CORE-GHA-E2E-20261228", "core/P0-tenant-isolation-preparation"]
+    branches: ["core/CORE-GHA-E2E-20261228", "core/P0-tenant-isolation-preparation", "design/DESIGN-FINDING2-WS-PAY-20261229"]
   pull_request:
     # Preserve main PR coverage and require acceptance for CORE integration PRs.
     branches: [main, "core/P0-tenant-isolation-preparation"]
