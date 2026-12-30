@@ -1326,6 +1326,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       destination_hash TEXT NOT NULL CHECK (length(destination_hash)=64 AND destination_hash !~ '[^a-f0-9]'),
       destination_ciphertext TEXT NOT NULL,
       secret_ciphertext TEXT,
+      secret_hash TEXT,
       payload_hash TEXT NOT NULL CHECK (length(payload_hash)=64 AND payload_hash !~ '[^a-f0-9]'),
       payload_ciphertext TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','delivered','dead','cancelled')),
