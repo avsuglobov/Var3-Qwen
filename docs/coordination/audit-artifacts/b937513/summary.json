@@ -1,0 +1,15 @@
+{
+  "sourceCommit": "b93751331bd12a7b7e32db38946447afdaf5383e",
+  "typescript": "5.9.3",
+  "tsconfig": "tsconfig.json",
+  "sourceFiles": 610,
+  "diagnostics": 0,
+  "imports": 3276,
+  "unresolvedImports": 0,
+  "calls": 44740,
+  "unresolvedCalls": 220,
+  "storeDataCallsites": 362,
+  "storeFactoryCalls": 416,
+  "routeRoots": 180,
+  "routesReachingStore": 53
+}
