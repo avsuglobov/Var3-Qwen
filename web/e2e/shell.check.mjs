@@ -4,12 +4,15 @@
    Запуск: npm run build && npm run e2e   (сервер `next start` поднимается скриптом; BASE_URL — чтобы использовать свой).
    Переменные: PORT, BASE_URL, CHROMIUM_PATH, CHROMIUM_ARGS, PLAYWRIGHT_MODULE. */
 import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { stopServer } from "./lib/harness.mjs";
 
 const PORT = process.env.PORT || "3101";
 const BASE = process.env.BASE_URL || `http://127.0.0.1:${PORT}`;
+const ARTIFACT_DIR = process.env.UI002_ARTIFACT_DIR || "artifacts/ui-002";
 const mod = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 const chromium = mod.chromium ?? mod.default?.chromium;
 
@@ -24,6 +27,7 @@ async function waitReady() {
 }
 
 async function main() {
+  mkdirSync(ARTIFACT_DIR, { recursive: true });
   // запуск напрямую через node (не npx), чтобы server.kill() действительно останавливал сервер, а не его обёртку
   if (!process.env.BASE_URL) server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: "ignore", env: { ...process.env, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
   await waitReady();
@@ -45,6 +49,7 @@ async function main() {
     for (const viewport of [{ width: 375, height: 800 }, { width: 768, height: 900 }, { width: 1440, height: 900 }]) {
       for (const reducedMotion of ["no-preference", "reduce"]) {
         const keyboardContext = await browser.newContext({ viewport, colorScheme: theme, reducedMotion });
+        await keyboardContext.tracing.start({ screenshots: true, snapshots: true, sources: true });
         const keyboardPage = await keyboardContext.newPage();
         // UI-002 проверяет доступность каркаса, а не модального мастера первого запуска.
         // В пустом workspace мастер autoOpen корректно делает app root inert; фиксируем
@@ -208,6 +213,9 @@ async function main() {
           reverseFocus.outlineStyle === "solid" && reverseFocus.outlineWidth === "2px" &&
           reverseFocus.outlineColor === expectedRing,
           JSON.stringify(reverseFocus));
+        const artifactStem = `ui002-${theme}-${viewport.width}-${reducedMotion === "reduce" ? "reduced-motion" : "motion"}`;
+        await keyboardPage.screenshot({ path: join(ARTIFACT_DIR, `${artifactStem}.png`), fullPage: false });
+        await keyboardContext.tracing.stop({ path: join(ARTIFACT_DIR, `${artifactStem}-trace.zip`) });
         await keyboardContext.close();
       }
     }
