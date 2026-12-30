@@ -158,7 +158,9 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
   }
 
   if (def.smtp && opts.smtp) {
-    void notifyEvent(def.smtp, { subject: opts.smtp.subject, lines: opts.smtp.lines }, opts.socketFactory);
+    void assertTenantSideEffectAllowed()
+      .then(() => notifyEvent(def.smtp!, { subject: opts.smtp!.subject, lines: opts.smtp!.lines }, opts.socketFactory))
+      .catch((error) => console.warn("[events] SMTP Tenant lifecycle fence denied delivery", error));
   }
 
   if (webhook && block?.webhooks?.enabled && block.webhooks.urls.length > 0) {
