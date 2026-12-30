@@ -181,3 +181,65 @@ This authorization does NOT permit:
 The existing branch is six commits ahead of main and contains pre-existing changes. Do not rewrite, reset, cherry-pick, rebase or add commits to it. Isolate the F-001 proposal from unrelated existing branch changes. The deleted `core/CORE-GHA-E2E-20261228` must remain deleted.
 
 Independent AUDIT-008/009 is no longer a prerequisite to prepare this F-001 proposal. This does not close AUDIT-008/009, authorize customer data, or grant implementation/merge/deployment permission. F-001 implementation requires a separate owner decision after review of the complete proposed diff.
+
+---
+## 14. Authoritative live branch refresh — 2026-12-30
+
+Проверено через GitHub API: branch inventory, PR metadata, compare refs и workflow runs. Этот раздел supersedes все более ранние оперативные таблицы и статусы выше. Исторические snapshots не удаляются.
+
+### Live branch inventory
+
+| Ref | Exact HEAD | Состояние / назначение |
+|---|---|---|
+| main | c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48 | Единственная продуктовая база; прямые изменения не выполнялись |
+| Coordination | 96bf262b1e5f6b474997606c056de84bc14a6df6 до этой документационной серии | Только координационная документация |
+| core/CORE-FIX-POSTGRES-PROVISIONING-20261230 | d7923f07efae9d34ff782cc299849800274b5af9 | Единственная активная CORE ветка; PR #172 |
+| design/DESIGN-FINDING2-WS-PAY-20261229 | 3a5be3849607860af8c29e39262b302dd33a329f | Единственная активная DESIGN ветка; PR #168 |
+
+GitHub branch listing на момент проверки содержит эти четыре refs. Старые источники design/UI-002-clean-replacement-20261229 (#167) и core/CORE-REAL-HTTP-TENANT-ACCEPTANCE-20261229 (#171) в текущем inventory отсутствуют. Их PR закрыты без merge; соответствующие изменения перенесены в активные ветки #168 и #172. Не считать старые branch refs действующими targets.
+
+### PR inventory
+
+| PR | Branch | Состояние | Результат |
+|---|---|---|---|
+| #168 | design/DESIGN-FINDING2-WS-PAY-20261229 | OPEN / DRAFT; mergeable=true | Единственный активный DESIGN PR |
+| #172 | core/CORE-FIX-POSTGRES-PROVISIONING-20261230 | OPEN / DRAFT; mergeable=true | Единственный активный CORE PR |
+| #167 | design/UI-002-clean-replacement-20261229 | CLOSED / NOT MERGED | Изменения интегрированы в #168; branch ref отсутствует в live inventory |
+| #171 | core/CORE-REAL-HTTP-TENANT-ACCEPTANCE-20261229 | CLOSED / NOT MERGED | Изменения интегрированы в #172; branch ref отсутствует в live inventory |
+
+### Compare with current main
+
+| Active branch | Ahead | Behind | Merge base | Interpretation |
+|---|---:|---:|---|---|
+| CORE #172 | 17 | 0 | c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48 | Чисто впереди main |
+| DESIGN #168 | 33 | 33 | 3efbb84e6bdbc16fe462bb6733f855d74e3f23a3 | Diverged; перед будущим merge потребуется отдельное решение о синхронизации и повторная проверка |
+
+Не выполнять merge/rebase веток или синхронизацию с main без отдельного поручения. Не менять draft state, не удалять ветки и не закрывать активные PR без разрешения владельца.
+
+### Exact-head validation snapshot
+
+CORE #172 — d7923f07efae9d34ff782cc299849800274b5af9:
+- UI audit run 52664388725 — SUCCESS.
+- W-4 TC/TX PostgreSQL PG16/PG17 run 52664388791 — SUCCESS.
+- W-0.1 migrations PG16/PG17 run 52664388708 — SUCCESS.
+- CI run 52664388759 — SUCCESS.
+- CORE hosted end-to-end run 52664388691 — SUCCESS.
+- По этому exact HEAD все пять перечисленных workflow завершены успешно. Это не разрешение на merge или deployment.
+
+DESIGN #168 — 3a5be3849607860af8c29e39262b302dd33a329f:
+- W-0.1 migrations PG16/PG17 run 52667794886 — SUCCESS.
+- CORE hosted run 52667794954 — FAILURE; Tenant acceptance PG16/PG17 и TXCORE integration PG16/PG17 завершились failure, required CORE gate — failure; TypeScript AST и typecheck/build jobs — success.
+- CI run 52667794899 — IN_PROGRESS на момент снимка; security E2E job завершился failure, остальные перечисленные jobs преимущественно success.
+- UI audit run 52667794995 — IN_PROGRESS на момент снимка.
+- UI-002 browser artifact/screenshots/traces не объявлять проверенными, пока CI не завершён и артефакт не проверен.
+- Human screen-reader/device review остаётся отдельной ручной приёмкой.
+
+Статусы относятся только к указанным SHA и run IDs. Повторно проверить runs перед следующим решением. Ни один статус старого HEAD не переносить на новый HEAD.
+
+### Safety / ownership
+
+- Рабочие изменения продолжаются только в существующих ветках PR #168 и #172.
+- Новые ветки и PR не создавать.
+- main не изменять и не сливать PR без отдельного разрешения.
+- Не force-push, не переписывать историю и не выполнять deployment.
+- Перед работой заново сверять live refs и exact HEAD.
