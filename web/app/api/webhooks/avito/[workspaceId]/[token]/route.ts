@@ -3,7 +3,7 @@ import { avitoErrorText } from "@/lib/server/avito/api";
 import { avitoTokenMatches, avitoTokenSegmentValid } from "@/lib/server/avito/webhook-token";
 import { readAvitoBlock, writeAvitoBlock } from "@/lib/server/secrets";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
-import { resolveMappedTenantWorkspace } from "@/lib/server/workspaces";
+import { resolveMappedTenantIdentity } from "@/lib/server/workspaces";
 
 type Ctx = { params: Promise<{ workspaceId: string; token: string }> };
 
@@ -43,9 +43,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     // Сегмент не похож на токен — 404 без деталей (как для несуществующего маршрута).
     return Response.json({ ok: false, error: "Вебхук не найден — переподпишите URL в карточке «Авито»" }, { status: 404 });
   }
-  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspaceId);
-  if (!mappedWorkspaceId) return Response.json({ ok: false, error: "Вебхук не найден" }, { status: 404 });
-  return runWithWorkspace(mappedWorkspaceId, () => handleAvitoWebhook(req, token));
+  const identity = await resolveMappedTenantIdentity(workspaceId);
+  if (!identity) return Response.json({ ok: false, error: "Вебхук не найден" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, () => handleAvitoWebhook(req, token), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous" });
 }
 
 async function handleAvitoWebhook(req: Request, token: string): Promise<Response> {
