@@ -215,7 +215,7 @@ async function finishFailed(driver: PgOutboxDriver, row: ClaimedDelivery, error:
   );
 }
 
-async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImpl: typeof fetch): Promise<void> {
+async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImpl: typeof fetch, afterSendBeforeAck?: (row: { id: string; kind: OutboxKind }) => Promise<void>): Promise<void> {
   const context = {
     userId: null,
     role: null,
@@ -258,6 +258,7 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
   // The HTTP receiver may have accepted the request immediately before a process crash.
   // Stable Idempotency-Key is therefore retained on every lease/replay; exactly-once requires
   // receiver cooperation. The lease owner fences stale workers from acknowledging another claim.
+  if (afterSendBeforeAck) await afterSendBeforeAck({ id: row.id, kind: row.kind });
   await finishDelivered(driver, row);
 }
 
@@ -265,6 +266,8 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
 export async function runOutboxWorkerBatch(options: {
   limit?: number;
   fetchImpl?: typeof fetch;
+  /** Test seam for the ambiguous HTTP-success / DB-ack crash window. */
+  afterSendBeforeAck?: (row: { id: string; kind: OutboxKind }) => Promise<void>;
 } = {}): Promise<{ claimed: number; delivered: number; retried: number; cancelled: number; dead: number }> {
   const driver = pgDriver();
   await driver.whenReady();
@@ -273,7 +276,7 @@ export async function runOutboxWorkerBatch(options: {
   const counts = { claimed: rows.length, delivered: 0, retried: 0, cancelled: 0, dead: 0 };
   await Promise.all(rows.map(async (row) => {
     try {
-      await deliverOne(driver, row, options.fetchImpl ?? fetch);
+      await deliverOne(driver, row, options.fetchImpl ?? fetch, options.afterSendBeforeAck);
       counts.delivered += 1;
     } catch (error) {
       if (errorCode(error) === "forbidden") {
