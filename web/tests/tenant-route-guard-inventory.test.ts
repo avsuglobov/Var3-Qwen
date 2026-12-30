@@ -106,7 +106,9 @@ describe("W-3.1 API route guard inventory", () => {
         /publicRouteWorkspace\s*\(/,
         /resolveMappedTenantWorkspace\s*\(/,
         /resolveRuntimeTenantRequestContext\s*\(/,
-        /listRuntimeTenantWorkspaces\s*\(/
+        /listRuntimeTenantWorkspaces\s*\(/,
+        /publicRouteTenantIdentity\s*\(/,
+        /resolveMappedTenantIdentity\s*\(/
       ].some((pattern) => pattern.test(source));
       return !recognized;
     });
@@ -147,7 +149,7 @@ describe("W-3.1 API route guard inventory", () => {
 
   it("requires both public booking methods to resolve an approved Tenant identity", () => {
     const source = sourceOf(path.join(apiRoot, "book/[slug]/route.ts"));
-    expect(source.match(/resolveMappedTenantWorkspace\(workspace\.id\)/g)).toHaveLength(2);
+    expect(source.match(/resolveMappedTenantIdentity\(workspace\.id\)/g)).toHaveLength(2);
     expect(source).toContain('if (!workspace || slug === "default") return slugNotFound();');
   });
 
