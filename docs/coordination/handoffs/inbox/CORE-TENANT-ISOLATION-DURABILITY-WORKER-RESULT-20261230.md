@@ -74,7 +74,7 @@ Artifacts (unexpired):
 
 ### CI
 
-[Run #52792563501](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52792563501) — exact SHA `46a6c1b503b89808731d36a744da3ce8d16794ec`. At publication time, all CI jobs except the R4/R4b/R5 security E2E job had completed SUCCESS; that final security job was still in progress. This section must be refreshed with the terminal run conclusion before treating the full CI gate as complete.
+[Run #52792563501](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52792563501) — **COMPLETED SUCCESS** on exact SHA `46a6c1b503b89808731d36a744da3ce8d16794ec`; 16/16 jobs succeeded, including quality/unit/eval/production build, R4/R4b/R5 security E2E, both entitlement projection PG jobs and the F-001 PostgreSQL suites. Unit-test summary: 136 files passed, 9 skipped; 1,536 tests passed, 64 skipped. The skipped live-PostgreSQL integration files in the generic CI job are separately exercised by the required isolated PG16/PG17 jobs and CORE hosted acceptance above. CI run #52792563501 exposed no uploaded artifacts.
 
 For context only, the prior exact SHA `f35233f3e8fe4c31c2b6fac749aa948bf00c4c53` had CI run [#52785882363](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52785882363) and CORE run [#52785882383](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52785882383) both SUCCESS. Its HTTP artifacts were PG16 `18255838267`, PG17 `18255746349`, AST `18254019172`. These prior results are historical and do not replace the final-SHA evidence above.
 
