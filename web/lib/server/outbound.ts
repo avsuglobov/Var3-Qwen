@@ -5,6 +5,7 @@ import { getServerStore } from "@/lib/server/store";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
+import { enqueueOutboxDelivery, getOutboxDeliveryStatus, runOutboxWorkerBatch } from "@/lib/server/outbox";
 
 /**
  * Выгрузка лидов наружу (этап 34): generic webhook-приёмник — URL и секрет задаёт
@@ -92,6 +93,27 @@ export async function sendOutboundExport(fetchImpl: typeof fetch = fetch): Promi
   try {
     const leads = await getServerStore().api.leads.list();
     const payload = buildExportPayload(leads);
+    if (getServerStore().driver.name === "postgres") {
+      const queued = await enqueueOutboxDelivery({
+        kind: "export",
+        destination: block.url,
+        secret: block.secret,
+        payload,
+        idempotencyKey: payload.exportId
+      });
+      // The durable row is committed before the fast-path worker is allowed to send it.
+      await runOutboxWorkerBatch({ fetchImpl });
+      const status = await getOutboxDeliveryStatus(queued.id);
+      if (status?.status === "delivered") {
+        await assertTenantSideEffectAllowed();
+        saveOutboundResult("success", Date.now(), payload.count);
+        return { ok: true, message: `Выгружено лидов: ${payload.count}` };
+      }
+      if (status?.status === "pending" || status?.status === "processing") {
+        return { ok: true, message: `Выгрузка сохранена в durable outbox и ожидает доставки (ID: ${queued.id})` };
+      }
+      return { ok: false, message: status?.lastError ?? "Выгрузка отменена проверкой Tenant lifecycle" };
+    }
     const count = await postOutboundExport(block.url, block.secret, payload, fetchImpl);
     await assertTenantSideEffectAllowed();
     saveOutboundResult("success", Date.now(), count);
