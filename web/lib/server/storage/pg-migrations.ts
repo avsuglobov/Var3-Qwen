@@ -773,7 +773,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
       user_id TEXT,
-      actor_type TEXT NOT NULL DEFAULT 'member' CHECK (actor_type IN ('member','public_widget_anonymous','system_worker')),
+      actor_type TEXT NOT NULL DEFAULT 'member' CHECK (actor_type IN ('member','public_widget_anonymous','public_route_anonymous','system_worker')),
       operation_id TEXT NOT NULL CHECK (length(btrim(operation_id)) BETWEEN 1 AND 160),
       category TEXT NOT NULL CHECK (length(btrim(category)) BETWEEN 2 AND 80),
       provider TEXT NOT NULL CHECK (length(btrim(provider)) BETWEEN 1 AND 120),
@@ -798,7 +798,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_actor_user_check' AND conrelid = 'saas_ai_provider_usage'::regclass) THEN
         ALTER TABLE saas_ai_provider_usage ADD CONSTRAINT saas_ai_provider_usage_actor_user_check
-          CHECK ((actor_type = 'member' AND user_id IS NOT NULL) OR (actor_type IN ('public_widget_anonymous','system_worker') AND user_id IS NULL)) NOT VALID;
+          CHECK ((actor_type = 'member' AND user_id IS NOT NULL) OR (actor_type IN ('public_widget_anonymous','public_route_anonymous','system_worker') AND user_id IS NULL)) NOT VALID;
       END IF;
     END;
     $w4_ai_usage_actor_constraints$;
