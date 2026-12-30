@@ -20,7 +20,7 @@ import type { Pool, PoolClient } from "pg";
  */
 
 /** Версия схемы (для будущих пошаговых миграций). */
-export const PG_SCHEMA_VERSION = 7;
+export const PG_SCHEMA_VERSION = 8;
 
 /**
  * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
@@ -789,7 +789,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
       UNIQUE (tenant_id, idempotency_key),
       FOREIGN KEY (tenant_id, user_id) REFERENCES saas_tenant_memberships(tenant_id, user_id) ON DELETE RESTRICT,
-      CHECK ((actor_type = 'member' AND user_id IS NOT NULL) OR (actor_type <> 'member' AND user_id IS NULL)),
+      CONSTRAINT saas_ai_provider_usage_actor_user_check CHECK ((actor_type = 'member' AND user_id IS NOT NULL) OR (actor_type <> 'member' AND user_id IS NULL)),
       CHECK (total_tokens = prompt_tokens + completion_tokens)
     );
     ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS actor_type TEXT NOT NULL DEFAULT 'member';
