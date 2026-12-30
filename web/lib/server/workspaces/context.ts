@@ -30,7 +30,7 @@ export interface WorkspaceRequestContext {
   tenantId?: string;
   tenantRole?: "tenant_admin" | "member";
   /** Explicit non-human principal for audited service/public operations. */
-  actorType?: "member" | "public_widget_anonymous" | "system_worker";
+  actorType?: "member" | "public_widget_anonymous" | "public_route_anonymous" | "system_worker";
 }
 
 const als = new AsyncLocalStorage<WorkspaceRequestContext>();
