@@ -137,6 +137,42 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     await expect(runWithWorkspace(workspaceId, assertTenantSideEffectAllowed, workerContext())).rejects.toMatchObject({ code: "forbidden" });
   });
 
+  it("prevents real outbound webhook/export HTTP delivery after Tenant suspension", async () => {
+    const tenantId = randomUUID();
+    const workspaceId = "ws-worker-http-" + randomUUID().replaceAll("-", "").slice(0, 14);
+    await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Worker outbound fixture','active','active')", [tenantId]);
+    await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Worker outbound fixture',$2,'free')", [workspaceId, workspaceId]);
+    await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'outbound-fixture')", [workspaceId, tenantId]);
+    const { createServer } = await import("node:http");
+    let received = 0;
+    const server = createServer((_req, res) => { received += 1; res.statusCode = 204; res.end(); });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("local HTTP fixture did not bind");
+    const url = `http://127.0.0.1:${address.port}/sink`;
+    const [{ postOutboundExport }, { deliverWebhooks }, { runWithWorkspace }] = await Promise.all([
+      import("@/lib/server/outbound"),
+      import("@/lib/server/events/bus"),
+      import("@/lib/server/workspaces/context")
+    ]);
+    const workerContext = () => ({ userId: null, role: null, tenantId, actorType: "system_worker" as const });
+    try {
+      await runWithWorkspace(workspaceId, () => postOutboundExport(url, undefined, { count: 1, leads: [] }), workerContext());
+      await runWithWorkspace(workspaceId, () => deliverWebhooks([url], { code: "lead.created", title: "fixture", text: "ok", at: Date.now() }), workerContext());
+      expect(received).toBe(2);
+
+      await pool.query("UPDATE saas_tenants SET status='suspended' WHERE id=$1", [tenantId]);
+      await expect(runWithWorkspace(workspaceId, () => postOutboundExport(url, undefined, { count: 1, leads: [] }), workerContext())).rejects.toMatchObject({ code: "forbidden" });
+      await runWithWorkspace(workspaceId, () => deliverWebhooks([url], { code: "lead.created", title: "fixture", text: "denied", at: Date.now() }), workerContext());
+      expect(received).toBe(2);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
+    }
+  });
+
   it("registers, activates exactly once under concurrency, then provisions the first approved Workspace", async () => {
     const tenantAdminId = "w4-greenfield-admin-" + randomUUID();
     const operatorId = "w4-greenfield-operator-" + randomUUID();
