@@ -219,6 +219,33 @@ describe("emitEvent (этап 23)", () => {
     expect(calls[1].key).toBe(body.eventId);
   });
 
+  it("webhook enforces the real AbortSignal timeout and retries once with stable delivery identity", async () => {
+    writeEventsBlock({ toggles: { "email.received": { webhook: true } }, webhooks: { enabled: true, urls: ["https://hook.test/timeout"], secret: "timeout-secret" } });
+    const nativeTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => nativeTimeout(10));
+    const calls: Array<{ body: string; key: string }> = [];
+    const fetchImpl = vi.fn((_url: string | URL | Request, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) { reject(new Error("timeout signal missing")); return; }
+      const fail = () => reject(signal.reason ?? new DOMException("Timed out", "TimeoutError"));
+      if (signal.aborted) fail();
+      else signal.addEventListener("abort", fail, { once: true });
+      const headers = init?.headers as Record<string, string>;
+      calls.push({ body: String(init?.body ?? ""), key: headers["Idempotency-Key"] ?? "" });
+    })) as unknown as typeof fetch;
+    try {
+      await emitEvent("email.received", { text: "timeout me", fetchImpl });
+      await vi.waitFor(() => expect(calls).toHaveLength(2), { timeout: 2_000 });
+      expect(timeoutSpy).toHaveBeenCalledTimes(2);
+      expect(calls[0].body).toBe(calls[1].body);
+      expect(calls[0].key).toBe(calls[1].key);
+      expect(calls[0].key).toBe(JSON.parse(calls[0].body).eventId);
+      await vi.waitFor(() => expect(readSecrets().events?.webhookLastError?.message).toContain("timed out"));
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
   it("webhook: длинный текст обрезается до 2000 знаков — как запись колокольчика", async () => {
     writeEventsBlock({ toggles: { "email.received": { webhook: true } }, webhooks: { enabled: true, urls: ["https://hook.test/long"] } });
     const calls: Array<{ body: string }> = [];
