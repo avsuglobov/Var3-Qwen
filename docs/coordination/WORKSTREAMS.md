@@ -97,7 +97,7 @@ Coordination — отдельный обязательный центр зада
 Текущая маршрутизация supersedes исторические branch references в этом документе. См. LIVE_BRANCH_REGISTRY.md.
 
 - CORE: единственная активная ветка core/CORE-FIX-POSTGRES-PROVISIONING-20261230, PR #172, HEAD d7923f07efae9d34ff782cc299849800274b5af9. Все пять перечисленных exact-head workflow runs SUCCESS.
-- DESIGN: единственная активная ветка design/DESIGN-FINDING2-WS-PAY-20261229, PR #168, HEAD 3a5be3849607860af8c29e39262b302dd33a329f. Migrations PASS; CORE hosted и CI security E2E FAIL; CI/UI audit были in progress на момент snapshot.
+- DESIGN: единственная активная ветка design/DESIGN-FINDING2-WS-PAY-20261229, PR #168, HEAD 3a5be3849607860af8c29e39262b302dd33a329f. Migrations PASS; CORE hosted и CI security E2E FAIL; CI завершился FAILURE (security E2E job); UI audit run 52667794995 остаётся IN_PROGRESS.
 - main: c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48.
 - Coordination до этой серии обновлений: 96bf262b1e5f6b474997606c056de84bc14a6df6.
 
