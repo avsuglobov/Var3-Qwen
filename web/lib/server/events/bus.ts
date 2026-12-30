@@ -7,6 +7,7 @@ import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { runWorkflowRules } from "@/lib/server/workflows";
 import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * Внутренняя шина событий (этап 23): единая точка emitEvent — запись в коллекцию
@@ -190,6 +191,7 @@ export interface WebhookPayload {
 export async function deliverWebhooks(urls: readonly string[], body: WebhookPayload, fetchImpl?: typeof fetch, secret?: string): Promise<void> {
   const doFetch = fetchImpl ?? fetch;
   try {
+    await assertTenantSideEffectAllowed();
     const rawBody = JSON.stringify(body);
     const signature = webhookSignatureHeaders(secret, rawBody);
     const results = await Promise.allSettled(
