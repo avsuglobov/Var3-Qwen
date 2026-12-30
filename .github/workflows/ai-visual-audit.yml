@@ -1,0 +1,86 @@
+name: AI Visual Audit
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Source UI-аудит workflow run ID (PG16 + PG17 artifacts)"
+        required: true
+        type: string
+      expected_pairs:
+        description: "Expected Light/Dark screenshot pairs per database"
+        required: true
+        default: "198"
+        type: string
+      ai_review:
+        description: "Send full-resolution screenshots to the configured vision API (opt-in)"
+        required: true
+        default: false
+        type: boolean
+permissions:
+  actions: read
+  contents: read
+jobs:
+  visual-audit:
+    name: Inventory, compare and report
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install image processing dependencies
+        run: python -m pip install --disable-pip-version-check pillow numpy
+      - name: Download PG16 and PG17 UI audit artifacts
+        uses: actions/download-artifact@v6
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: ui-audit-*-pg*
+          path: source-artifacts
+          merge-multiple: false
+      - name: Resolve artifact directories
+        id: artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t manifests < <(find source-artifacts -type f -name manifest.csv | sort)
+          pg16=""
+          pg17=""
+          for manifest in "${manifests[@]}"; do
+            case "$manifest" in
+              *-pg16/manifest.csv) pg16="$(dirname "$manifest")" ;;
+              *-pg17/manifest.csv) pg17="$(dirname "$manifest")" ;;
+            esac
+          done
+          test -n "$pg16" || { echo "PG16 manifest not found in source run" >&2; exit 1; }
+          test -n "$pg17" || { echo "PG17 manifest not found in source run" >&2; exit 1; }
+          echo "pg16=$pg16" >> "$GITHUB_OUTPUT"
+          echo "pg17=$pg17" >> "$GITHUB_OUTPUT"
+      - name: Run AI Visual Audit pipeline
+        env:
+          OPENAI_API_KEY: ${{ inputs.ai_review && secrets.OPENAI_API_KEY || '' }}
+          VISUAL_AUDIT_MODEL: ${{ vars.VISUAL_AUDIT_MODEL || 'gpt-4.1-mini' }}
+        run: |
+          args=(run --pg16 "${{ steps.artifacts.outputs.pg16 }}" --pg17 "${{ steps.artifacts.outputs.pg17 }}" --out visual-audit-output --expected-pairs "${{ inputs.expected_pairs }}")
+          if [[ "${{ inputs.ai_review }}" == "true" ]]; then
+            test -n "$OPENAI_API_KEY" || { echo "ai_review=true requires repository secret OPENAI_API_KEY" >&2; exit 1; }
+            args+=(--ai-review)
+          fi
+          python web/scripts/visual-audit.py "${args[@]}"
+      - name: Publish report summary
+        if: always()
+        run: |
+          if [[ -f visual-audit-output/report.md ]]; then
+            cat visual-audit-output/report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Visual audit report was not generated; inspect preceding logs." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload visual audit evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ai-visual-audit-${{ inputs.run_id }}-${{ github.run_id }}
+          path: visual-audit-output/
+          if-no-files-found: warn
+          retention-days: 30
