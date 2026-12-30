@@ -199,6 +199,14 @@ The 72 checks cover:
 - restart persistence, Workspace KV partition and default-pool sentinel;
 - PostgreSQL `search_docs` partition.
 
+Additional source-level test evidence reviewed:
+- `tenant-route-guard-inventory.test.ts` classifies every API route into an authorization boundary and explicitly checks both public booking methods use approved Tenant mapping. This is a static inventory assertion, not an end-to-end test of every public token flow.
+- `workspace-context.test.ts` covers same-Workspace principal inheritance, clearing Tenant identity on Workspace switch, and concurrent async A/B context separation.
+- `ai-assistant-execution-security.test.ts` checks Tenant-scoped assistant lookup, no legacy fallback for a SaaS UUID, source ACLs, active/indexed source checks and refusal to read documents after ACL denial.
+- `agent-knowledge.test.ts` checks legacy knowledge isolation between default and named Workspace snapshots.
+- `stt.test.ts` and `crm-gateway.test.ts` cover per-Workspace credentials, quotas/traces or CRM status in unit-level flows. They do not prove cross-Tenant concurrent provider calls through real HTTP entrypoints.
+- `web-widget.test.ts` checks token-not-found, disabled widget, Origin validation, session behavior and AI reply; `pay-token.test.ts` checks token format and lookup. Neither is a cross-Tenant replay matrix for all public routes.
+
 These results are strong evidence for the covered PostgreSQL request/data paths, not a general Tenant Isolation certification. In particular, they do not establish:
 - worker exclusion for pending/suspended/unmapped tenants;
 - token-boundary behavior for each pay/book/rate/widget route;
