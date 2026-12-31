@@ -257,11 +257,10 @@ async function main() {
       const tops = btns.map((b) => b.getBoundingClientRect().top);
       return Math.max(...tops) - Math.min(...tops) < 2;
     })) === true && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
-    // Волна 4 / Шаг 15: профиль авторизованного пользователя редактируемый; проверяем актуальные поля и не требуем устаревшие read-only test IDs.
+    // Открытый demo/e2e режим намеренно не создаёт учётную запись: проверяем честное состояние без фиктивной формы.
     const nameIsText = await page.locator("[data-testid=settings-field-name]").evaluate((el) => el.tagName === "P" && el.textContent?.trim().length > 0);
-    const emailField = page.locator("[data-testid=settings-profile-email]");
-    const timezoneField = page.locator("[data-testid=settings-profile-tz]");
-    check("профиль: имя — логин только для чтения; email и IANA timezone редактируемы, форма доступна", nameIsText && await emailField.isVisible() && await emailField.getAttribute("type") === "email" && await timezoneField.isVisible() && (await timezoneField.inputValue()).length > 0 && await page.locator("[data-testid=settings-profile-save]").isVisible() && !(await page.locator("main").innerText()).includes("В разработке"));
+    const demoProfile = page.locator("[data-testid=settings-profile-demo]");
+    check("профиль в открытом режиме: имя только для чтения, редактирование не предлагается без учётной записи", nameIsText && await demoProfile.isVisible() && (await demoProfile.innerText()).includes("учётная запись не создана") && (await page.locator("[data-testid=settings-profile-email]").count()) === 0 && (await page.locator("[data-testid=settings-profile-tz]").count()) === 0);
     // правка приёмки 2.7: «Защита приложения» — отдельная секция внизу вкладки профиля, без рамки
     const lockBox = await page.locator("[data-testid=settings-lock]").evaluate((el) => ({ border: getComputedStyle(el).borderTopWidth, title: el.closest("section")?.querySelector("h2")?.textContent }));
     check("«Защита приложения»: отдельная секция с заголовком, блока-рамки нет (правка 2.7)", lockBox.border === "0px" && lockBox.title === "Защита приложения", JSON.stringify(lockBox));
@@ -380,10 +379,13 @@ async function main() {
     await page.locator("[data-testid=settings-tariff-select]").selectOption("Пробный");
     check("возврат к сиду: кнопка активна при изменении, «Тариф: Пробный» до сохранения", /Тариф: Пробный/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && !(await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
 
-    // ================= этап 34: вкладка «Вебхуки» — входящие + выгрузка наружу
+    // ================= этап 34: Tenant-scoped webhooks are intentionally unavailable in legacy open/demo mode.
+    // withTenantWorkspace/guardTenantApi must fail closed without an authenticated Tenant+Workspace; do not weaken that boundary for this legacy E2E fixture.
     await page.locator("[data-testid=settings-tab-automation]").click();
-    await page.waitForSelector("[data-testid=hooks-create]", { timeout: 8000 });
-    check("этап 34: вкладка «Вебхуки» — две карточки, вебхуков пока нет", (await page.locator("[data-testid=hooks-create]").count()) === 1 && (await page.locator("[data-testid=outbound-controls]").count()) === 1 && (await page.locator("[data-testid=hooks-row]").count()) === 0);
+    await page.getByText("Вебхуки не загрузились: Требуется активный Tenant и выбранный Workspace", { exact: false }).waitFor({ state: "visible", timeout: 8000 });
+    check("этап 34: входящие вебхуки fail-closed без Tenant/Workspace и показывают причину отказа", (await page.locator("[data-testid=hooks-create]").count()) === 0 && (await page.locator("main").innerText()).includes("Требуется активный Tenant и выбранный Workspace"));
+    await page.getByText("Настройки выгрузки не загрузились:", { exact: false }).waitFor({ state: "visible", timeout: 8000 });
+    check("этап 34: исходящая выгрузка не показывает недоступные controls без Tenant/Workspace", (await page.locator("[data-testid=outbound-controls]").count()) === 0 && (await page.locator("main").innerText()).includes("Tenant"));
     await page.locator("[data-testid=hooks-name]").fill("Заявки e2e");
     await page.locator("[data-testid=hooks-create-btn]").click();
     await page.waitForSelector("[data-testid=hook-created]", { timeout: 8000 });
