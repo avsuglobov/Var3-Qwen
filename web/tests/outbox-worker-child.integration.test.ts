@@ -16,7 +16,7 @@ describe.skipIf(process.env.AIWS_OUTBOX_CHILD_PROCESS !== "1")("outbox worker ch
       if (persisted?.status !== "pending" || persisted.attempts !== 0) {
         throw new Error("outbox row was not durably pending before sender restart");
       }
-      process.exit(92);
+      process.kill(process.pid, "SIGKILL");
     }
     await runWithWorkspace(workspaceId, async () => {
       const workerOptions = {
