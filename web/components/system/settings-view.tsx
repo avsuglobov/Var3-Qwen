@@ -74,7 +74,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
                 aria-pressed={tab === t.id}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  "transition-ui inline-flex h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
+                  "transition-ui inline-flex h-11 min-h-11 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
                   tab === t.id ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
                 data-testid={`settings-tab-${t.id}`}
@@ -1151,7 +1151,7 @@ function TariffTab({ profileQ }: { profileQ: { data?: CompanyProfile; isPending:
           id="settings-tariff-select"
           value={current}
           onChange={(e) => { setPicked(e.target.value); setFeedback({ text: "", kind: "status" }); }}
-          className="h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="h-11 min-h-11 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring"
           data-testid="settings-tariff-select"
         >
           {TARIFFS.map((t) => (
