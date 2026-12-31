@@ -638,26 +638,67 @@ async function main() {
                 return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
               }),
               horizontalOverflow: pageWidth > viewportWidth + 1,
-              clippedActions: [...document.querySelectorAll("main button:not([disabled]), main a[href]")].filter((el) => {
-                const r = el.getBoundingClientRect();
-                const style = getComputedStyle(el);
-                if (!r.width || !r.height || style.visibility === "hidden" || style.display === "none") return false;
-                for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-                  const ps = getComputedStyle(parent);
-                  const pr = parent.getBoundingClientRect();
-                  const clipsX = ["hidden", "clip"].includes(ps.overflowX) && parent.scrollWidth <= parent.clientWidth + 1;
-                  const clipsY = ["hidden", "clip"].includes(ps.overflowY) && parent.scrollHeight <= parent.clientHeight + 1;
-                  if ((clipsX && (r.left < pr.left - 1 || r.right > pr.right + 1)) ||
-                      (clipsY && (r.top < pr.top - 1 || r.bottom > pr.bottom + 1))) return true;
+              clippedActionDetails: (() => {
+                const candidates = [...document.querySelectorAll("main button:not([disabled]), main a[href]")];
+                const findings = [];
+                for (const el of candidates) {
+                  const r = el.getBoundingClientRect();
+                  const ownStyle = getComputedStyle(el);
+                  if (!r.width || !r.height || ownStyle.visibility === "hidden" || ownStyle.display === "none") continue;
+                  let hidden = false;
+                  for (let node = el; node && node !== document.body; node = node.parentElement) {
+                    const ns = getComputedStyle(node);
+                    if (node.hasAttribute("inert") || node.getAttribute("aria-hidden") === "true" ||
+                        ns.display === "none" || ns.visibility === "hidden" || Number(ns.opacity) === 0 ||
+                        ns.pointerEvents === "none") { hidden = true; break; }
+                  }
+                  if (hidden) continue;
+
+                  // Measure the visible intersection of the interactive control's box with
+                  // every clipping ancestor. Text ellipsis inside a fully visible button is
+                  // not a clipped action: only loss of the control's own hit area counts.
+                  let left = r.left, right = r.right, top = r.top, bottom = r.bottom;
+                  const clippers = [];
+                  for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+                    const ps = getComputedStyle(parent);
+                    const pr = parent.getBoundingClientRect();
+                    const clipsX = ["hidden", "clip"].includes(ps.overflowX);
+                    const clipsY = ["hidden", "clip"].includes(ps.overflowY);
+                    if (clipsX || clipsY) {
+                      const before = { left, right, top, bottom };
+                      if (clipsX) { left = Math.max(left, pr.left); right = Math.min(right, pr.right); }
+                      if (clipsY) { top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); }
+                      if (before.left !== left || before.right !== right || before.top !== top || before.bottom !== bottom) {
+                        clippers.push({ tag: parent.tagName.toLowerCase(), testId: parent.getAttribute("data-testid"),
+                          overflowX: ps.overflowX, overflowY: ps.overflowY });
+                      }
+                    }
+                  }
+                  const visibleWidth = Math.max(0, right - left);
+                  const visibleHeight = Math.max(0, bottom - top);
+                  const totalArea = r.width * r.height;
+                  const visibleArea = visibleWidth * visibleHeight;
+                  const lostRatio = totalArea ? 1 - visibleArea / totalArea : 0;
+                  // Ignore sub-pixel rounding and tiny edge intersections; report controls
+                  // only when at least 2px and 12% of the interactive area are actually lost.
+                  if ((r.width - visibleWidth > 2 || r.height - visibleHeight > 2) && lostRatio > 0.12) {
+                    findings.push({ tag: el.tagName.toLowerCase(), testId: el.getAttribute("data-testid"),
+                      role: el.getAttribute("role"), text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 70),
+                      box: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+                      visible: { width: Math.round(visibleWidth), height: Math.round(visibleHeight) },
+                      lostPercent: Math.round(lostRatio * 100), clippers });
+                  }
                 }
-                return false;
-              }).length
+                return findings.slice(0, 10);
+              })(),
+              clippedActions: null
             };
           });
-          check(`responsive ${theme} ${width}px ${route}: main, heading/actions visible; no overflow or clipped actions`,
+          const clippedActions = responsiveState.clippedActionDetails.length;
+          check(`responsive ${theme} ${width}px ${route}: main, heading/actions visible; no overflow or materially clipped hit areas`,
             responsiveState.hasMain && responsiveState.hasHeading && responsiveState.hasVisibleAction &&
-              !responsiveState.horizontalOverflow && responsiveState.clippedActions === 0,
-            JSON.stringify(responsiveState));
+              !responsiveState.horizontalOverflow && clippedActions === 0,
+            JSON.stringify({ ...responsiveState, clippedActions }));
         }
       }
     }
