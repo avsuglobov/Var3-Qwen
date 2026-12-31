@@ -537,3 +537,323 @@ The architecture defaults D-01…D-10 are treated as approved direction by the S
 - **AUDIT-008 = OPEN; AUDIT-009 = OPEN; customer-data admission = NO-GO.**
 
 **Итог:** точный Schema Foundation scope подготовлен. S2-01B implementation is **NOT STARTED / NOT AUTHORIZED** until a separate owner instruction names the implementation branch/ref, grants DDL/code/test/CI scope, and resolves the blocking items in §12.
+
+
+---
+
+# Review corrections R1–R4 (2026-12-31)
+
+**Статус:** REVIEW CORRECTION — DOCUMENTATION ONLY. Это дополнение уточняет и supersedes противоречащие ему предложения основного текста. Нижеописанные контракты не реализованы и не разрешают реализацию.
+
+## 15. Повторно зафиксированные исходные refs и evidence
+
+| Ref | SHA | Назначение |
+|---|---|---|
+| main | b93751331bd12a7b7e32db38946447afdaf5383e | W-3 и TC source baseline |
+| Coordination до исправления | e0cd37aa6e4022915e926b592cc40756a5f10ce9 | Предыдущий scope и R1 task |
+| core/CORE-TENANT-ISOLATION-REGRESSION-20261230 | b7d4803f90edabfe15c3ee6036ab26a3bd1dd24d | Целевой CORE ref; не изменялся |
+
+Проверенные исходники на main:
+- web/lib/server/tx/context.ts: transactionContextFromTenantAuthorization, resolveTransactionContextFromRequest, assertTransactionContext. Текущий bridge принимает UUID-подобные userId, tenantId, workspaceId; non-UUID отвергается. actorId напрямую присваивается из context.userId; отдельной User mapping table в этом модуле нет. Перед command execution повторно вызывается resolveRuntimeTenantRequestContext.
+- web/lib/server/tx/pool.ts: отдельный AIWS_TXCORE_DATABASE_URL pool и fail-closed AIWS_TXCORE_RUNTIME_ENABLED gate. Комментарий указывает, что W-3 session/membership разрешаются до TC pool. Файл не доказывает, что два DSN указывают на одну физическую БД.
+- web/lib/server/tx/tm.ts: executeCommand делает TX-1 operation registration; TX-2 берёт Tenant fence FOR SHARE, затем Workspace fence FOR SHARE; проверяет active status и optional expected generations. Outbox insert передаёт только tenant_id, workspace_id, event_type, payload, created_in_operation. Worker lease/state transition API в этом runtime отсутствует.
+- infra/txcore/migrations/TC-0102-schema-A-identity-tenancy.sql: app.users.id UUID, tenant_memberships, workspace_memberships, tenant_control и workspace_control. app.users содержит pass_hash/pass_salt NOT NULL; это не разрешение копировать credentials.
+- infra/txcore/migrations/TC-0103-schema-BJ-core-tac.sql: Outbox CHECK допускает pending, delivering, delivered, failed, dead; delivering требует claim_token, delivered требует delivered_at; claim index покрывает pending и failed. Это reference DDL, а не доказательство production worker.
+- web/lib/server/storage/pg-migrations.ts: W-3 migration runner, schema version 7 на зафиксированном baseline. Наличие runner не доказывает полный список application/admin/background writers.
+
+**Ограничение evidence:** проверенные символы и DDL подтверждены, но исчерпывающий inventory W-3 lifecycle writers и production database topology не доказаны. Старые тестовые UUID не являются production identity mapping evidence.
+
+## 16. R1 — User identity bridge
+
+<badge>OPEN / BLOCKER</badge>
+
+### Установленные факты
+
+1. W-3 authorization context предоставляет userId как строковый идентификатор; TC actor identity — UUID.
+2. transactionContextFromTenantAuthorization проверяет UUID format и напрямую использует W-3 userId как TC actorId. Non-UUID отвергается; отдельной mapping table этот путь не использует.
+3. resolveTransactionContextFromRequest повторно разрешает durable Tenant context, но это не доказывает mapping W-3 user row → TC user row или полноту всех membership writers.
+4. TC reference app.users имеет UUID PK, уникальный lower-case login и credential columns. Login/email/display name не являются безопасным identity join. Нельзя копировать pass_hash, pass_salt, MFA/TOTP secrets или session credentials.
+
+### Предлагаемый mapping contract (не реализован)
+
+Будущая схема должна включать app.w3_user_identity_bridge:
+
+| Поле | Тип / constraint | Назначение |
+|---|---|---|
+| w3_user_id | TEXT NOT NULL UNIQUE | Непрозрачный исходный W-3 ID |
+| tc_user_id | UUID NOT NULL UNIQUE FK → app.users(id) | Канонический TC actor |
+| mapping_state | CHECK pending/active/revoked/quarantined | Admission state |
+| source_version | BIGINT NOT NULL CHECK > 0 | Монотонная версия источника |
+| created_at, updated_at | TIMESTAMPTZ NOT NULL | Временные отметки |
+| last_verified_at | TIMESTAMPTZ NULL | Последняя сверка |
+| audit_ref | UUID NULL | Provenance/audit record |
+
+Уникальность в обе стороны запрещает many-to-one и one-to-many mapping. Нельзя генерировать mapping по login/email/name или делать UUID cast. Нельзя считать UUID-shaped W-3 ID доказательством TC user row или принадлежности.
+
+Provisioning создаёт TC user с независимым случайным UUID и identity-only атрибутами. Credential columns остаются непригодными для W-3 credentials. Способ безопасно удовлетворить текущие NOT NULL pass_hash/pass_salt без создания локальной TC credential authority — OPEN и блокирует реализацию app.users mirror.
+
+Mapping нельзя активировать до проверки обеих сторон, уникальности, активного W-3 user и подтверждённого Tenant/Workspace membership. Duplicate, orphan, disabled, revoked, stale-version или ambiguous mapping → quarantine/deny. Автоматический выбор записи запрещён. Revoke не удаляет audit history и не освобождает ID для повторного назначения без owner policy.
+
+### Membership и TAC
+
+TAC assertion несёт actor/tenant/workspace UUIDs. До выдачи assertion backend обязан подтвердить активность User mapping, Tenant membership и Workspace membership в authoritative W-3 context. TC RLS/FK должны дополнительно связывать actor с TC membership для того же Tenant/Workspace. Mapping сам по себе не является authorization grant.
+
+Revoke должен иметь fencing effect: либо W-3 revoke и TC authorization state меняются атомарно в одной физической БД/транзакции, либо TC command admission останавливается до подтверждённой доставки revoke и reconciliation. Неограниченное eventual-consistency окно недопустимо. Текущий повторный resolveRuntimeTenantRequestContext полезен, но не доказывает атомарность между pools/databases или полноту административных и фоновых путей.
+
+### Migration sequence
+
+1. Expand: создать bridge nullable/non-admitting; не включать в command path.
+2. Backfill: только точные W-3 source IDs по утверждённому provisioning ledger; не join по login/email/name и не UUID cast.
+3. Reconcile: проверить uniqueness обеих сторон, active user, tenant/workspace membership, status/version parity; duplicate/orphan → quarantine.
+4. Validate: запретить active mapping без FK/unique/source-version proof; проверить concurrent revoke/provision.
+5. Contract: только после owner approval перевести TC context resolution на mapping.
+6. Rollback: остановить admission и сохранить bridge/history; не удалять mappings и не перепривязывать actor IDs автоматически.
+
+### R1 acceptance matrix — каждый тест отдельно на PG16 и PG17
+
+| ID | Сценарий | PASS condition |
+|---|---|---|
+| ID-BRIDGE-01 | Non-UUID W-3 ID с exact provisioned mapping | Единственный TC UUID разрешён; cast отсутствует |
+| ID-BRIDGE-02 | UUID-shaped ID без bridge row | Admission denied |
+| ID-BRIDGE-03 | Duplicate W-3 ID или TC UUID | Constraint/reconcile fail closed |
+| ID-BRIDGE-04 | Orphan W-3 или TC user | Mapping не active |
+| ID-BRIDGE-05 | Совпадающие login/email/name разных users | Mapping не создаётся по этим полям |
+| ID-BRIDGE-06 | W-3 disabled/revoked при TAC issuance | Команда отклонена |
+| ID-BRIDGE-07 | Tenant membership revoked, workspace membership active | Команда отклонена |
+| ID-BRIDGE-08 | Workspace membership revoked при ранее разрешённом context | Fence/revalidation блокирует command |
+| ID-BRIDGE-09 | Concurrent provision/revoke/replay | Один mapping; stale mapping не восстанавливается |
+| ID-BRIDGE-10 | Попытка credential copy | Ни password hash/salt, ни MFA secret не копируются |
+
+**Итог R1: OPEN/BLOCKER.** Mapping contract предложен, но W-3 source ID lifecycle, TC credential-column disposition и полный revoke protocol требуют доказательства/решения.
+
+## 17. R2 — Outbox state machine compatibility
+
+<badge>OPEN / BLOCKER</badge>
+
+### Доказанный baseline
+
+Существующий tm.ts вставляет только tenant_id, workspace_id, event_type, payload, created_in_operation; не задаёт status, attempts, max_attempts, next_attempt_at, locked_by, claim_token, lease_until, last_error или delivered_at. Schema defaults/NULLability обязаны сохранить этот insert.
+
+Reference DDL задаёт:
+- status: pending, delivering, delivered, failed, dead;
+- delivering ⇔ claim_token IS NOT NULL;
+- delivered ⇔ delivered_at IS NOT NULL;
+- attempts >= 0, max_attempts > 0;
+- claim index по pending и failed.
+
+Нельзя немедленно заменить legacy CHECK новыми status values: это может сломать старые binaries/readers и существующие rows.
+
+### State mapping — семантическая таблица, не автоматический UPDATE
+
+| Legacy state | Proposed worker state | Решение |
+|---|---|---|
+| pending | pending | Сохранить; claim только после due-time и scope checks |
+| delivering + valid token + unexpired lease | leased | Эквивалентность только после доказательства owner/token/lease semantics |
+| delivering с missing/expired/inconsistent lease tuple | none | Quarantine/reconciliation; не requeue вслепую |
+| delivered + delivered_at | delivered | Terminal success; сохранить |
+| failed | retry_scheduled или terminal hold | Не эквивалентно автоматически; нужны provider outcome, attempts и retry policy |
+| dead | dead_letter | Возможный terminal аналог только после проверки исторической семантики |
+| unknown provider outcome | reconciliation_pending | Hold; не повторять provider call без idempotency/reconciliation |
+| Tenant/Workspace paused/quarantined | suspended_hold | Orthogonal hold metadata; исходное delivery state сохраняется |
+
+Нет безопасного автоматического правила failed → dead_letter или delivering → leased. reconciliation_pending и suspended_hold предпочтительно моделировать как отдельные control/hold metadata либо версионированное расширение, не теряя исходный outcome.
+
+### Expand-first и mixed-version policy
+
+**A — Expand:** старый runtime остаётся единственным writer. Добавлять только nullable columns с безопасными defaults; сохранить legacy status CHECK и все старые insert semantics. Не менять claim_token/lease_until/attempts/max_attempts. Новые states не записывать, пока все активные binaries/readers их не поддерживают.
+
+**B — Backfill/reconcile:**
+- pending — оставить;
+- delivering — сверить claim token, lease deadline, owner и provider idempotency evidence; неопределённость → hold;
+- delivered — проверить delivered_at; inconsistency → quarantine;
+- failed — классифицировать provider outcome и retry eligibility; unknown → hold;
+- dead — подтвердить terminal semantics; не resurrect;
+- не делать destructive rewrite; сохранять исходный state и audit trail.
+
+**C — Validate:** проверить все rows/constraints; legacy tm.ts minimal insert должен проходить на expanded schema; worker допускается только отдельным S2-01D approval.
+
+**D — Contract:** не удалять legacy states/columns и не сужать CHECK до доказанного отсутствия старых binaries и старых rows. Это не S2-01B.
+
+### Mixed-version matrix
+
+| Writer/reader | Expanded schema | Legacy-only schema | New states present |
+|---|---|---|---|
+| Legacy tm.ts insert | PASS только при safe defaults и legacy CHECK | PASS | BLOCK если новые mandatory fields/status CHECK несовместимы |
+| Legacy reader | PASS при сохранении старых полей/states | PASS | BLOCK до доказательства обработки новых states |
+| New worker, legacy rows | Read/compat mode; unknown rows hold | Не запускать | n/a |
+| New worker, new states | После upgrade всех readers | Не запускать | Только после explicit version gate |
+| Rollback to old binary | Только пока новые states не записываются | PASS | BLOCK без проверенного forward repair |
+
+### Pause / rollback
+
+Pause запрещает новые claims и renewals, но не меняет delivered и не удаляет backlog. Unknown provider outcome → reconciliation hold, не pending. Rollback выключает worker/claims и сохраняет rows, tokens, attempts, provider refs и audit events. Нельзя массово сбрасывать delivering в pending без доказательства отсутствия provider side effect.
+
+### R2 acceptance matrix — каждый тест отдельно на PG16 и PG17
+
+| ID | Сценарий | PASS condition |
+|---|---|---|
+| OUT-COMP-01 | Legacy tm.ts insert без worker columns | Успех, defaults сохраняют прежнюю семантику |
+| OUT-COMP-02 | Все пять legacy statuses | Rows читаются без rewrite |
+| OUT-COMP-03 | New nullable columns + old binary | Старый insert/reader не ломается |
+| OUT-COMP-04 | Old binary встречает new status | New status не пишется до доказанной reader compatibility |
+| OUT-MIG-01 | delivering с активной lease | Owner/token/deadline сохранены; нет duplicate claim |
+| OUT-MIG-02 | delivering с expired/missing lease | Quarantine/reconcile, не слепой requeue |
+| OUT-MIG-03 | failed с известным transient provider error | Retry только по утверждённой policy |
+| OUT-MIG-04 | failed с unknown provider outcome | Hold; повтор provider call запрещён без reconciliation |
+| OUT-MIG-05 | dead legacy row | Не requeue; terminal evidence сохранён |
+| OUT-MIG-06 | delivered без delivered_at или обратная inconsistency | Validation fail closed |
+| OUT-MIG-07 | Pause/rollback во время claim/delivery/unknown COMMIT | Backlog/evidence сохранены |
+| OUT-MIG-08 | Duplicate/reordered worker event | Idempotent transition; stale fencing token rejected |
+
+**Итог R2: OPEN/BLOCKER.** Legacy contract и compatibility rules зафиксированы, но новая state machine блокирована до проверки всех readers/writers, provider idempotency и выбора metadata/status representation.
+
+## 18. R3 — Tenant/Workspace lifecycle synchronization completeness
+
+<badge>OPEN / BLOCKER</badge>
+
+### Наблюдаемые пути и границы доказательства
+
+- TC command path в web/lib/server/tx/tm.ts читает Tenant control row, затем Workspace control row FOR SHARE; сам lifecycle writer не является.
+- TC reference schema TC-0102 содержит tenant_control/workspace_control с status/generation и FK, но это не доказывает, что каждый W-3 lifecycle writer обновляет их.
+- web/lib/server/storage/pg-migrations.ts описывает W-3 schema migration, но не полный список application/admin/background writers.
+- web/lib/server/tx/context.ts повторно разрешает runtime Tenant context, но не заменяет writer inventory.
+
+**Не подтверждено:** исчерпывающий список API routes, server actions, admin/operator operations, scheduled jobs, import/seed scripts, direct SQL paths, maintenance tools, membership writers и всех Workspace mapping writers. Поэтому нельзя заявить, что все каналы закрыты. До repository-wide inventory R3 остаётся BLOCKER.
+
+### Обязательный writer registry
+
+CORE должен заполнить исчерпывающую таблицу по каждому writer с точным path:symbol, transaction boundary и тестом:
+
+| Mutation domain | Required inventory | Required sync guarantee |
+|---|---|---|
+| Tenant create/status/close | API, admin/operator, scripts, imports, direct DB | Одна physical DB transaction: W-3 source epoch + TC tenant fence; иначе deny |
+| Tenant generation/recovery | recovery/admin/background workers | Monotonic increment и atomic mirror |
+| Workspace create/map/status/archive | routes, settings, migration/backfill, admin | Atomic mapping + workspace fence; composite Tenant ownership |
+| Workspace generation | все lifecycle/recovery writers | Monotonic increment на security-relevant change |
+| Tenant membership grant/revoke/role/status | invite/accept/remove/role change/admin/import | Revoke виден до следующей TC command admission |
+| Workspace membership grant/revoke/role/status | workspace API/admin/background | Revoke/role downgrade fencing; не полагаться на старый ALS context |
+| Identity mapping provision/revoke | provisioning/admin/reconcile | Unique mapping, append-only audit, deny on stale/ambiguous |
+| Operator/support override | operator/admin tools | Не обходить Tenant/Workspace fence; audited capability и expiry |
+
+Любой непроверенный путь считается потенциальным bypass.
+
+### Sync protocol
+
+Предпочтительный протокол — одна physical PostgreSQL DB и одна transaction boundary для W-3 lifecycle mutation + bridge/membership version update + TC fence status/generation. Это единственный предложенный способ обеспечить немедленную атомарную fencing гарантию без distributed transaction.
+
+Если W-3 и TC используют разные физические DB, transactional outbox/consumer обеспечивает eventual delivery, но не атомарный revoke. Тогда command admission должен fail closed для scope с pending/unknown sync marker. Consumer unavailable, reorder, duplicate или unknown COMMIT → Tenant/Workspace остаётся non-admitting до reconciliation.
+
+Допустимая stale authorization window = **0**. Если нулевая гарантия не доказана, TC command admission запрещён. Нельзя предполагать синхронность consumer.
+
+### Lock order, idempotency, recovery
+
+Нормативный порядок для lifecycle transaction:
+1. Tenant source/control row;
+2. Workspace source/control row;
+3. identity/membership mapping rows;
+4. dependent audit/outbox records.
+
+Порядок совпадает с текущим TX-2 Tenant → Workspace. Все writers должны соблюдать его. Deadlock retry допустим только для безопасной idempotent mutation. Unknown COMMIT не считается rollback. Sync event содержит monotonic source generation/version и unique event ID; consumer отвергает stale versions, поглощает duplicates и никогда не применяет lower generation поверх higher.
+
+Consumer unavailable/lagging, reconciliation incomplete или source/TC mismatch → deny state и блокировка command admission. Recovery: перечитать authoritative source, сравнить generation/status/membership, audited repair, затем explicit re-enable.
+
+### Bootstrap / continuous reconciliation
+
+1. Consistent snapshot source identities/membership/lifecycle.
+2. Создать mapping/fence rows non-active.
+3. Проверить Tenant/Workspace ownership, uniqueness и monotonic generations.
+4. Применить delta от snapshot watermark; duplicate/reordered events не понижают generation.
+5. Full parity check; mismatch → quarantine.
+6. Admission только для reconciled scope.
+7. Непрерывно сверять source epoch, bridge, membership и fence state.
+8. После crash/unknown COMMIT восстановить по durable source generation + event ledger; неизвестный исход → deny до reconciliation.
+
+### R3 acceptance matrix — каждый тест отдельно на PG16 и PG17
+
+| ID | Сценарий | PASS condition |
+|---|---|---|
+| LIFE-01 | Tenant suspend/close through every discovered writer | Atomic TC fence update или deny до следующей команды |
+| LIFE-02 | Workspace revoke/archive through every writer | Нет active stale workspace fence |
+| LIFE-03 | Tenant membership revoke/role downgrade | Старый TAC context не авторизует следующую команду |
+| LIFE-04 | Workspace membership revoke/role downgrade | ALS-only stale authorization отсутствует |
+| LIFE-05 | Concurrent Tenant + Workspace lifecycle updates | Общий lock order, no stale generation |
+| LIFE-06 | Duplicate sync event | Idempotent no-op |
+| LIFE-07 | Старое generation после нового | Rejected; generation не уменьшается |
+| LIFE-08 | Consumer unavailable/delayed | Admission denied |
+| LIFE-09 | Crash before/after source COMMIT и unknown COMMIT | Reconcile source of truth; no optimistic activation |
+| LIFE-10 | Admin/operator/background/direct SQL writer | Включён в registry и соблюдает тот же fence contract |
+| LIFE-11 | Bootstrap с orphan/duplicate mapping | Quarantine; no guessed join |
+| LIFE-12 | Continuous reconciliation detects drift | Deny/quarantine и audited recovery |
+
+**Итог R3: OPEN/BLOCKER.** Atomic same-DB protocol и lock order предложены, но физическая DB identity и исчерпывающий lifecycle writer inventory не доказаны. Нельзя заявлять bounded eventual consistency; при drift admission запрещён.
+
+## 19. R4 — Canonical authority matrix
+
+<badge>OPEN / BLOCKER</badge>
+
+Матрица ниже — целевой контракт для решения, не утверждение о полностью реализованной архитектуре.
+
+| Entity/property | Proposed canonical authority | W-3 representation | TC representation | Trust/admission rule |
+|---|---|---|---|---|
+| User authentication/credentials | W-3 auth/session subsystem | Existing user/session ID, TEXT-capable | app.users.id UUID as actor mirror | W-3 authenticates; TC gets identity-only mapping |
+| User canonical identity | W-3 user ID + explicit bridge | Opaque TEXT ID | UUID FK through w3_user_identity_bridge | UUID equality is not mapping proof |
+| Tenant identity | W-3 SaaS Tenant record | UUID in current SaaS schema | app.tenants.id UUID | Explicit one-to-one bridge/FK; no slug/name join |
+| Tenant status/generation | W-3 lifecycle source | Tenant status + generation_epoch | app.tenant_control.status/generation | Atomic same-DB mirror or fail-closed protocol |
+| Workspace identity | W-3 Workspace/control-plane record | Legacy workspaces.id TEXT; saas_tenant_workspaces.workspace_id | app.workspaces.id UUID | Explicit mapping; non-UUID unmapped; composite Tenant FK |
+| Workspace status/generation | W-3 lifecycle source; source generation not established in reviewed evidence | status/mapping + proposed generation | app.workspace_control | No admission until source epoch/TC parity proven |
+| Tenant membership | W-3 authorization source | W-3 membership rows/context | app.tenant_memberships mirror | Current grant/revoke version required |
+| Workspace membership | W-3 authorization source | W-3 membership rows/context | app.workspace_memberships mirror | Composite FK to same Tenant membership; revoke blocks command |
+| TAC assertion | Trusted backend issuer | Derived after W-3 durable authorization | Signed actor/tenant/workspace UUID context | Request body never supplies IDs |
+| Operation/receipt/audit/outbox | TC transaction boundary | Not canonical command ledger | app.operations, receipts, audit, outbox | Atomic TX-2; no legacy write-behind fallback |
+
+Authentication authority, identity mapping authority, membership authorization authority and command ledger are separate. Tenant/Workspace ID equality does not prove ownership; composite FK and active membership/fence checks are required. W-3 Workspace IDs are described in existing report as TEXT while TC IDs are UUID. Non-UUID remains unmapped. W-3 user_id is TEXT-capable and requires explicit mapping. W-3 Tenant generation_epoch is present; Workspace generation source and all mutation writers remain to be established.
+
+### Required future constraints/indexes
+
+- Unique w3_user_id and unique tc_user_id in User bridge.
+- Unique one-to-one Tenant mapping and Workspace mapping; composite uniqueness (tc_workspace_id, tc_tenant_id).
+- Composite FKs for Workspace→Tenant, Workspace membership→Workspace+Tenant, and Workspace membership→Tenant membership.
+- FK from active user bridge to TC user; active mapping requires verified source version and audit provenance.
+- Explicit state CHECKs; duplicate/orphan/unverified records cannot be active.
+- Reverse lookup indexes by TC UUID and reconciliation indexes by mapping state/source version.
+- No direct FK from TEXT W-3 IDs to UUID TC IDs; bridge is the typed boundary.
+
+## 20. Consolidated migration, mixed-version and rollback gates
+
+| Phase | Required action | Exit gate |
+|---|---|---|
+| Expand | Add nullable bridge/epoch/Outbox metadata; preserve old CHECK/status and insert defaults | Old tm.ts insert and readers remain valid |
+| Backfill | Exact ID mapping only; no login/email/name matching or guessed UUID cast; rows non-admitting | Duplicate/orphan/non-UUID quarantined |
+| Reconcile | Compare User/Tenant/Workspace/membership/status/generation and Outbox state/lease/provider evidence | No unexplained mismatch; unknown outcome held |
+| Validate | Validate FK/unique/check constraints and all source writers; PG16/PG17 suites | Zero unclassified rows; all writer paths covered |
+| Contract | Only separately approved after all binaries/workers/readers upgraded | No old binary can encounter unsupported state |
+| Rollback | Pause admission/worker; retain rows, mappings, leases, receipts and audit; forward repair preferred | No destructive downgrade or backlog loss |
+
+Until all active binaries are known and tested, only additive nullable schema changes with legacy-compatible defaults are permitted. New Outbox statuses must not be written. Rollback to legacy binaries is blocked after new states are persisted unless a tested compatibility/forward-repair path exists.
+
+## 21. Residual owner decisions and blockers
+
+| ID | Owner decision required | Blocked consequence |
+|---|---|---|
+| O-R1-01 | Approve User mapping authority and provisioning lifecycle | No User bridge activation |
+| O-R1-02 | Resolve TC app.users pass_hash/pass_salt NOT NULL without credential duplication | TC identity schema cannot be safely provisioned |
+| O-R1-03 | Approve revoke/membership freshness and atomicity protocol | No TC command admission for mapped users |
+| O-R2-01 | Approve Outbox schema representation: additive metadata vs versioned status | No new status writes |
+| O-R2-02 | Establish provider idempotency/reconciliation evidence for in-flight/failed rows | Unknown outcomes held; no automatic retry |
+| O-R2-03 | Identify all old/new readers and binaries in rollout topology | No contract phase or new worker |
+| O-R3-01 | Confirm DATABASE_URL and AIWS_TXCORE_DATABASE_URL resolve to same physical DB, or approve alternative protocol | No atomic lifecycle bridge claim |
+| O-R3-02 | Complete exhaustive inventory of all Tenant/Workspace/membership writers | No lifecycle synchronization sign-off |
+| O-R3-03 | Approve reconciliation monitoring/SLA; security staleness target remains zero | If zero cannot be guaranteed, command admission remains disabled |
+| O-R4-01 | Confirm canonical source ownership for User/Tenant/Workspace/memberships | No identity/membership cutover |
+| O-R4-02 | Define Workspace source generation and every incrementing event | No Workspace generation parity claim |
+| O-R4-03 | Approve mapping retention/reassignment and audit policy | No mapping reuse/reassignment |
+
+## 22. Changelog and final disposition
+
+- 2026-12-31 — R1–R4 correction: User bridge proposal and credential prohibition; legacy/new Outbox mapping and mixed-version rules; Tenant/Workspace sync protocol and writer-inventory blocker; canonical authority matrix; phased migration/rollback gates; PG16/PG17 acceptance scenarios; owner blockers.
+- This addendum supersedes any earlier implication that Tenant/Workspace bridge alone closes identity synchronization or that new Outbox statuses can be added without mixed-version migration.
+- R1–R4 are **OPEN/BLOCKER**, not CLOSED WITH EVIDENCE: contracts and test plans are explicit, but inspected repository evidence does not establish production mappings, exhaustive lifecycle writers, physical DB identity or provider delivery semantics.
+- No tests or migrations were executed. PG16/PG17 rows are planned acceptance tests, not passing results.
+- Only this Markdown document on Coordination is changed. No source code, DDL, migration, test, workflow, runtime flag, DB, deployment, CORE branch, main or Issue #174 is changed.
+- AUDIT-008 = OPEN; AUDIT-009 = OPEN; customer-data admission = NO-GO.
+- **S2-01B implementation remains NOT STARTED / NOT AUTHORIZED.** Separate owner approval and closure of blockers are required before implementation.
