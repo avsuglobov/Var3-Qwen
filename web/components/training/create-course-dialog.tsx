@@ -215,7 +215,7 @@ export function CreateCourseDialog({
           <Button variant="ghost" onClick={close} data-testid="course-cancel">
             Отмена
           </Button>
-          <Button onClick={submit} disabled={create.isPending} data-testid="course-save">
+          <Button variant="default" onClick={submit} disabled={create.isPending} data-testid="course-save">
             Создать курс
           </Button>
         </DialogFooter>

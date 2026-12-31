@@ -167,7 +167,7 @@
   --muted-foreground-strong: #A79C8D; /* на приподнятых поверхностях ≥ 4.5:1 */
   --border: #37302A;
   --border-strong: #443C33;
-  --input: #37302A;
+  --input: #76695B; /* локальная граница полей: ≥3:1 к поверхности карточки */
   --ring: #DC7F5B;                  /* accent: та же терракота, осветлённая под тёмный фон */
   --primary: #DC7F5B;
   --primary-foreground: #1C1714;    /* текст на заливке primary — 6.12:1 */
