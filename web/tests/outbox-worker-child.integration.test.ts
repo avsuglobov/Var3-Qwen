@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOutboxDeliveryStatus, runOutboxWorkerBatch, startOutboxWorker } from "@/lib/server/outbox";
+import { getOutboxDeliveryStatus, startOutboxWorker } from "@/lib/server/outbox";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 describe.skipIf(process.env.AIWS_OUTBOX_CHILD_PROCESS !== "1")("outbox worker child process", () => {
