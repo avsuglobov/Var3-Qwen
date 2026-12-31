@@ -589,6 +589,22 @@ async function main() {
     check("Security settings: TOTP confirmation input meets 44px target", totpEnableHeight >= 44, String(totpEnableHeight));
   }
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go("settings?tab=billing");
+  const billingTouchTargets = await page.locator(
+    '[data-testid^="settings-tab-"], [data-testid="settings-tariff-select"], [data-testid="usage-warn"], [data-testid^="usage-policy-"], [data-testid="billing-payments-shopid"], [data-testid="billing-payments-secret"], [data-testid="billing-card-input"], [data-testid="billing-holder-input"], [data-testid="billing-base-input"], [data-testid="billing-amount-input"], [data-testid="billing-lead-select"], [data-testid="billing-purpose-input"], [data-testid="billing-save"], [data-testid="billing-create-submit"], [data-testid="billing-payments-save"], [data-testid="command-palette-trigger"], [data-testid="bell-button"], [data-testid="channels-dot"], [data-testid^="billing-qr-"], [data-testid^="billing-cancel-"]'
+  ).evaluateAll((els) => els.filter((el) => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
+  }).map((el) => {
+    const rect = el.getBoundingClientRect();
+    return { id: el.getAttribute("data-testid"), height: Math.round(rect.height) };
+  }));
+  check("Billing/settings shell: visible navigation, usage and billing controls meet 44px target",
+    billingTouchTargets.length >= 20 && billingTouchTargets.every((item) => item.height >= 44),
+    JSON.stringify(billingTouchTargets));
+
   // ---------- message author distinction in the conversation stream
   // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком
   // (pane=list — детали открываются тапом по строке), а панель контекста видна только с xl.
