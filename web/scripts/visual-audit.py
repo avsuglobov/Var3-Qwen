@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 import numpy as np
+import unicodedata
 VERSION="1.0.0"
 CATEGORIES={"layout","typography","spacing","color","component","responsive","dark-mode","visual-hierarchy","consistency","polish"}
 SEVERITIES={"critical","major","minor","informational"}
@@ -40,6 +41,12 @@ def extract(root,dest):
  if list(Path(root).rglob("*.png")): return Path(root)
  raise ValueError(f"no pair archive or PNGs under {root}")
 
+def normalize_finding_title(value):
+ """Canonical comparison key: Unicode compatibility form, casefold, punctuation and whitespace."""
+ normalized=unicodedata.normalize("NFKC",str(value or "")).casefold()
+ normalized="".join(" " if unicodedata.category(ch).startswith("P") else ch for ch in normalized)
+ return " ".join(normalized.split())
+
 def inventory(db,root,work,expected):
  rows=manifest(root); groups=defaultdict(dict)
  for r in rows:
@@ -48,7 +55,7 @@ def inventory(db,root,work,expected):
    if theme in groups[key]: raise ValueError(f"duplicate {theme} row: {key}")
    groups[key][theme]=r
  complete={k:v for k,v in groups.items() if set(v)=={"light","dark"}}
- unpaired=[{"key":list(k),"themes":sorted(v),"files":[r.get("file","") for r in v.values()]} for k,v in groups.items() if set(v)!={"light","dark"}]
+ unpaired=[{"key":list(k),"themes":sorted(v),"files":[r.get("file") or None for r in v.values()]} for k,v in groups.items() if set(v)!={"light","dark"}]
  if len(complete)!=expected: raise ValueError(f"{db}: expected {expected} complete Light/Dark groups, found {len(complete)}")
  root_pairs=extract(root,Path(work)/db); files={}
  for p in root_pairs.rglob("*.png"):
@@ -183,9 +190,9 @@ def reports(invs,comps,reviews,sheets,out,expected):
  for r in reviews:
   if r["status"] not in ("REVIEWED","REUSED_IDENTICAL_IMAGE"): continue
   for f in r.get("findings",[]):
-   key=(f["category"],f["severity"],f["title"].strip().lower())
-   grouped[key].append({"database":r["database"],"filename":r["filename"],"confidence":f["confidence"],"description":f["description"]})
- consolidated=[{"category":k[0],"severity":k[1],"title":k[2],"occurrences":len(v),"screenshots":v} for k,v in sorted(grouped.items())]
+   key=(f["category"],f["severity"],normalize_finding_title(f["title"]))
+   grouped[key].append({"database":r["database"],"filename":r["filename"],"title":f["title"].strip(),"confidence":f["confidence"],"description":f["description"]})
+ consolidated=[{"category":k[0],"severity":k[1],"title":v[0]["title"],"normalized_title":k[2],"occurrences":len(v),"screenshots":v} for k,v in sorted(grouped.items())]
  report={"pipeline_version":VERSION,"expected_pairs_per_database":expected,"database_inventory":{i["database"]:{"manifest_rows":i["manifest_rows"],"pair_images":len(i["pair_images"]),"unpaired_manifest_groups":len(i["unpaired_manifest_groups"])} for i in invs},"comparison_records":len(comps),"different_pair_files_pg16_vs_pg17":diff_files,"comparison_threshold_flags":sum(bool(r["triage_threshold_exceeded"]) for r in comps),"ai_review_instances":len(reviews),"ai_reviewed_instances":reviewed,"ai_review_status_counts":dict(statuses),"ai_findings_by_severity":dict(counts),"ai_review_complete":complete,"overall_status":"COMPLETE" if complete else "PENDING_AI_REVIEW","human_verification_required":queue,"consolidated_findings":consolidated}
  (Path(out)/"inventory.json").write_text(json.dumps(invs,ensure_ascii=False,indent=2),encoding="utf-8"); (Path(out)/"comparisons.json").write_text(json.dumps(comps,ensure_ascii=False,indent=2),encoding="utf-8"); (Path(out)/"ai-review.json").write_text(json.dumps(reviews,ensure_ascii=False,indent=2),encoding="utf-8"); (Path(out)/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
  write_csv(Path(out)/"comparison.csv",comps,["filename","theme","pg16_sha256","pg17_sha256","identical_pair_file","mae_0_255","changed_pixel_ratio_gt12","ssim_global_approx","triage_threshold_exceeded"])

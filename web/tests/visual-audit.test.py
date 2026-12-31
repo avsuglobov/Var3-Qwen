@@ -28,6 +28,20 @@ class VisualAuditTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as t:
    root=Path(t); a=va.inventory("pg16",self.artifact(root/"a"),root/"work",1); b=va.inventory("pg17",self.artifact(root/"b"),root/"work",1); c=va.compare(a,b,root/"out")
    self.assertEqual(len(c),2); self.assertTrue(all(x["identical_pair_file"] and x["ssim_global_approx"]==1 for x in c))
+ def test_unpaired_manifest_missing_file_is_explicit_null(self):
+  with tempfile.TemporaryDirectory() as t:
+   root=Path(t)/"a"; self.artifact(root)
+   manifest=root/"manifest.csv"
+   with manifest.open(encoding="utf-8-sig",newline="") as f: rows=list(csv.DictReader(f,delimiter=";"))
+   orphan=dict(rows[0]); orphan.update({"name":"orphan","theme":"light","file":""})
+   rows.append(orphan)
+   with manifest.open("w",encoding="utf-8-sig",newline="") as f:
+    w=csv.DictWriter(f,fieldnames=list(rows[0]),delimiter=";"); w.writeheader(); w.writerows(rows)
+   inv=va.inventory("pg16",root,Path(t)/"work",1)
+   self.assertEqual(inv["unpaired_manifest_groups"][0]["files"],[None])
+ def test_title_normalization_merges_unicode_case_punctuation_and_whitespace(self):
+  self.assertEqual(va.normalize_finding_title("  ＭENU—FOCUS!!  "), "menu focus")
+  self.assertEqual(va.normalize_finding_title("Menu   Focus"), "menu focus")
  def test_ai_review_requires_secret(self):
   with tempfile.TemporaryDirectory() as t:
    old=os.environ.get("OPENAI_API_KEY"); os.environ["OPENAI_API_KEY"]=""
