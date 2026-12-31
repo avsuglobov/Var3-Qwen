@@ -186,7 +186,7 @@ export function UsageDashboard() {
                 {policyButton("handoff", "Диалоги менеджеру (handoff)")}
                 {policyButton("pause", "Пауза автоответов (pause)")}
               </div>
-              <Button size="sm" className="h-11 min-h-11" onClick={() => void save() disabled={saving || !dirty} data-testid="usage-save">
+              <Button size="sm" className="h-11 min-h-11" onClick={() => void save()} disabled={saving || !dirty} data-testid="usage-save">
                 Сохранить
               </Button>
             </div>
