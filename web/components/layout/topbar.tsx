@@ -32,7 +32,7 @@ export function Topbar() {
       <Button variant="ghost" size="icon" className="min-h-11 min-w-11 lg:hidden" aria-label={ru.topbar.openMenu} onClick={() => setMobileNav(true)}>
         <Menu aria-hidden />
       </Button>
-      <Button variant="ghost" size="icon" className="min-h-11 min-w-11 hidden lg:inline-flex" aria-label={collapsed ? ru.topbar.expand : ru.topbar.collapse} aria-pressed={collapsed} onClick={toggleSidebar}>
+      <Button variant="ghost" size="icon" className="h-11 min-h-11 w-11 min-w-11 hidden lg:inline-flex" aria-label={collapsed ? ru.topbar.expand : ru.topbar.collapse} aria-pressed={collapsed} onClick={toggleSidebar}>
         <PanelLeft aria-hidden />
       </Button>
 
