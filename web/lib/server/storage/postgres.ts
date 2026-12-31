@@ -84,6 +84,12 @@ export function isRetryableWriteError(e: unknown): boolean {
   const err = e as { code?: string; message?: string } | null;
   if (!err) return false;
   if (err.code && RETRYABLE_PG_CODES.has(err.code)) return true;
+  // ALTER DATABASE ... ALLOW_CONNECTIONS false produces 55000 while the database
+  // is deliberately unavailable. Retry only this precise server-side condition;
+  // other 55000 errors are not necessarily transient.
+  if (err.code === "55000" && /database .+ is not currently accepting connections/i.test(err.message ?? "")) {
+    return true;
+  }
   return /ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|Connection terminated|connection closed|timeout exceeded/i.test(err.message ?? "");
 }
 
