@@ -31,3 +31,29 @@ Each workstream owns its named branch and must keep its implementation isolated 
 - Branches created from the Coordination baseline; verify their current HEAD before first commit.
 - No AI agents are automatically assigned or launched by branch creation; the user must start one agent per branch and provide its task sentence above.
 - Integration is gated on review of evidence and dependency resolution; branch creation does not authorize merging.
+
+## Mandatory reporting protocol — effective 2026-12-31
+
+**Coordination is the single source of truth for cross-stream status.** Every agent must update this document or a linked report in the `Coordination` branch at task start, after each material milestone, whenever blocked, and before claiming completion. A branch-local commit alone is not a status report.
+
+For every update, include:
+- workstream and assigned branch;
+- exact branch HEAD SHA and timestamp (UTC);
+- status: `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `IMPLEMENTED`, `TESTED`, `VERIFIED`, or `ACCEPTED BY OWNER`;
+- completed work with paths and commit SHAs;
+- tests and exact workflow run IDs, job conclusions, logs/artifact links;
+- unresolved findings, blocker category (`TECHNICAL`, `ACCESS`, `FIXTURE`, `DEPENDENCY`, or `OWNER DECISION`), and the smallest next action;
+- dependencies on other workstreams and any decision that must be escalated to the coordinator.
+
+**Do not contact the owner for routine progress, clarification already answered in repository documentation, or status updates.** First inspect this Coordination register, source documents and branch history; make safe progress independently; record questions and options in Coordination for coordinator review. Owner approval is still mandatory for decisions explicitly reserved to the owner (production access, customer data, payment activation, residency/legal commitments, RPO/RTO, retention, budget, destructive operations). Batch such requests into one decision record; do not silently assume approval. The coordinator will review Coordination updates and consolidate status for the owner. There is no guaranteed direct agent-to-agent messaging channel; use linked Coordination records for cross-stream handoffs.
+
+### Immediate instruction to all four SaaS workstreams
+
+The initial audit found all four branches still identical to the dispatch baseline `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`. Each stream must:
+1. Confirm it is working in its assigned branch, not `Coordination`, `main`, CORE or DESIGN.
+2. Publish a first workstream-specific commit containing a substantive artifact (assessment, test, prototype, decision record or implementation) — not merely a status-only commit.
+3. Add a Coordination status report with the exact branch SHA and evidence.
+4. If blocked, record the exact blocker and proceed with independent safe work rather than waiting silently.
+5. Keep all existing no-production/no-customer-data/no-live-payment/no-merge restrictions.
+
+A workflow run triggered by the shared baseline is not evidence that a specific workstream task was executed. Only runs attached to that workstream's own commit and exercising its acceptance criteria count.
