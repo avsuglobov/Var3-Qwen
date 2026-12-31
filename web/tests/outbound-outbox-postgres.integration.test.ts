@@ -49,7 +49,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       await import("@/lib/server/outbox"));
     ({ runWithWorkspace } = await import("@/lib/server/workspaces/context"));
     const { getServerStore } = await import("@/lib/server/store");
-    const driver = getServerStore().driver as { whenReady(): Promise<void> };
+    const driver = getServerStore().driver as unknown as { whenReady(): Promise<void> };
     await driver.whenReady();
   }, 30_000);
 
