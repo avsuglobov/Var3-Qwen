@@ -28,6 +28,9 @@ interface ClaimedDelivery {
   workspace_id: string;
   kind: OutboxKind;
   idempotency_key: string;
+  destination_hash: string;
+  secret_hash: string | null;
+  payload_hash: string;
   destination_ciphertext: string;
   secret_ciphertext: string | null;
   payload_ciphertext: string;
@@ -60,8 +63,8 @@ function pgDriver(): PgOutboxDriver {
   return driver;
 }
 
-function destinationHash(destination: string): string {
-  return fingerprintValue(destination);
+function destinationHash(destination: string, tenantId: string | null, workspaceId: string): string {
+  return fingerprintValue(`${tenantId ?? ""}\\0${workspaceId}\\0${destination}`);
 }
 
 function safeError(error: unknown): string {
@@ -96,7 +99,7 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
       throw new Error("Outbound destination must be an HTTP(S) URL without embedded credentials");
     }
-    return { ...input, destination: url.toString(), hash: destinationHash(url.toString()) };
+    return { ...input, destination: url.toString() };
   });
   const context = workspaceContext();
   const workspaceId = context?.workspaceId ?? DEFAULT_WORKSPACE_ID;
@@ -113,8 +116,9 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
     for (const input of normalized) {
       const serializedPayload = JSON.stringify(input.payload);
       if (typeof serializedPayload !== "string") throw new Error("Outbox payload must be JSON serializable");
-      const payloadHash = fingerprintValue(serializedPayload);
-      const secretHash = input.secret ? fingerprintValue(input.secret) : null;
+      const hash = destinationHash(input.destination, tenantId, workspaceId);
+      const payloadHash = fingerprintValue(`${tenantId ?? ""}\\0${workspaceId}\\0${serializedPayload}`);
+      const secretHash = input.secret ? fingerprintValue(`${tenantId ?? ""}\\0${workspaceId}\\0${input.secret}`) : null;
       const id = randomUUID();
       const inserted = await client.query(
         `INSERT INTO outbound_delivery_outbox
@@ -129,7 +133,7 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
           workspaceId,
           input.kind,
           input.idempotencyKey,
-          input.hash,
+          hash,
           encryptValue(input.destination),
           input.secret ? encryptValue(input.secret) : null,
           secretHash,
@@ -147,7 +151,7 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
         `SELECT id, status, payload_hash, secret_hash FROM outbound_delivery_outbox
           WHERE workspace_id=$1 AND kind=$2 AND idempotency_key=$3 AND destination_hash=$4
           LIMIT 1`,
-        [workspaceId, input.kind, input.idempotencyKey, input.hash]
+        [workspaceId, input.kind, input.idempotencyKey, hash]
       );
       if (sameKey.rows[0]) {
         const storedSecretHash = sameKey.rows[0].secret_hash === null || sameKey.rows[0].secret_hash === undefined ? null : String(sameKey.rows[0].secret_hash);
@@ -207,7 +211,8 @@ async function claimBatch(driver: PgOutboxDriver, limit: number, leaseOwner: str
        FROM candidates
       WHERE delivery.id=candidates.id
      RETURNING delivery.id, delivery.tenant_id, delivery.workspace_id, delivery.kind,
-               delivery.idempotency_key, delivery.destination_ciphertext,
+               delivery.idempotency_key, delivery.destination_hash, delivery.secret_hash, delivery.payload_hash,
+               delivery.destination_ciphertext,
                delivery.secret_ciphertext, delivery.payload_ciphertext,
                delivery.attempts, delivery.max_attempts, delivery.lease_owner`,
     [limit, leaseOwner, LEASE_SECONDS]
@@ -290,10 +295,27 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
   };
   await runWithWorkspace(row.workspace_id, async () => {
     await withTenantDeliveryFence(driver, row, async () => {
-      const destination = decryptValue(row.destination_ciphertext);
-      const secret = row.secret_ciphertext ? decryptValue(row.secret_ciphertext) : undefined;
-      const payload = JSON.parse(decryptValue(row.payload_ciphertext)) as unknown;
-      const rawBody = JSON.stringify(payload);
+      let destination: string;
+      let rawBody: string;
+      let secret: string | undefined;
+      try {
+        destination = decryptValue(row.destination_ciphertext);
+        rawBody = decryptValue(row.payload_ciphertext);
+        secret = row.secret_ciphertext ? decryptValue(row.secret_ciphertext) : undefined;
+      } catch {
+        throw new OutboxDeliveryError("Outbox ciphertext cannot be decrypted with the configured master key", false);
+      }
+      if (destinationHash(destination, row.tenant_id, row.workspace_id) !== row.destination_hash ||
+          fingerprintValue(`${row.tenant_id ?? ""}\\0${row.workspace_id}\\0${rawBody}`) !== row.payload_hash ||
+          (secret ? fingerprintValue(`${row.tenant_id ?? ""}\\0${row.workspace_id}\\0${secret}`) : null) !== row.secret_hash) {
+        throw new OutboxDeliveryError("Outbox integrity fingerprint mismatch", false);
+      }
+      let payload: unknown;
+      try {
+        payload = JSON.parse(rawBody) as unknown;
+      } catch {
+        throw new OutboxDeliveryError("Outbox payload is not valid JSON", false);
+      }
       const signature = webhookSignatureHeaders(secret, rawBody);
       const headers: Record<string, string> = {
         "content-type": "application/json",
