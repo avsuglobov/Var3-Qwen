@@ -597,7 +597,7 @@ async function main() {
     await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
     let lockMsg = "";
     for (let i = 0; i < 5; i += 1) {
-      await page.locator("[data-testid=auth-login]").fill("admin");
+      await page.locator("[data-testid=auth-login]").fill("viewer1");
       await page.locator("[data-testid=auth-password]").fill("Wrong999999");
       await page.locator("[data-testid=auth-submit]").click();
       await page.waitForFunction((locked) => {
