@@ -367,13 +367,19 @@ async function collectChecks(page, url) {
     // 44×44 — отдельный ориентир для комфортного касания, не универсальный WCAG AA-критерий.
     for (const el of document.querySelectorAll("button, a[href], [role=button], [role=tab], [role=menuitem], [role=checkbox], input, select, textarea")) {
       if (!vis(el) || el.disabled || el.closest('[aria-hidden="true"], [inert]')) continue;
-      const r = el.getBoundingClientRect();
+      // The invisible file input is not the hit target; its visible trigger button is.
+      if (el.matches('input[type="file"]')) continue;
+      // Native checkbox/radio glyphs may be 24px; the associated label is the actual hit area.
+      const target = el.matches('input[type="checkbox"], input[type="radio"]')
+        ? (el.closest("label") || el)
+        : el;
+      const r = target.getBoundingClientRect();
       const w = Math.round(r.width), h = Math.round(r.height);
       out.tapTargetCount += 1;
-      if (w < 24 || h < 24) out.tapSmall.push(el.tagName.toLowerCase() + " " + w + "x" + h + " " + txt(el).slice(0, 30));
+      if (w < 24 || h < 24) out.tapSmall.push(target.tagName.toLowerCase() + " " + w + "x" + h + " " + txt(target).slice(0, 30));
       if (w < 44 || h < 44) {
         out.tapUnder44Count += 1;
-        if (out.tapUnder44.length < 25) out.tapUnder44.push(el.tagName.toLowerCase() + " " + w + "x" + h + " " + (el.getAttribute("data-testid") || txt(el).slice(0, 30)));
+        if (out.tapUnder44.length < 25) out.tapUnder44.push(target.tagName.toLowerCase() + " " + w + "x" + h + " " + (el.getAttribute("data-testid") || txt(target).slice(0, 30)));
       }
     }
     // порядок фокуса — первые 10 Tab
