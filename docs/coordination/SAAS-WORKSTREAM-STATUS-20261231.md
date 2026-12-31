@@ -53,3 +53,13 @@ Routine status and already-documented questions must not be escalated to the own
 - [SaaS launch readiness register](SAAS_LAUNCH_READINESS_REGISTER.md)
 - OPS specification supplied by owner: storage consistency, backup/PITR, restore/rollback, RPO/RTO, retention, residency, monitoring and owner decision register.
 - AI PLATFORM specification supplied by owner: tenant-safe gateway, RAG, agent permissions/approval, reliability and usage ledger.
+
+## Direct execution tickets opened
+
+To make the four work assignments actionable and visible in GitHub, dedicated execution issues have been opened:
+- SECURITY: [#176 — tenant isolation remediation and AUDIT-008/009 evidence](https://github.com/avsuglobov/Var3-Qwen/issues/176)
+- OPS: [#177 — storage topology, multi-instance and DR evidence assessment](https://github.com/avsuglobov/Var3-Qwen/issues/177)
+- AI PLATFORM: [#178 — tenant-safe gateway, RAG, agent policy and usage-ledger gap analysis](https://github.com/avsuglobov/Var3-Qwen/issues/178)
+- COMMERCIAL: [#179 — SaaS tariff, entitlement, subscription and AI usage-ledger specification](https://github.com/avsuglobov/Var3-Qwen/issues/179)
+
+Each ticket contains the assigned branch, immediate implementation/research steps, first substantive checkpoint, Coordination reporting requirement and safety restrictions. Tickets are intentionally unassigned because no verified GitHub agent usernames/identities were available; opening an issue does not itself launch or attach an AI agent. The execution environment/agent runner must select the matching issue and branch. No owner routine follow-up is required.
