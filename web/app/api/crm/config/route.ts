@@ -57,7 +57,7 @@ export async function DELETE(req: Request): Promise<Response> {
     if (!previous) return Response.json({ configured: false, crm: null });
     deleteCrmBlock();
     logAudit({
-      action: "integration.keys.delete",
+      action: "webhook.delete",
       targetType: "crm",
       targetId: previous.provider,
       summary: "Конфигурация CRM удалена из активного Workspace",
