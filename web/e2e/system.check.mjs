@@ -608,9 +608,20 @@ async function main() {
     }
     check("этап 18: после 5 неудач — «Вход временно заблокирован», верный пароль тоже отклоняется", lockMsg.includes("заблокирован"));
     await page.locator("[data-testid=auth-password]").fill("Password123");
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => (document.querySelector("[data-testid=auth-error]")?.innerText ?? "").includes("Вход временно заблокирован — повторите"), { timeout: 8000 });
-    check("этап 18: верный пароль во время блокировки отклонён", (await page.locator("[data-testid=auth-error]").innerText()).includes("заблокирован"));
+    // Assert the lockout contract at the HTTP boundary. The submit control can remain
+    // disabled while the UI is rendering the previous error; a direct same-origin request
+    // proves that a correct password cannot bypass the active login+IP lockout.
+    const lockedAttempt = await page.evaluate(async () => {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ login: "admin", password: "Password123" })
+      });
+      return { status: response.status, body: await response.json() };
+    });
+    check("этап 18: верный пароль во время блокировки отклонён",
+      lockedAttempt.status === 401 && String(lockedAttempt.body.message ?? "").includes("Вход временно заблокирован"),
+      JSON.stringify(lockedAttempt));
     fs.rmSync(".data/secrets.json", { force: true }); // сброс auth: не оставлять блокировку следующим наборам (a11y)
     const stReset = await fetch(BASE + "/api/auth/status").then((r) => r.json());
     check("этап 18: сброс secrets.json возвращает открытый режим (совместимость наборов e2e)", stReset.mode === "open" && stReset.unlocked === true);
