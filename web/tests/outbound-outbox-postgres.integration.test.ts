@@ -382,7 +382,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         payload: { eventId: randomUUID(), marker: "must-not-send-after-suspension" }
       });
       await pool.query(
-        "UPDATE saas_tenants SET status='suspended', lifecycle_state='suspended' WHERE id=$1",
+        "UPDATE saas_tenants SET status='suspended' WHERE id=$1",
         [fixture.tenantId]
       );
       const result = await workerBatch({
