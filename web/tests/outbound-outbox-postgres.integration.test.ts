@@ -120,7 +120,6 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       "run",
       "--pool=forks",
       "--maxWorkers=1",
-      "--minWorkers=1",
       "--no-file-parallelism",
       "tests/outbox-worker-child.integration.test.ts"
     ], {
