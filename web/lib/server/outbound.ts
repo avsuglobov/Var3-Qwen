@@ -5,7 +5,7 @@ import { getServerStore } from "@/lib/server/store";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
-import { enqueueOutboxDelivery, getOutboxDeliveryStatus, runOutboxWorkerBatch } from "@/lib/server/outbox";
+import { enqueueOutboxDelivery, getLastDeliveredExportAt, getOutboxDeliveryStatus, runOutboxWorkerBatch } from "@/lib/server/outbox";
 import { workspaceContext } from "@/lib/server/workspaces/context";
 
 /**
@@ -146,7 +146,12 @@ async function tickSafe(): Promise<void> {
   try {
     const block = readOutboundBlock();
     if (!block || block.intervalHours === 0) return;
-    if (block.lastSentAt !== undefined && Date.now() - block.lastSentAt < block.intervalHours * HOUR_MS) return;
+    let lastSentAt = block.lastSentAt ?? 0;
+    if (getServerStore().driver.name === "postgres") {
+      const durableLastSentAt = await getLastDeliveredExportAt();
+      if (durableLastSentAt !== null) lastSentAt = Math.max(lastSentAt, durableLastSentAt);
+    }
+    if (lastSentAt > 0 && Date.now() - lastSentAt < block.intervalHours * HOUR_MS) return;
     await sendOutboundExport();
   } catch (e) {
     const message = e instanceof Error ? e.message : "неизвестная ошибка";
