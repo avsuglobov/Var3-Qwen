@@ -82,7 +82,7 @@ if (!keyringPath) {
   process.env.AIWS_TAC_ENV = "test";
 }
 
-const { startServer, stopServer, waitReady } = await import("./lib/harness.mjs");
+const { startServer, stopServer, waitReady, serverStorageDiagnostics } = await import("./lib/harness.mjs");
 
 /* --------------------------------------------------------------- синтетические Tenant A/B */
 
@@ -169,6 +169,16 @@ const check = (name, ok, detail) => {
 };
 
 const base = `http://127.0.0.1:${PORT}`;
+const storageDiagnostics = async () => {
+  try {
+    const response = await fetch(base + "/api/health");
+    const health = response.ok ? await response.json() : null;
+    return { health: health?.storage ?? null, pgWriteErrors: serverStorageDiagnostics() };
+  } catch {
+    return { health: null, pgWriteErrors: serverStorageDiagnostics() };
+  }
+};
+
 const json = (method, url, body, headers = {}) => {
   const init = { method, headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...headers } };
   if (body !== undefined) init.body = JSON.stringify(body);
@@ -889,7 +899,9 @@ try {
     "SELECT status, attempts, last_error FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='webhook' ORDER BY created_at DESC LIMIT 5",
     [wsB]
   );
+  const eventStorageDebug = await storageDiagnostics();
   const eventDebug = JSON.stringify({
+    storage: eventStorageDebug,
     configA: { status: eventConfigA.status, toggle: eventToggleA.status },
     configB: { status: eventConfigB.status, toggle: eventToggleB.status },
     leadCreatedA: deliveryBookingABody.leadCreated,
@@ -1005,7 +1017,9 @@ try {
     "SELECT status, attempts, last_error FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='export' ORDER BY created_at DESC LIMIT 5",
     [wsB]
   );
+  const exportStorageDebug = await storageDiagnostics();
   const exportDebug = JSON.stringify({
+    storage: exportStorageDebug,
     configA: outboundConfigA.status, configB: outboundConfigB.status,
     sendA: outboundSendABody, sendB: outboundSendBBody,
     requestsA: receiverRequests.filter((r) => r.path === "/export-a").length,
