@@ -130,9 +130,6 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         encoding: "utf8",
         timeout: 60_000,
         maxBuffer: 10 * 1024 * 1024,
-        // The nested Vitest CLI owns the isolated sender process; surface its worker
-        // diagnostics in the parent acceptance log instead of silently discarding them.
-        stdio: "inherit",
         env: {
           ...process.env,
           AIWS_OUTBOX_CHILD_PROCESS: "1",
@@ -142,7 +139,11 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
           AIWS_OUTBOX_CRASH_AFTER_SEND: mode === "crash-after-send" ? "1" : "0",
           AIWS_OUTBOX_EXIT_BEFORE_SEND: mode === "crash-before-send" ? "1" : "0"
         }
-      }, (error) => {
+      }, (error, stdout, stderr) => {
+        // execFile captures output (unlike spawn's stdio option); replay it so nested
+        // Vitest failures are visible in the hosted acceptance logs.
+        if (stdout) process.stdout.write(stdout);
+        if (stderr) process.stderr.write(stderr);
         if (!error) {
           resolve();
           return;
