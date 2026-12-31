@@ -145,7 +145,15 @@ export function StorageView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {sources.map((s) => {
+                  {sources.length === 0 ? (
+                    <tr><td colSpan={4} className="py-6 text-center" data-testid="storage-sources-empty">
+                      <div className="mx-auto max-w-sm space-y-2">
+                        <p className="text-sm font-medium text-foreground">Источники знаний пока не подключены</p>
+                        <p className="text-xs text-muted-foreground">Добавьте знания AI-сотруднику, чтобы он мог использовать материалы компании в ответах.</p>
+                        <Button asChild variant="default" size="sm"><Link href="/agents">Перейти к AI-сотрудникам</Link></Button>
+                      </div>
+                    </td></tr>
+                  ) : sources.map((s) => {
                     const st = sourceTypeOf(s.type);
                     const Icon = SOURCE_ICON[st];
                     const tone = sourceStatusTone(s.status);

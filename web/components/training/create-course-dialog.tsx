@@ -101,7 +101,7 @@ export function CreateCourseDialog({
               maxLength={300}
               onChange={(e) => { setTitle(e.target.value); setError(null); }}
               placeholder="Например: Онбординг менеджеров"
-              className={FIELD}
+              className={titleError ? `${FIELD} border-critical` : FIELD}
               aria-invalid={titleError ? true : undefined}
               aria-describedby={titleError ? "course-title-error" : undefined}
               data-testid="course-title"
