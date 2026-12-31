@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { EVENT_CODES, EVENT_DEFS, notificationVisibleTo, type EventCode } from "@/lib/server/events/bus";
-import { guardTenantApi, sessionRole, apiContextOf } from "@/lib/server/auth";
+import { withTenantWorkspace, sessionRole, apiContextOf } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 
@@ -14,9 +14,8 @@ import { maskSecret, readEventsBlock, writeEventsBlock } from "@/lib/server/secr
 
 /** GET /api/events — колокольчик + подписки. */
 export async function GET(req: Request) {
-  const denied = await guardTenantApi(req);
-  if (denied) return denied;
-  try {
+  return withTenantWorkspace(req, undefined, async () => {
+    try {
     const role = sessionRole(req) ?? "viewer";
     // Волна 4 (Шаг 17): адресные записи (упоминания в заметках) видны только их получателям
     const userId = apiContextOf(req)?.userId ?? null;
@@ -44,9 +43,10 @@ export async function GET(req: Request) {
         lastError: block?.webhookLastError ?? null
       }
     });
-  } catch (e) {
-    return errorResponse(e);
-  }
+    } catch (e) {
+      return errorResponse(e);
+    }
+  });
 }
 
 function isEventCode(value: unknown): value is EventCode {
@@ -59,9 +59,8 @@ function isHttpUrl(value: string): boolean {
 
 /** PUT /api/events — { action: "mark-all-read" } | { code, channels } | { webhooks: { enabled, urls, secret?, clearSecret? } }. */
 export async function PUT(req: Request) {
-  const denied = await guardTenantApi(req);
-  if (denied) return denied;
-  try {
+  return withTenantWorkspace(req, undefined, async () => {
+    try {
     const body = (await readJsonBody(req)) as {
       action?: unknown;
       code?: unknown;
@@ -133,7 +132,8 @@ export async function PUT(req: Request) {
     }
 
     throw new ApiError("validation", "Пустое действие: нужен action=mark-all-read, code или webhooks");
-  } catch (e) {
-    return errorResponse(e);
-  }
+    } catch (e) {
+      return errorResponse(e);
+    }
+  });
 }
