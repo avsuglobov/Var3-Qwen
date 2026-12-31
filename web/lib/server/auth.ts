@@ -507,13 +507,22 @@ export const guardTenantApi = guardApi;
 export async function withTenantWorkspace<T>(
   req: Request,
   required: "admin" | "manager" | undefined,
-  handler: (context: TenantRequestContext) => T | Promise<T>
+  handler: (context: TenantRequestContext | null) => T | Promise<T>
 ): Promise<Response | T> {
   const denied = await guardTenantApi(req, required);
   if (denied) return denied;
 
   const auth = apiContextOf(req);
   if (!auth?.workspaceId) {
+    // Preserve the explicitly permitted legacy/demo open mode, but bind it to the
+    // isolated default Workspace rather than inheriting a stale request context.
+    if (readAuthBlock() === null && openModeAllowed()) {
+      return runWithWorkspace(
+        DEFAULT_WORKSPACE_ID,
+        () => handler(null),
+        { userId: null, role: null }
+      );
+    }
     return Response.json(
       { code: "tenant_context_required", message: "Требуется активный Tenant и выбранный Workspace" },
       { status: 403 }
