@@ -27,12 +27,9 @@ describe.skipIf(process.env.AIWS_OUTBOX_CHILD_PROCESS !== "1")("outbox worker ch
           }
         } : {})
       };
-      // Exercise both the real startup poller and an explicit first batch. The latter
-      // removes scheduler-tick timing from this process-restart acceptance while the
-      // poller remains active to prove startup recovery is wired.
+      // The startup poller must recover the durable row without a test-only batch call.
       startOutboxWorker(workerOptions);
       for (let attempt = 0; attempt < 400; attempt += 1) {
-        await runOutboxWorkerBatch(workerOptions);
         const status = await getOutboxDeliveryStatus(deliveryId);
         if (status?.status === "delivered") return;
         if (status?.status === "dead" || status?.status === "cancelled") {
