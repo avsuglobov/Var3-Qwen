@@ -558,6 +558,21 @@ export async function withTenantWorkspace<T>(
   );
 }
 
+/** Strict Tenant wrapper for routes that must never be exposed in legacy open/demo mode. */
+export async function withRequiredTenantWorkspace<T>(
+  req: Request,
+  required: "admin" | "manager" | undefined,
+  handler: (context: TenantRequestContext | null) => T | Promise<T>
+): Promise<Response | T> {
+  if (readAuthBlock() === null) {
+    return Response.json(
+      { code: "tenant_context_required", message: "Требуется активный Tenant и выбранный Workspace" },
+      { status: 403 }
+    );
+  }
+  return withTenantWorkspace(req, required, handler);
+}
+
 /** Platform control-plane guard retained for existing system routes. */
 export const guardPlatformOperatorApi = guardSystemApi;
 
