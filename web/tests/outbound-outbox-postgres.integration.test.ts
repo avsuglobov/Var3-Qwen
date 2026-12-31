@@ -373,6 +373,53 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     }
   });
 
+  it("serializes revocation against an in-flight HTTP attempt using Tenant row locks", async () => {
+    const fixture = await tenantFixture("fence-race");
+    const key = randomUUID();
+    let signalStarted!: () => void;
+    let releaseFetch!: () => void;
+    const started = new Promise<void>((resolve) => { signalStarted = resolve; });
+    const blocked = new Promise<void>((resolve) => { releaseFetch = resolve; });
+    try {
+      await enqueueFor(fixture, {
+        destination: "https://outbox.example.test/fenced",
+        payload: { eventId: key, marker: "fenced-side-effect" },
+        idempotencyKey: key
+      });
+      const worker = runWithWorkspace(fixture.workspaceId, () => workerBatch({
+        fetchImpl: async () => {
+          signalStarted();
+          await blocked;
+          return new Response("ok", { status: 200 });
+        }
+      }), { userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker" });
+      await started;
+      let revocationCommitted = false;
+      const revocation = pool.query(
+        "UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1",
+        [fixture.workspaceId]
+      ).then((result) => { revocationCommitted = true; return result; });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(revocationCommitted).toBe(false);
+      releaseFetch();
+      const result = await worker;
+      await revocation;
+      expect(result.delivered).toBe(1);
+      expect(revocationCommitted).toBe(true);
+      const row = await pool.query(
+        "SELECT status FROM outbound_delivery_outbox WHERE workspace_id=$1",
+        [fixture.workspaceId]
+      );
+      expect(row.rows[0]?.status).toBe("delivered");
+    } finally {
+      releaseFetch?.();
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  }, 15_000);
+
   it("uses the same durable restart path for export payloads", async () => {
     const fixture = await tenantFixture("export");
     const keys: string[] = [];
