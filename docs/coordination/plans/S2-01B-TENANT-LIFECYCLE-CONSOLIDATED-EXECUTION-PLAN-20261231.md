@@ -6,12 +6,14 @@
 **Product baseline (`main`):** `b93751331bd12a7b7e32db38946447afdaf5383e`  
 **Existing CORE target:** `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` @ `b7d4803f90edabfe15c3ee6036ab26a3bd1dd24d`  
 **Issue:** [#174 — Tenant isolation regression suite for F-01/F-02/F-03](https://github.com/avsuglobov/Var3-Qwen/issues/174)  
-**Plan status:** CONSOLIDATED — IMPLEMENTATION REQUEST RECORDED; R1–R4 AND D1–D10 NOT CLOSED  
+**Plan status:** PUBLISHED — IMPLEMENTATION NOT STARTED (EXECUTION ENVIRONMENT BLOCKED); R1–R4 AND D1–D10 NOT CLOSED  
 **Execution boundary:** existing CORE target only; existing Coordination for plans/reports; no new branches, no PR, no merge, no changes to `main`.
 
 ---
 
 ## 1. Purpose and precedence
+
+**Execution handoff:** [S2-01B Tenant Lifecycle consolidation and execution-start handoff](../handoffs/inbox/S2-01B-TENANT-LIFECYCLE-CONSOLIDATION-AND-EXECUTION-START-HANDOFF-20261231.md). The plan is published; implementation has not started because this session has no checked-out repository/runtime capable of safely editing and running the multi-file PG16/PG17 suite. See the handoff for exact limitations and continuation prerequisites.
 
 This document consolidates the S2-01B R1–R4 tasks/blockers, the R8 architecture and R8-R1…R8-R10 corrections, and independent verification findings F-01…F-03 into one sequenced execution plan for Tenant Lifecycle.
 
