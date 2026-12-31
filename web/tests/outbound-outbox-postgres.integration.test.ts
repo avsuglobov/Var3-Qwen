@@ -549,7 +549,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         idempotencyKey: firstExportId
       });
       expect((await pool.query("SELECT status FROM outbound_delivery_outbox WHERE id=$1", [first.id])).rows[0].status).toBe("pending");
-      runFreshSender(false, fixture, first.id);
+      runFreshSender("normal", fixture, first.id);
       expect((await pool.query("SELECT status,attempts FROM outbound_delivery_outbox WHERE id=$1", [first.id])).rows[0])
         .toMatchObject({ status: "delivered", attempts: 1 });
 
@@ -564,11 +564,11 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       });
       let crashStatus = 0;
       try {
-        runFreshSender(true, fixture, queued.id);
+        runFreshSender("crash-after-send", fixture, queued.id);
       } catch (error) {
         crashStatus = Number((error as { status?: number }).status ?? 0);
       }
-      expect(crashStatus).not.toBe(0);
+      expect(crashStatus).toBe(91);
       const crashed = await pool.query(
         "SELECT status, attempts, lease_owner FROM outbound_delivery_outbox WHERE id=$1",
         [queued.id]
@@ -581,7 +581,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         "UPDATE outbound_delivery_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
         [queued.id]
       );
-      runFreshSender(false, fixture, queued.id);
+      runFreshSender("normal", fixture, queued.id);
       expect((await pool.query("SELECT status,attempts FROM outbound_delivery_outbox WHERE id=$1", [queued.id])).rows[0])
         .toMatchObject({ status: "delivered", attempts: 2 });
       expect(calls).toBe(3);
