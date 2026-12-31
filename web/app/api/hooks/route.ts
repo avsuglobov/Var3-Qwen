@@ -1,5 +1,5 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
-import { withTenantWorkspace } from "@/lib/server/auth";
+import { withRequiredTenantWorkspace } from "@/lib/server/auth";
 import { createHook, hooksSafeList, MAX_HOOKS } from "@/lib/server/hooks";
 import { currentWorkspaceOrDefault, registerPublicRoute } from "@/lib/server/workspaces";
 import { logAudit } from "@/lib/server/audit-log";
@@ -10,7 +10,7 @@ import { logAudit } from "@/lib/server/audit-log";
  */
 
 export async function GET(req: Request): Promise<Response> {
-  return withTenantWorkspace(req, undefined, async () => {
+  return withRequiredTenantWorkspace(req, undefined, async () => {
     try {
       return Response.json({ hooks: hooksSafeList() });
     } catch (e) {
@@ -20,7 +20,7 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 export async function POST(req: Request): Promise<Response> {
-  return withTenantWorkspace(req, "manager", async () => {
+  return withRequiredTenantWorkspace(req, "manager", async () => {
     try {
       const body = await (await readJsonBody(req)) as { name?: unknown };
       const name = typeof body.name === "string" ? body.name.trim() : "";
