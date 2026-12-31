@@ -112,6 +112,26 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
   const driver = pgDriver();
   await driver.whenReady();
   return driver.transaction(async (client) => {
+    // Bind the durable row to the authoritative PostgreSQL mapping under row locks. Missing
+    // Tenant ALS identity must fail closed instead of creating tenant_id=NULL for a mapped WS.
+    const mapping = await client.query(
+      `SELECT tw.tenant_id, tw.mapping_state, t.status, t.lifecycle_state
+         FROM saas_tenant_workspaces tw
+         JOIN saas_tenants t ON t.id=tw.tenant_id
+        WHERE tw.workspace_id=$1
+        FOR SHARE OF tw, t`,
+      [workspaceId]
+    );
+    const mapped = mapping.rows[0];
+    if (mapped) {
+      if (!tenantId || String(mapped.tenant_id) !== tenantId ||
+          mapped.mapping_state !== "approved" || mapped.status !== "active" ||
+          mapped.lifecycle_state !== "active") {
+        throw new ApiError("forbidden", "Tenant identity or active Workspace mapping is required to enqueue outbound delivery");
+      }
+    } else if (tenantId) {
+      throw new ApiError("forbidden", "Tenant Workspace mapping is missing; outbound delivery denied");
+    }
     const results: Array<{ id: string; status: OutboxStatus }> = [];
     for (const input of normalized) {
       const serializedPayload = JSON.stringify(input.payload);
@@ -266,22 +286,27 @@ async function withTenantDeliveryFence<T>(
   row: ClaimedDelivery,
   sideEffect: () => Promise<T>
 ): Promise<T> {
-  if (!row.tenant_id) return sideEffect();
-  // Hold shared row locks until the HTTP attempt finishes. A suspension or mapping revoke
-  // committed first is observed here; a concurrent revoke waits until this attempt completes.
+  // Resolve the Workspace mapping from PostgreSQL even for legacy/null-tenant rows. A
+  // malformed or old row with tenant_id=NULL must never bypass the Tenant fence for a
+  // Workspace that is now mapped to a Tenant.
   return driver.transaction(async (client) => {
-    const active = await client.query(
-      `SELECT 1
+    const mapping = await client.query(
+      `SELECT tw.tenant_id, tw.mapping_state, t.status, t.lifecycle_state
          FROM saas_tenant_workspaces tw
          JOIN saas_tenants t ON t.id=tw.tenant_id
-        WHERE tw.workspace_id=$1 AND tw.tenant_id=$2
-          AND tw.mapping_state='approved'
-          AND t.status='active' AND t.lifecycle_state='active'
+        WHERE tw.workspace_id=$1
         FOR SHARE OF tw, t`,
-      [row.workspace_id, row.tenant_id]
+      [row.workspace_id]
     );
-    if (!active.rows[0]) {
-      throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
+    const mapped = mapping.rows[0];
+    if (row.tenant_id) {
+      if (!mapped || String(mapped.tenant_id) !== row.tenant_id ||
+          mapped.mapping_state !== "approved" || mapped.status !== "active" ||
+          mapped.lifecycle_state !== "active") {
+        throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
+      }
+    } else if (mapped) {
+      throw new ApiError("forbidden", "Tenant-bound Workspace has an unbound outbox delivery; side effect denied");
     }
     return sideEffect();
   });
