@@ -768,7 +768,8 @@ try {
 
       if (pathname === "/events-revoke" && attempt === 1) {
         resolveRevokedEventArrived(true);
-        await revokedEventGate;
+        // Return a retryable failure immediately. The next attempt is scheduled durably;
+        // the acceptance test revokes the mapping during backoff, before that retry is due.
         res.statusCode = 503;
         res.end("retry after mapping revocation");
         return;
@@ -1001,12 +1002,23 @@ try {
     revokedEventArrived,
     new Promise((resolve) => setTimeout(() => resolve(false), 5000))
   ]);
+  // Wait until attempt 1 is durably recorded as pending with backoff. Do not revoke
+  // while the first HTTP request is blocked: the delivery fence intentionally holds
+  // a FOR SHARE mapping lock through the external side effect.
+  let revokeRetryQueued = false;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const queued = await sql(
+      "SELECT 1 FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='webhook' AND status='pending' AND attempts=1 ORDER BY created_at DESC LIMIT 1",
+      [wsA]
+    );
+    if (queued.rows.length > 0) { revokeRetryQueued = true; break; }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   await sql("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE tenant_id=$1", [tenantA]);
-  releaseRevokedEvent();
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  await new Promise((resolve) => setTimeout(resolve, 1300));
   const revokedEventAttempts = receiverRequests.filter((r) => r.path === "/events-revoke").length;
   check("Tenant mapping revocation between webhook attempts blocks retry before second HTTP side effect",
-    eventRevokeConfig.status === 200 && revokeBooking.status === 200 && revokeArrived === true && revokedEventAttempts === 1 &&
+    eventRevokeConfig.status === 200 && revokeBooking.status === 200 && revokeArrived === true && revokeRetryQueued && revokedEventAttempts === 1 &&
       !receiverAccepted.some((r) => r.path === "/events-revoke"),
     "arrived=" + revokeArrived + ", attempts=" + revokedEventAttempts);
   await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
