@@ -9,6 +9,15 @@ describe.skipIf(process.env.AIWS_OUTBOX_CHILD_PROCESS !== "1")("outbox worker ch
     const deliveryId = process.env.AIWS_OUTBOX_DELIVERY!;
     if (!workspaceId || !tenantId || !deliveryId) throw new Error("child process delivery identity is incomplete");
     const crashAfterSend = process.env.AIWS_OUTBOX_CRASH_AFTER_SEND === "1";
+    if (process.env.AIWS_OUTBOX_EXIT_BEFORE_SEND === "1") {
+      const persisted = await runWithWorkspace(workspaceId, () => getOutboxDeliveryStatus(deliveryId), {
+        userId: null, role: null, tenantId, actorType: "system_worker"
+      });
+      if (persisted?.status !== "pending" || persisted.attempts !== 0) {
+        throw new Error("outbox row was not durably pending before sender restart");
+      }
+      process.exit(92);
+    }
     await runWithWorkspace(workspaceId, async () => {
       startOutboxWorker({
         ...(crashAfterSend ? {
