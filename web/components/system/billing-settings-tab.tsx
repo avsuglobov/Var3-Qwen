@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/ui/state";
 import { useBillingPayments, useBillingSettings, useCreateInvoice, useInvoices, useLeads, useSaveBillingPayments, useSaveBillingSettings, useTestBillingPayments, useUpdateInvoice, type BillingSettings } from "@/lib/api/hooks";
 import type { Invoice } from "@/lib/schemas";
 
-const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+const FIELD = "h-11 min-h-11 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 /**
  * Вкладка «Счета клиентам» (этап 31; до блока 3.3 — «Биллинг»). Волна 4 (Шаг 15): прежняя
@@ -155,7 +155,7 @@ export function BillingSettingsTab() {
           />
         </div>
         <p className="text-xs text-muted-foreground">Номер хранится на сервере, вне снимка данных; в интерфейсе видна только маска.</p>
-        <Button size="sm" disabled={!card || save.isPending} onClick={saveRequisites} data-testid="billing-save">Сохранить реквизиты</Button>
+        <Button size="sm" className="h-11 min-h-11" disabled={!card || save.isPending} onClick={saveRequisites} data-testid="billing-save">Сохранить реквизиты</Button>
       </div>
 
       <div className="space-y-2 rounded-sm border border-border p-3" data-testid="billing-create">
@@ -170,7 +170,7 @@ export function BillingSettingsTab() {
           </select>
           <input className={`${FIELD} sm:col-span-2`} placeholder="Назначение платежа (клиент видит на странице оплаты)" value={purpose} onChange={(e) => setPurpose(e.target.value)} aria-label="Назначение платежа" data-testid="billing-purpose-input" />
         </div>
-        <Button size="sm" disabled={!amount || !purpose || create.isPending} onClick={createInvoice} data-testid="billing-create-submit">
+        <Button size="sm" className="h-11 min-h-11" disabled={!amount || !purpose || create.isPending} onClick={createInvoice} data-testid="billing-create-submit">
           <Plus className="size-3.5" aria-hidden />
           Выставить счёт
         </Button>
@@ -198,11 +198,11 @@ export function BillingSettingsTab() {
                   /* Этап 2: действия строки счёта — отдельной строкой на мобильной ширине
                      (выровнены по левому краю), в одну линию с реквизитами от sm и выше. */
                   <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
-                    <Button variant="secondary" size="sm" onClick={() => { setQrFor(inv); setCopied(false); }} data-testid={`billing-qr-${inv.number}`}>QR</Button>
+                    <Button variant="secondary" size="sm" className="h-11 min-h-11" onClick={() => { setQrFor(inv); setCopied(false); }} data-testid={`billing-qr-${inv.number}`}>QR</Button>
                     {inv.status === "claimed" ? (
-                      <Button variant="secondary" size="sm" disabled={update.isPending} onClick={() => update.mutate({ id: inv.id, status: "paid" })} data-testid={`billing-confirm-${inv.number}`}>Подтвердить оплату</Button>
+                      <Button variant="secondary" size="sm" className="h-11 min-h-11" disabled={update.isPending} onClick={() => update.mutate({ id: inv.id, status: "paid" })} data-testid={`billing-confirm-${inv.number}`}>Подтвердить оплату</Button>
                     ) : null}
-                    <Button variant="ghost" size="sm" disabled={update.isPending} onClick={() => update.mutate({ id: inv.id, status: "cancelled" })} data-testid={`billing-cancel-${inv.number}`}>Отменить</Button>
+                    <Button variant="ghost" size="sm" className="h-11 min-h-11" disabled={update.isPending} onClick={() => update.mutate({ id: inv.id, status: "cancelled" })} data-testid={`billing-cancel-${inv.number}`}>Отменить</Button>
                   </div>
                 ) : null}
               </div>
@@ -216,7 +216,7 @@ export function BillingSettingsTab() {
           <div className="max-w-sm space-y-3 rounded-sm bg-muted p-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium">{qrFor.number} · {fmtRub(qrFor.amountRub)}</p>
-              <Button variant="ghost" size="sm" aria-label="Закрыть" onClick={() => setQrFor(null)} data-testid="billing-qr-close"><X className="size-4" aria-hidden /></Button>
+              <Button variant="ghost" size="sm" className="h-11 min-h-11" aria-label="Закрыть" onClick={() => setQrFor(null)} data-testid="billing-qr-close"><X className="size-4" aria-hidden /></Button>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/api/billing/invoices/${encodeURIComponent(qrFor.id)}/qr`} alt={`QR-код счёта ${qrFor.number}`} className="mx-auto h-56 w-56" data-testid="billing-qr-img" />
@@ -225,7 +225,7 @@ export function BillingSettingsTab() {
               <code tabIndex={0} aria-label="Ссылка на оплату счёта" className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
               <Button
                 variant="secondary"
-                size="sm"
+                size="sm" className="h-11 min-h-11"
                 onClick={async () => {
                   try { await navigator.clipboard.writeText(payUrl(qrFor)); setCopied(true); } catch { setCopied(false); }
                 }}
@@ -234,7 +234,7 @@ export function BillingSettingsTab() {
                 {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
                 {copied ? "Скопировано" : "Ссылка"}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => window.open(payUrl(qrFor), "_blank")} aria-label="Открыть страницу оплаты" data-testid="billing-open-pay">
+              <Button variant="ghost" size="sm" className="h-11 min-h-11" onClick={() => window.open(payUrl(qrFor), "_blank")} aria-label="Открыть страницу оплаты" data-testid="billing-open-pay">
                 <ExternalLink className="size-3.5" aria-hidden />
               </Button>
             </div>
@@ -350,15 +350,15 @@ function YookassaSection({ paymentsQ }: { paymentsQ: PaymentsView }) {
       </div>
       <p className="text-xs text-muted-foreground">Ключ хранится в секретах воркспейса (файл шифруется целиком); в интерфейсе видна только маска.</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={!shopId || !secretKey || save.isPending} onClick={saveKeys} data-testid="billing-payments-save">
+        <Button size="sm" className="h-11 min-h-11" disabled={!shopId || !secretKey || save.isPending} onClick={saveKeys} data-testid="billing-payments-save">
           Сохранить реквизиты
         </Button>
         {paymentsQ.configured ? (
           <>
-            <Button variant="secondary" size="sm" disabled={test.isPending} onClick={check} data-testid="billing-payments-test">
+            <Button variant="secondary" size="sm" className="h-11 min-h-11" disabled={test.isPending} onClick={check} data-testid="billing-payments-test">
               Проверить связь
             </Button>
-            <Button variant={paymentsQ.enabled ? "ghost" : "secondary"} size="sm" disabled={save.isPending} onClick={() => toggle(!paymentsQ.enabled)} data-testid="billing-payments-toggle">
+            <Button variant={paymentsQ.enabled ? "ghost" : "secondary"} size="sm" className="h-11 min-h-11" disabled={save.isPending} onClick={() => toggle(!paymentsQ.enabled)} data-testid="billing-payments-toggle">
               {paymentsQ.enabled ? "Выключить приём" : "Включить приём"}
             </Button>
           </>
