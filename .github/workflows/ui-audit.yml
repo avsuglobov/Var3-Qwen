@@ -260,9 +260,8 @@ jobs:
         working-directory: web
         run: npm run e2e:a11y
 
-      - name: Viewer role, 403 and system browser regressions (temporarily non-blocking)
-        if: ${{ env.AUDIT_MODE == 'full' && matrix.postgres == 16 }}
-        continue-on-error: true
+      - name: Viewer role, 403 and system browser regressions (blocking on PostgreSQL ${{ matrix.postgres }})
+        if: env.AUDIT_MODE == 'full'
         working-directory: web
         env:
           # system.check is an isolated app-level role suite; keep it on its own ephemeral file store.
