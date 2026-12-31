@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { decryptValue, encryptValue } from "@/lib/server/crypto";
+import { decryptValue, encryptValue, fingerprintValue } from "@/lib/server/crypto";
 import { getServerStore } from "@/lib/server/store";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 import { runWithWorkspace, workspaceContext, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
@@ -113,7 +113,7 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
       const serializedPayload = JSON.stringify(input.payload);
       if (typeof serializedPayload !== "string") throw new Error("Outbox payload must be JSON serializable");
       const payloadHash = createHash("sha256").update(serializedPayload, "utf8").digest("hex");
-      const secretHash = input.secret ? createHash("sha256").update(input.secret, "utf8").digest("hex") : null;
+      const secretHash = input.secret ? fingerprintValue(input.secret) : null;
       const id = randomUUID();
       const inserted = await client.query(
         `INSERT INTO outbound_delivery_outbox
