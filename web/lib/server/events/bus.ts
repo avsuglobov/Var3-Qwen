@@ -222,7 +222,10 @@ export interface WebhookPayload {
  * доставка как прежде (совместимость с прежними приёмниками).
  */
 export async function deliverWebhooks(urls: readonly string[], body: WebhookPayload, fetchImpl?: typeof fetch, secret?: string): Promise<void> {
-  if (workspaceContext()?.tenantId) throw new Error("Tenant webhook delivery must use the durable PostgreSQL outbox");
+  if (workspaceContext()?.tenantId) {
+    await assertTenantSideEffectAllowed();
+    throw new Error("Tenant webhook delivery must use the durable PostgreSQL outbox");
+  }
   const doFetch = fetchImpl ?? fetch;
   try {
     await assertTenantSideEffectAllowed();
