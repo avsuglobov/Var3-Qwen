@@ -431,6 +431,9 @@ async function shot(page, opts) {
         if (action) await action(page, theme);
         await settle(page);
         const checks = await collectChecks(page, page.url());
+        if (checks.tapUnder44Count > 0) {
+          results.push({ name: `touch targets ≥44px ${tag}`, ok: false });
+        }
         checks.console = page._audit.consoleProblems.splice(0);
         checks.failed = page._audit.failed.splice(0);
         // полные страницы: >6000px — частями
