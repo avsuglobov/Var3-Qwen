@@ -683,7 +683,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         idempotencyKey: firstExportId
       });
       expect((await pool.query("SELECT status FROM outbound_delivery_outbox WHERE id=$1", [first.id])).rows[0].status).toBe("pending");
-      runFreshSender("normal", fixture, first.id);
+      await runFreshSender("normal", fixture, first.id);
       expect((await pool.query("SELECT status,attempts FROM outbound_delivery_outbox WHERE id=$1", [first.id])).rows[0])
         .toMatchObject({ status: "delivered", attempts: 1 });
 
