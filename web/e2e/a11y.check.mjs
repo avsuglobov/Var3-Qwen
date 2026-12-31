@@ -233,6 +233,15 @@ async function main() {
   await createMenu.waitFor({ state: "visible" });
   const createMenuFocus = await createMenu.evaluate((el) => el.contains(document.activeElement));
   check("меню «Создать»: фокус переходит внутрь меню", createMenuFocus);
+  const createMenuTargets = await createMenu.locator('[role="menuitem"], [role="menuitemradio"]').evaluateAll((els) => els.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return { role: el.getAttribute("role"), name: (el.innerText || el.getAttribute("aria-label") || "").trim(), height: Math.round(rect.height) };
+  }));
+  check("меню «Создать»: пункты ≥44px и имеют доступные имена/роли", createMenuTargets.length === 4 &&
+    createMenuTargets.every((item) => item.role === "menuitem" && item.name.length > 0 && item.height >= 44), JSON.stringify(createMenuTargets));
+  await page.keyboard.press("ArrowDown");
+  const createArrowFocus = await page.evaluate(() => ({ role: document.activeElement?.getAttribute("role"), name: (document.activeElement?.textContent || "").trim() }));
+  check("меню «Создать»: ArrowDown перемещает клавиатурный фокус по menuitem", createArrowFocus.role === "menuitem" && createArrowFocus.name.length > 0, JSON.stringify(createArrowFocus));
   const createMenuAxe = await axeScan();
   const createMenuUnexpected = createMenuAxe.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
   check("меню «Создать»: нет дополнительных axe-нарушений в overlay-контексте", createMenuUnexpected.length === 0,
@@ -254,6 +263,15 @@ async function main() {
   await profileMenu.waitFor({ state: "visible" });
   const profileMenuFocus = await profileMenu.evaluate((el) => el.contains(document.activeElement));
   check("личное меню: фокус переходит внутрь меню", profileMenuFocus);
+  const profileMenuTargets = await profileMenu.locator('[role="menuitem"], [role="menuitemradio"]').evaluateAll((els) => els.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return { role: el.getAttribute("role"), name: (el.innerText || el.getAttribute("aria-label") || "").trim(), height: Math.round(rect.height) };
+  }));
+  check("личное меню: пункты и radio-опции ≥44px, имеют доступные имена/роли", profileMenuTargets.length >= 5 &&
+    profileMenuTargets.every((item) => item.name.length > 0 && item.height >= 44), JSON.stringify(profileMenuTargets));
+  await page.keyboard.press("ArrowDown");
+  const profileArrowFocus = await page.evaluate(() => ({ role: document.activeElement?.getAttribute("role"), name: (document.activeElement?.textContent || "").trim() }));
+  check("личное меню: ArrowDown перемещает клавиатурный фокус по пунктам меню", ["menuitem","menuitemradio"].includes(profileArrowFocus.role) && profileArrowFocus.name.length > 0, JSON.stringify(profileArrowFocus));
   const profileTriggerBox = await profileTrigger.boundingBox();
   const profileMenuBox = await profileMenu.boundingBox();
   check("личное меню: позиционирование под верхним правым триггером",
