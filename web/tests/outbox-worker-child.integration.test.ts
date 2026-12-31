@@ -23,7 +23,7 @@ describe.skipIf(process.env.AIWS_OUTBOX_CHILD_PROCESS !== "1")("outbox worker ch
         ...(crashAfterSend ? {
           afterSendBeforeAck: async () => {
             // Simulate process death after receiver acceptance but before PostgreSQL ACK.
-            process.exit(91);
+            process.kill(process.pid, "SIGKILL");
           }
         } : {})
       };
