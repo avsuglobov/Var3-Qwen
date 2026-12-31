@@ -1,0 +1,55 @@
+# SaaS workstream live status — 2026-12-31
+
+## Verification scope and rules
+
+Repository: `avsuglobov/Var3-Qwen`.
+Checked directly against GitHub branch refs, commit comparisons, and workflow run/job APIs on 2026-12-31.
+This is a point-in-time operational snapshot, not an owner acceptance record.
+
+Statuses are deliberately conservative:
+- `IMPLEMENTED` means code/docs exist, not that acceptance passed.
+- `TESTED` means the cited test run actually executed.
+- `VERIFIED` requires all task-specific criteria and evidence on the current branch head.
+- A queued workflow is not a pass. A workflow on a shared baseline is not proof of a workstream task.
+
+## Current status matrix
+
+| Stream | Branch | Git evidence | CI / execution evidence | Current stage | Blocker / next action |
+|---|---|---|---|---|---|
+| CORE | `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` | Branch is 2 commits ahead of previously reported `cbafc632455ac0aa640734e3ef8421ffc4e1a83b`; new diff includes tenant context/control-plane, PG migrations, lifecycle queue and tests. Current exact HEAD SHA was not exposed by the compare response and must be recorded by the agent. | At SHA `cbafc63...`, hosted E2E run [52968161306](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52968161306): all Tenant/HTTP/PG16/17, TXCORE, outbox and AST jobs succeeded; required CORE gate remained queued at inspection. CI run [52968161357](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52968161357): completed success, all 16 jobs. These runs are attached to the earlier SHA, not the two newer commits. | `IN PROGRESS` | Re-run/verify both hosted workflows on exact current HEAD; capture exact SHA, required gate conclusion and artifacts. Keep R1–R4/F-01–F-03 open until individually evidenced. Customer-data admission remains NO-GO. |
+| DESIGN | `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230` | Branch is 11 commits ahead of previously reported `e305e81ab31f1564d8e4bc0587c5065b2e1bbc14`; changes include CI/UI-audit workflow, a11y/system checks, screen audit and CSS. Current exact HEAD SHA was not exposed by the compare response and must be recorded by the agent. | At SHA `e305e81...`, CI run [52968583930](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52968583930) was queued; UI audit [52968583976](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52968583976) was in progress (two full audit jobs). No PASS can be claimed from these states. | `IN PROGRESS` | Record exact current HEAD and obtain fresh CI + UI audit on that SHA; inspect all audit jobs and findings (44px targets, clipping, system E2E, fixtures, PG16/17). |
+| SECURITY | `security/SAAS-SECURITY-20261231` | Exact same commit as baseline `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`; compare reports identical, 0 unique commits. | Five queued workflows [baseline runs](https://github.com/avsuglobov/Var3-Qwen/actions) are OFQ-1 contracts, not task-specific SECURITY acceptance. | `NOT STARTED / NOT EVIDENCED` | First substantive security artifact and isolated branch commit; add tenant/workspace route-permission matrix, async boundary trace, AUDIT-008/009 remediation/test plan; mirror status/evidence to Coordination. |
+| OPS / STORAGE / DR | `ops/SAAS-OPS-DR-20261231` | Exact same commit as baseline `bcc0b1d...`; compare identical, 0 unique commits. | No OPS-specific workflow run was evidenced. | `NOT STARTED / NOT EVIDENCED` | First substantive storage topology/consistency assessment from repository evidence; inventory DB/object/cache/session/queue/secrets and current backup scripts/config; define isolated backup/PITR/restore drill with explicit unknowns. No production backup/restore. Mirror report to Coordination. |
+| AI PLATFORM | `ai-platform/SAAS-AI-PLATFORM-20261231` | Exact same commit as baseline `bcc0b1d...`; compare identical, 0 unique commits. | No AI PLATFORM-specific workflow run was evidenced. | `NOT STARTED / NOT EVIDENCED` | First substantive architecture/contract artifact and isolated tests/prototype; map current repo AI routes/providers/usage; trace tenant context, RAG ACL, tool permissions, approval, retry/cancel/idempotency and usage ledger against the supplied spec. Do not activate paid providers or expose secrets. Mirror report to Coordination. |
+| COMMERCIAL | `commercial/SAAS-COMMERCIAL-20261231` | Exact same commit as baseline `bcc0b1d...`; compare identical, 0 unique commits. | No COMMERCIAL-specific workflow run was evidenced. | `NOT STARTED / NOT EVIDENCED` | First substantive tariff/entitlement matrix and subscription lifecycle/ledger design; inspect existing W-4 schemas/tests and separate SaaS platform billing from customer YooKassa billing. Numeric quotas remain TBD absent owner approval; no live payment or marketplace. Mirror report to Coordination. |
+
+## Key finding: four parallel branches are idle at the same baseline
+
+The four parallel SaaS branches (SECURITY, OPS, AI PLATFORM, COMMERCIAL) all compare as identical to the shared baseline SHA `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`, with `ahead_by=0`. Therefore branch existence and queued workflows must not be reported as agent progress. No separate workstream commit, implementation artifact, task-specific CI or Coordination handoff was found for those four streams at this check.
+
+## Required reporting and escalation
+
+Each agent must publish in the `Coordination` branch at task start, each milestone, on blocker discovery, and before completion:
+1. exact assigned branch HEAD SHA and UTC timestamp;
+2. status (`NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `IMPLEMENTED`, `TESTED`, `VERIFIED`);
+3. changed paths and commit SHA(s);
+4. exact tests/workflow run IDs, job-level conclusions and artifact/log links;
+5. unresolved findings and the smallest next action;
+6. blocker category: `TECHNICAL`, `ACCESS`, `FIXTURE`, `DEPENDENCY`, or `OWNER DECISION`.
+
+Routine status and already-documented questions must not be escalated to the owner. Agents should inspect Coordination and repository sources, proceed independently within safe scope, and leave decisions/questions for coordinator review. Owner approval remains required for production/customer data, payment activation, legal/residency commitments, RPO/RTO, retention, budget and destructive operations. The coordinator will consolidate evidence for the owner. Do not claim a direct messaging channel between separate agents exists; cross-stream handoffs must be written to Coordination.
+
+## Restrictions retained
+
+- No changes to `main`, no merges, no force-push, no new branches, no PRs without separate authorization.
+- No production deployments/migrations, customer data, production secrets, live payments, receipts/refunds, or marketplace activation.
+- Customer-data admission remains NO-GO.
+- AUDIT-008 and AUDIT-009 remain open pending evidence-backed independent verification.
+- Proposed RPO/RTO, retention and residency values remain proposals until owner approval and actual drills.
+
+## Source documents
+
+- [Parallel workstream dispatch](SAAS-PARALLEL-WORKSTREAMS-20261231.md)
+- [SaaS launch readiness register](SAAS_LAUNCH_READINESS_REGISTER.md)
+- OPS specification supplied by owner: storage consistency, backup/PITR, restore/rollback, RPO/RTO, retention, residency, monitoring and owner decision register.
+- AI PLATFORM specification supplied by owner: tenant-safe gateway, RAG, agent permissions/approval, reliability and usage ledger.
