@@ -413,6 +413,71 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     }
   });
 
+
+  it("fences a stale lease owner when another PostgreSQL worker reclaims the expired claim", async () => {
+    const fixture = await tenantFixture("stale-lease");
+    const key = randomUUID();
+    let firstStarted!: () => void;
+    let releaseFirst!: () => void;
+    const started = new Promise<void>((resolve) => { firstStarted = resolve; });
+    const blocked = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const keys: string[] = [];
+    const receiverEffects = new Set<string>();
+    let calls = 0;
+    const fetchA: typeof fetch = async (_url, init) => {
+      calls += 1;
+      const idempotencyKey = String((init?.headers as Record<string, string>)["Idempotency-Key"]);
+      keys.push(idempotencyKey);
+      receiverEffects.add(idempotencyKey);
+      firstStarted();
+      await blocked;
+      return new Response("ok", { status: 200 });
+    };
+    const fetchB: typeof fetch = async (_url, init) => {
+      calls += 1;
+      const idempotencyKey = String((init?.headers as Record<string, string>)["Idempotency-Key"]);
+      keys.push(idempotencyKey);
+      receiverEffects.add(idempotencyKey);
+      return new Response("ok", { status: 200 });
+    };
+    try {
+      const queued = await enqueueFor(fixture, {
+        destination: "https://outbox.example.test/stale-lease",
+        payload: { eventId: key, marker: "stale-claim-fencing" },
+        idempotencyKey: key
+      });
+      const firstWorker = runWithWorkspace(fixture.workspaceId, () => workerBatch({ fetchImpl: fetchA }), {
+        userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
+      });
+      await started;
+      await pool.query(
+        "UPDATE outbound_delivery_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
+        [queued.id]
+      );
+      const recovered = await runWithWorkspace(fixture.workspaceId, () => workerBatch({ fetchImpl: fetchB }), {
+        userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
+      });
+      expect(recovered).toMatchObject({ claimed: 1, delivered: 1 });
+      releaseFirst();
+      const stale = await firstWorker;
+      expect(stale).toMatchObject({ claimed: 1, delivered: 0, retried: 0 });
+      expect(calls).toBe(2);
+      expect(keys).toEqual([key, key]);
+      expect(receiverEffects.size).toBe(1);
+      const final = await pool.query(
+        "SELECT status, attempts, lease_owner FROM outbound_delivery_outbox WHERE id=$1",
+        [queued.id]
+      );
+      expect(final.rows[0]).toMatchObject({ status: "delivered", attempts: 2, lease_owner: null });
+    } finally {
+      releaseFirst?.();
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  }, 15_000);
+
   it("serializes revocation against an in-flight HTTP attempt using Tenant row locks", async () => {
     const fixture = await tenantFixture("fence-race");
     const key = randomUUID();
