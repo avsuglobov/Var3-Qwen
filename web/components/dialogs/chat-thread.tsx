@@ -47,6 +47,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className, heade
   agentName: string;
   onBack: () => void;
   className?: string;
+  headerAction?: ReactNode;
   /** Наблюдатель — только чтение (этап 10): смена статуса и режима скрыты/отключены; поле ввода остаётся (сервер по-прежнему 403 — честный тост). */
   readOnly?: boolean;
 }) {
@@ -248,7 +249,8 @@ export function ChatThread({ conv, channels, agentName, onBack, className, heade
             <span>{channel?.name ?? conv.channel} · {agentName}</span>
           </span>
         </div>
-        {headerAction ? <div className="shrink-0" data-testid="chat-header-context-action">{headerAction}</div> : null}\n        <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-chip px-2.5 py-1 text-xs font-medium", mode.chipClass)} data-testid="chat-mode">
+        {headerAction ? <div className="shrink-0" data-testid="chat-header-context-action">{headerAction}</div> : null}
+        <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-chip px-2.5 py-1 text-xs font-medium", mode.chipClass)} data-testid="chat-mode">
           {mode.dotClass ? <span className={cn("size-2 shrink-0 rounded-full", mode.dotClass)} aria-hidden /> : null}
           {mode.label}
         </span>

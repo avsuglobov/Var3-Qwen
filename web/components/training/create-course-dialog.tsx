@@ -82,7 +82,8 @@ export function CreateCourseDialog({
     return null;
   };
 
-  const titleError = error === "Введите название курса";\n  const validationError = questionError() ?? (titleError ? null : error);
+  const titleError = error === "Введите название курса";
+  const validationError = questionError() ?? (titleError ? null : error);
 
   return (
     <Dialog modal={true} open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
@@ -101,10 +102,11 @@ export function CreateCourseDialog({
               onChange={(e) => { setTitle(e.target.value); setError(null); }}
               placeholder="Например: Онбординг менеджеров"
               className={FIELD}
-              aria-invalid={validationError ? true : undefined}
-              aria-describedby={validationError ? "course-error" : undefined}
+              aria-invalid={titleError ? true : undefined}
+              aria-describedby={titleError ? "course-title-error" : undefined}
               data-testid="course-title"
             />
+            {titleError ? <p id="course-title-error" role="alert" className="text-[13px] text-critical dark:text-foreground" data-testid="course-title-error">{error}</p> : null}
           </div>
 
           <div className="space-y-1.5">
