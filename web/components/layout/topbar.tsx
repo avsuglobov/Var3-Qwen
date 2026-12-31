@@ -41,7 +41,7 @@ export function Topbar() {
         onClick={() => setPalette(true)}
         aria-label={ru.search.placeholder + " " + shortcut + " — открыть палитру команд"}
         data-testid="command-palette-trigger"
-        className="transition-ui hidden h-[var(--control-touch-target)] min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[length:var(--text-sm)] text-muted-foreground hover:border-border-strong min-[480px]:flex sm:h-9"
+        className="transition-ui hidden h-[var(--control-touch-target)] min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[length:var(--text-sm)] text-muted-foreground hover:border-border-strong min-[480px]:flex sm:h-11"
       >
         <Search className="size-[var(--control-icon-size)] shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{ru.search.placeholder}</span>
