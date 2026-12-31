@@ -342,7 +342,8 @@ async function main() {
   if (await page.locator('[data-testid="analytics-csat-groups-wrap"]').count()) {
     await checkHorizontalRegion('[data-testid="analytics-csat-groups-wrap"]', "Analytics CSAT table");
   } else {
-    console.log("  SKIP Analytics CSAT table: в фикстуре нет групповых оценок");
+    check("Analytics CSAT table: fixture must contain grouped ratings for keyboard-scroll regression", false,
+      "missing analytics-csat-groups-wrap fixture");
   }
 
   // Regression: the AI-effectiveness agent table is a separate horizontal region.
@@ -368,7 +369,8 @@ async function main() {
     }));
     check("Agents: журнал трассировки доступен фокусу и имеет имя", tracesState.focused && tracesState.named && tracesState.tabIndex === 0, JSON.stringify(tracesState));
   } else {
-    console.log("  SKIP Agents: в демо-данных нет строк трассировки — клавиатурный скролл не проверен");
+    check("Agents traces: fixture must contain trace rows for keyboard-scroll regression", false,
+      "missing ai-traces-list fixture rows");
   }
 
   // ---------- mobile safe-area and core interaction sizing
@@ -784,15 +786,14 @@ async function main() {
             };
           });
           const clippedActions = responsiveState.clippedActionDetails.length;
-          // TEMPORARY: keep clipping findings in logs, but do not block the UI audit on them.
           if (clippedActions > 0) {
-            console.warn(`WARN responsive ${theme} ${width}px ${route}: ${clippedActions} clipped hit areas (non-blocking)`);
-            console.warn(JSON.stringify(responsiveState.clippedActionDetails));
+            console.error(`FAIL responsive ${theme} ${width}px ${route}: ${clippedActions} clipped hit areas`);
+            console.error(JSON.stringify(responsiveState.clippedActionDetails));
           }
-          check(`responsive ${theme} ${width}px ${route}: main, heading/actions visible; no document overflow (clipping warning only)`,
+          check(`responsive ${theme} ${width}px ${route}: main, heading/actions visible; no document overflow or clipped hit areas`,
             responsiveState.hasMain && responsiveState.hasHeading && responsiveState.hasVisibleAction &&
-              !responsiveState.horizontalOverflow,
-            JSON.stringify({ ...responsiveState, clippedActions, clippingCheck: "non-blocking" }));
+              !responsiveState.horizontalOverflow && clippedActions === 0,
+            JSON.stringify({ ...responsiveState, clippedActions }));
         }
       }
     }
