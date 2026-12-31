@@ -583,6 +583,13 @@ async function main() {
   check("Security settings: visible TOTP/session/backup/audit controls meet 44px target",
     securityTargets.length >= 8 && securityTargets.every((item) => item.height >= 44),
     JSON.stringify(securityTargets));
+  const securityRetryButtons = await page.getByRole("button", { name: "Повторить", exact: true }).evaluateAll((els) =>
+    els.map((el) => Math.round(el.getBoundingClientRect().height))
+  );
+  if (securityRetryButtons.length) {
+    check("Security settings: retry actions meet 44px target",
+      securityRetryButtons.every((height) => height >= 44), JSON.stringify(securityRetryButtons));
+  }
   const totpEnableField = page.locator('[data-testid="totp-enable-code"]');
   if (await totpEnableField.isVisible().catch(() => false)) {
     const totpEnableHeight = await totpEnableField.evaluate((el) => el.getBoundingClientRect().height);
@@ -608,6 +615,11 @@ async function main() {
   if (await addWorkspaceButton.count()) {
     const addWorkspaceHeight = await addWorkspaceButton.first().evaluate((el) => el.getBoundingClientRect().height);
     check("Workspace switcher: «Добавить Workspace» has a 44px touch target", addWorkspaceHeight >= 44, String(addWorkspaceHeight));
+  }
+  const sidebarToggle = page.locator('button[aria-label="Свернуть меню"], button[aria-label="Развернуть меню"]');
+  if (await sidebarToggle.count()) {
+    const sidebarToggleHeight = await sidebarToggle.first().evaluate((el) => el.getBoundingClientRect().height);
+    check("Desktop sidebar toggle has a 44px touch target", sidebarToggleHeight >= 44, String(sidebarToggleHeight));
   }
 
   // ---------- message author distinction in the conversation stream
