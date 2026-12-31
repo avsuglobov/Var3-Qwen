@@ -366,8 +366,15 @@ async function main() {
     JSON.stringify(mobilePaletteGeometry));
   await page.keyboard.press("Escape");
   await mobilePalette.waitFor({ state: "hidden" });
-  check("mobile search: Escape closes palette and restores focus to compact trigger",
-    await mobileSearchTrigger.evaluate((el) => document.activeElement === el));
+  // Radix FocusScope restores focus asynchronously after the portal unmounts.
+  // Match the bounded polling used by the dialog/menu regressions above rather than
+  // sampling document.activeElement in the same tick as the hidden-state transition.
+  let mobileSearchFocusRestored = false;
+  for (let i = 0; i < 20 && !mobileSearchFocusRestored; i++) {
+    mobileSearchFocusRestored = await mobileSearchTrigger.evaluate((el) => document.activeElement === el);
+    if (!mobileSearchFocusRestored) await page.waitForTimeout(50);
+  }
+  check("mobile search: Escape closes palette and restores focus to compact trigger", mobileSearchFocusRestored);
 
   // ---------- mobile form controls: action, text input and select/combobox targets >=44px
   await go("tasks");
