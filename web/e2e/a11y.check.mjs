@@ -654,6 +654,11 @@ async function main() {
                   }
                   if (hidden) continue;
 
+                  // Controls entirely below the viewport are in normal document flow:
+                  // users can reach them by scrolling, so viewport position alone is not clipping.
+                  // Keep partially visible controls in the audit; ancestor clipping is still measured.
+                  if (r.top >= window.innerHeight) continue;
+
                   // Measure the visible intersection of the interactive control's box with
                   // every clipping ancestor. Text ellipsis inside a fully visible button is
                   // not a clipped action: only loss of the control's own hit area counts.
@@ -670,6 +675,10 @@ async function main() {
                       if (clipsY) { top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); }
                       if (before.left !== left || before.right !== right || before.top !== top || before.bottom !== bottom) {
                         clippers.push({ tag: parent.tagName.toLowerCase(), testId: parent.getAttribute("data-testid"),
+                          className: typeof parent.className === "string" ? parent.className.split(" ")[0] : "",
+                          clippingAxis: clipsX && clipsY ? "both" : clipsX ? "horizontal" : "vertical",
+                          elementRect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom },
+                          parentRect: { left: pr.left, right: pr.right, top: pr.top, bottom: pr.bottom },
                           overflowX: ps.overflowX, overflowY: ps.overflowY });
                       }
                     }
