@@ -517,8 +517,9 @@ export async function withTenantWorkspace<T>(
     // Preserve the explicitly permitted legacy/demo open mode, but bind it to the
     // isolated default Workspace rather than inheriting a stale request context.
     if (readAuthBlock() === null && openModeAllowed()) {
+      const current = workspaceContext();
       return runWithWorkspace(
-        DEFAULT_WORKSPACE_ID,
+        current?.workspaceId ?? DEFAULT_WORKSPACE_ID,
         () => handler(null),
         { userId: null, role: null }
       );
