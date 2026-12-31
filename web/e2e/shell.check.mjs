@@ -468,6 +468,8 @@ async function main() {
   check("a11y: dropdown «Создать» открывается с клавиатуры и ArrowDown фокусирует menuitem", createKeyboard.role === "menuitem" && createKeyboard.name.length > 0, JSON.stringify(createKeyboard));
   await page.keyboard.press("Escape");
   check("a11y: Escape закрывает dropdown «Создать» и возвращает фокус триггеру", (await page.locator("[role=menu]").count()) === 0 && await page.locator("[data-testid=nav-create]").evaluate((el) => el === document.activeElement));
+  await page.locator("[data-testid=nav-create]").click();
+  await page.getByRole("menu").waitFor({ state: "visible" });
   await page.locator("[data-testid=nav-create-lead]").click();
   await page.waitForURL("**/crm?create=lead");
   check("R6 D: «Создать → Лид» открывает CRM с формой создания (?create=lead)", page.url().includes("/crm?create=lead"));
