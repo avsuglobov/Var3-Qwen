@@ -6,7 +6,7 @@
 **Product baseline (`main`):** `b93751331bd12a7b7e32db38946447afdaf5383e`  
 **Existing CORE target:** `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` @ `b7d4803f90edabfe15c3ee6036ab26a3bd1dd24d`  
 **Issue:** [#174 — Tenant isolation regression suite for F-01/F-02/F-03](https://github.com/avsuglobov/Var3-Qwen/issues/174)  
-**Plan status:** IMPLEMENTATION STARTED — first CORE commit `cbafc632455ac0aa640734e3ef8421ffc4e1a83b` published; fresh CI/hosted E2E jobs are passing to date, final required gates still queued; R1–R4 AND D1–D10 NOT CLOSED  
+**Plan status:** IMPLEMENTATION IN PROGRESS — three fast-forward CORE commits published through `7dfed6df1ea21e8eb22a7e2f19b0f134935cf1f7`; latest SHA has fresh CI/hosted E2E runs queued/pending; R1–R4 AND D1–D10 NOT CLOSED  
 **Execution boundary:** existing CORE target only; existing Coordination for plans/reports; no new branches, no PR, no merge, no changes to `main`.
 
 ---
@@ -79,6 +79,16 @@ All linked documents are inputs to this plan, not proof of implementation or app
 - At checkpoint time, CORE required-gate job and CI postgres-tenancy/postgres-reliability jobs were still queued. No overall workflow PASS is claimed until these finish.
 - This first slice closes only the executable measurement-model corrections for F-01/F-02/F-03 at the test-model level; it does not implement the production Outbox worker or lifecycle projection and does not close R1–R4.
 - No SQL/DDL/migration or runtime behavior was changed in this first slice. D1–D10 remain pending where external owner evidence is required; customer-data NO-GO remains.
+
+## 2.5 Second implementation checkpoint — duplicate-worker guard and Tenant generation fence
+
+The latest CORE ref is `7dfed6df1ea21e8eb22a7e2f19b0f134935cf1f7`; `main` remains `b93751331bd12a7b7e32db38946447afdaf5383e`. See [implementation checkpoint 2](../reports/S2-01B-TENANT-LIFECYCLE-IMPLEMENTATION-CHECKPOINT-2-20261231.md).
+
+- Commit `8c6ac1b918f0b488349f7ca0296992fbd529c1ed` deduplicates ready worker identities before maximum matching, rejects contradictory readiness observations and invalid timestamps, and adds two regression tests. This prevents a repeated worker record from artificially increasing `M_W`.
+- Commit `7dfed6df1ea21e8eb22a7e2f19b0f134935cf1f7` adds additive W-3 Workspace mapping generation metadata. Tenant suspension/closure and reactivation advance the parent generation; old approved mappings become pending review; mapping approval and explicit membership updates stamp the current generation. Request, public-route and worker resolvers require the Workspace mapping generation to match the Tenant generation.
+- This is a partial local W-3 generation fence. It is not proof of a synchronous TC deny fence, cross-database zero-revocation window, complete external writer inventory or R1 closure. The schema is additive and no live/shared/production database was modified.
+- Fresh CI #2713 and CORE hosted E2E #463 were created for the exact latest SHA and were queued/pending at checkpoint. Earlier SHA runs are not substituted. CI #2711 on the first implementation SHA completed SUCCESS; CORE hosted E2E #461 substantive jobs passed but its final required gate remained queued. The superseded CORE E2E #462 was cancelled and is not PASS evidence.
+- F-01–F-03 remain production-open: executable measurement-model corrections are tested, but no production CDC lineage consumer or deployed fairness scheduler has been integrated. R1–R4 remain OPEN/BLOCKER. D1–D10, W-3/TC topology, AUDIT-008/009 and customer-data NO-GO remain unchanged.
 
 ## 3. Consolidated R1–R4 work and blockers
 
