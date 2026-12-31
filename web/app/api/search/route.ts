@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardTenantApi } from "@/lib/server/auth";
+import { withTenantWorkspace } from "@/lib/server/auth";
 import { errorResponse, getServerStore } from "@/lib/server/store";
 import type { SearchType } from "@/lib/server/search";
 
@@ -13,9 +13,8 @@ import type { SearchType } from "@/lib/server/search";
 
 /** GET /api/search — текстовый поиск по диалогам, лидам, задачам, письмам, документам и вложениям. */
 export async function GET(req: Request) {
-  const denied = await guardTenantApi(req);
-  if (denied) return denied;
-  try {
+  return withTenantWorkspace(req, undefined, async () => {
+    try {
     const url = new URL(req.url);
     const q = (url.searchParams.get("q") ?? "").slice(0, 200);
     if (q.trim().length < 2) return Response.json({ query: q, results: [] });
@@ -29,7 +28,8 @@ export async function GET(req: Request) {
     const backend = getServerStore().driverSearch();
     const results = backend ? await backend.query(q, { type: (typeParam as SearchType) || undefined, limit }) : [];
     return Response.json({ query: q, results });
-  } catch (e) {
-    return errorResponse(e);
-  }
+    } catch (e) {
+      return errorResponse(e);
+    }
+  });
 }
