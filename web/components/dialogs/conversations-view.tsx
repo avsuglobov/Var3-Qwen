@@ -172,38 +172,27 @@ export function ConversationsView() {
                   agentName={agents.data?.find((a) => a.id === selectedChat.agentId)?.name ?? "—"}
                   onBack={() => setPane("list")}
                   readOnly={readOnly}
-                  headerAction={{/* Этап 2: на ширинах <xl панель контекста не пропадает — открывается
-                    боковым Sheet по кнопке «Детали клиента» под тредом. */}
-<div className="xl:hidden">
-                  <Sheet>
-                    <SheetTrigger asChild>
-                      <Button variant="secondary" size="sm" data-testid="chat-context-open">
-                        Детали клиента
-                      </Button>
-                    </SheetTrigger>
-                    <SheetContent
-                      className="left-auto right-0 w-[min(360px,92vw)] overflow-y-auto border-l"
-                      aria-describedby={undefined}
-                    >
-                      <SheetTitle className="px-4 pt-4 text-sm font-semibold">Детали клиента</SheetTitle>
-                      <ChatContextCard
-                        className="flex border-0"
-                        conv={selectedChat}
-                        channels={channels.data ?? []}
-                        onStatusChange={(status) => updateConv.mutate({ id: selectedChat.id, patch: { status } }, { onError: () => setStatusError(true), onSuccess: () => setStatusError(false) })}
-                        statusReadOnly={readOnly}
-                        leadHref={(() => {
-                          const lead = (leads.data ?? []).find((l) => l.name === selectedChat.contactName);
-                          return lead ? `/crm?lead=${lead.id}` : undefined;
-                        })()}
-                      />
-                      {statusError ? (
-                        <p className="px-4 pb-2 text-xs text-critical dark:text-foreground" role="status">
-                          Не удалось сохранить статус — попробуйте ещё раз.
-                        </p>
-                      ) : null}
-                    </SheetContent>
-                  </Sheet>}
+                  headerAction={
+                    <div className="xl:hidden">
+                      <Sheet>
+                        <SheetTrigger asChild>
+                          <Button variant="secondary" size="sm" data-testid="chat-context-open">Детали клиента</Button>
+                        </SheetTrigger>
+                        <SheetContent className="left-auto right-0 w-[min(360px,92vw)] overflow-y-auto border-l" aria-describedby={undefined}>
+                          <SheetTitle className="px-4 pt-4 text-sm font-semibold">Детали клиента</SheetTitle>
+                          <ChatContextCard
+                            className="flex border-0"
+                            conv={selectedChat}
+                            channels={channels.data ?? []}
+                            onStatusChange={(status) => updateConv.mutate({ id: selectedChat.id, patch: { status } }, { onError: () => setStatusError(true), onSuccess: () => setStatusError(false) })}
+                            statusReadOnly={readOnly}
+                            leadHref={(() => { const lead = (leads.data ?? []).find((l) => l.name === selectedChat.contactName); return lead ? `/crm?lead=${lead.id}` : undefined; })()}
+                          />
+                          {statusError ? <p className="px-4 pb-2 text-xs text-critical dark:text-foreground" role="status">Не удалось сохранить статус — попробуйте ещё раз.</p> : null}
+                        </SheetContent>
+                      </Sheet>
+                    </div>
+                  }
                   className="xl:pr-4"
                 />
                 <ChatContextCard
