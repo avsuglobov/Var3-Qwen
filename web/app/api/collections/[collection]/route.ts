@@ -2,7 +2,7 @@ import type { CollectionName, Lead, ItemOf } from "@/lib/schemas";
 import { emitEvent } from "@/lib/server/events/bus";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
-import { guardTenantApi } from "@/lib/server/auth";
+import { withTenantWorkspace } from "@/lib/server/auth";
 import { logAudit } from "@/lib/server/audit-log";
 import type { Agent } from "@/lib/schemas";
 
@@ -10,14 +10,14 @@ type Ctx = { params: Promise<{ collection: string }> };
 
 /** GET /api/collections/[collection] — список записей коллекции. */
 export async function GET(req: Request, ctx: Ctx) {
-  const denied = await guardTenantApi(req);
-  if (denied) return denied;
-  try {
+  return withTenantWorkspace(req, undefined, async () => {
+    try {
     const { collection } = await ctx.params;
     return Response.json(await repoOf(collection).list());
-  } catch (e) {
-    return errorResponse(e);
-  }
+    } catch (e) {
+      return errorResponse(e);
+    }
+  });
 }
 
 /**
@@ -27,9 +27,8 @@ export async function GET(req: Request, ctx: Ctx) {
  * данных события не создают — туда колокольчик не спамит.
  */
 export async function POST(req: Request, ctx: Ctx) {
-  const denied = await guardTenantApi(req);
-  if (denied) return denied;
-  try {
+  return withTenantWorkspace(req, undefined, async () => {
+    try {
     const { collection } = await ctx.params;
     const item = await readJsonBody(req);
     const created = await repoOf(collection).create(item as ItemOf<Exclude<CollectionName, "COMPANY_PROFILE">>);
@@ -52,7 +51,8 @@ export async function POST(req: Request, ctx: Ctx) {
       });
     }
     return Response.json(created, { status: 201 });
-  } catch (e) {
-    return errorResponse(e);
-  }
+    } catch (e) {
+      return errorResponse(e);
+    }
+  });
 }
