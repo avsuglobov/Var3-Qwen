@@ -126,14 +126,32 @@ export async function changeTenantStatus(input: {
     const updated = await client.query(
       `UPDATE saas_tenants
           SET status = $2,
+              generation_epoch = CASE
+                WHEN ($2 IN ('suspended', 'closed') OR (status = 'suspended' AND $2 = 'active'))
+                  AND status <> $2
+                THEN generation_epoch + 1
+                ELSE generation_epoch
+              END,
               updated_at = now(),
               closed_at = CASE WHEN $2 = 'closed' THEN COALESCE(closed_at, now()) ELSE NULL END
         WHERE id = $1 AND status <> 'closed'
-        RETURNING id`,
+        RETURNING id, generation_epoch`,
       [tenantId, status]
     );
     if (!updated.rows.length) throw new Error("Tenant not found or already closed");
-    await audit(client, actorUserId, tenantId, null, `tenant.status.${status}`, "tenant", tenantId);
+    await client.query(
+      `UPDATE saas_tenant_workspaces
+          SET mapping_state = 'pending_review',
+              approved_at = NULL,
+              approved_by = NULL
+        WHERE tenant_id = $1
+          AND mapping_state = 'approved'
+          AND scope_generation_epoch <> $2`,
+      [tenantId, String(updated.rows[0].generation_epoch)]
+    );
+    await audit(client, actorUserId, tenantId, null, `tenant.status.${status}`, "tenant", tenantId, {
+      generationEpoch: String(updated.rows[0].generation_epoch)
+    });
   });
 }
 
@@ -186,10 +204,18 @@ export async function approveWorkspaceMapping(input: {
   await controlPlaneStore().transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const updated = await client.query(
-      `UPDATE saas_tenant_workspaces
-          SET mapping_state = 'approved', approved_at = now(), approved_by = $3
-        WHERE workspace_id = $1 AND tenant_id = $2 AND mapping_state = 'pending_review'
-        RETURNING workspace_id`,
+      `UPDATE saas_tenant_workspaces tw
+          SET mapping_state = 'approved',
+              approved_at = now(),
+              approved_by = $3,
+              scope_generation_epoch = t.generation_epoch
+         FROM saas_tenants t
+        WHERE tw.workspace_id = $1
+          AND tw.tenant_id = $2
+          AND tw.mapping_state = 'pending_review'
+          AND t.id = tw.tenant_id
+          AND t.status = 'active'
+        RETURNING tw.workspace_id`,
       [workspaceId, tenantId, actorUserId]
     );
     if (!updated.rows.length) throw new Error("Pending Workspace mapping not found");
@@ -243,11 +269,14 @@ export async function setTenantMembership(input: {
 
     const result = await client.query(
       `INSERT INTO saas_tenant_memberships
-         (tenant_id, user_id, role, status, version, revoked_at)
-       VALUES ($1, $2, $3, $4, 1, CASE WHEN $4 = 'revoked' THEN now() ELSE NULL END)
+         (tenant_id, user_id, role, status, version, scope_generation_epoch, revoked_at)
+       VALUES ($1, $2, $3, $4, 1,
+               (SELECT generation_epoch FROM saas_tenants WHERE id = $1),
+               CASE WHEN $4 = 'revoked' THEN now() ELSE NULL END)
        ON CONFLICT (tenant_id, user_id) DO UPDATE
          SET role = EXCLUDED.role,
              status = EXCLUDED.status,
+             scope_generation_epoch = EXCLUDED.scope_generation_epoch,
              version = saas_tenant_memberships.version + 1,
              updated_at = now(),
              revoked_at = CASE WHEN EXCLUDED.status = 'revoked' THEN now() ELSE NULL END
@@ -286,7 +315,7 @@ export async function provisionTenantWorkspace(input: {
 
   await controlPlaneStore().transaction(async (client) => {
     const authority = await client.query(
-      `SELECT t.id
+      `SELECT t.id, t.generation_epoch
          FROM saas_tenants t
          INNER JOIN saas_tenant_memberships tm
            ON tm.tenant_id = t.id
@@ -321,9 +350,9 @@ export async function provisionTenantWorkspace(input: {
     );
     await client.query(
       `INSERT INTO saas_tenant_workspaces
-         (workspace_id, tenant_id, mapping_state, approved_at, approved_by)
-       VALUES ($1, $2, 'approved', now(), $3)`,
-      [workspaceId, tenantId, actorUserId]
+         (workspace_id, tenant_id, mapping_state, approved_at, approved_by, scope_generation_epoch)
+       VALUES ($1, $2, 'approved', now(), $3, $4)`,
+      [workspaceId, tenantId, actorUserId, String(authority.rows[0].generation_epoch)]
     );
     if (input.onboardingRunId) {
       await client.query(

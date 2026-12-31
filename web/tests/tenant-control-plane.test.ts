@@ -61,9 +61,11 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
       .mockResolvedValueOnce({ rows: [{ id: "tenant-1" }] });
     await changeTenantStatus({ actorUserId: "operator-1", tenantId: "tenant-1", status: "suspended" });
     expect(transaction).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(4);
     expect(query.mock.calls[0][0]).toContain("saas_platform_operator_grants");
-    expect(query.mock.calls[2][0]).toContain("saas_control_plane_audit");
+    expect(query.mock.calls[1][0]).toContain("generation_epoch = CASE");
+    expect(query.mock.calls[2][0]).toContain("UPDATE saas_tenant_workspaces");
+    expect(query.mock.calls[3][0]).toContain("saas_control_plane_audit");
   });
 
   it("keeps new Workspace mappings pending review", async () => {
@@ -89,7 +91,8 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
       approvalReference: "OAD-01-approved-map-v1"
     });
     expect(query.mock.calls[0][0]).toContain("saas_platform_operator_grants");
-    expect(query.mock.calls[1][0]).toContain("mapping_state = 'pending_review'");
+    expect(query.mock.calls[1][0]).toContain("mapping_state = 'approved'");
+    expect(query.mock.calls[1][0]).toContain("scope_generation_epoch = t.generation_epoch");
     expect(query.mock.calls[2][0]).toContain("saas_control_plane_audit");
     expect(query.mock.calls[2][1]?.[7]).toContain("OAD-01-approved-map-v1");
   });
@@ -110,6 +113,7 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
     expect(query.mock.calls[0][0]).toContain("saas_platform_operator_grants");
     expect(query.mock.calls[1][0]).toContain("FROM saas_tenants");
     expect(query.mock.calls[2][0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[3][0]).toContain("scope_generation_epoch = EXCLUDED.scope_generation_epoch");
     expect(query.mock.calls[3][0]).toContain("version = saas_tenant_memberships.version + 1");
     expect(query.mock.calls[4][0]).toContain("saas_control_plane_audit");
   });
@@ -165,6 +169,7 @@ describe("W-4.2 atomic Tenant Workspace provisioning", () => {
     expect(query.mock.calls[1][0]).toContain("INSERT INTO workspaces");
     expect(query.mock.calls[2][0]).toContain("INSERT INTO workspace_members");
     expect(query.mock.calls[3][0]).toContain("'approved'");
+    expect(query.mock.calls[3][0]).toContain("scope_generation_epoch");
     expect(query.mock.calls[4][0]).toContain("saas_control_plane_audit");
     expect(query.mock.calls[4][1]?.[4]).toBe("workspace.provisioned");
   });

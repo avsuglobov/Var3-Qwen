@@ -199,6 +199,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       mapping_state TEXT NOT NULL CHECK (mapping_state IN ('pending_review', 'approved')),
       approved_at   TIMESTAMPTZ,
       approved_by   TEXT,
+      scope_generation_epoch BIGINT NOT NULL DEFAULT 1 CHECK (scope_generation_epoch > 0),
       created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
       CHECK (
         (mapping_state = 'pending_review' AND approved_at IS NULL AND approved_by IS NULL)
@@ -206,6 +207,22 @@ export async function migratePostgres(pool: Pool): Promise<void> {
         (mapping_state = 'approved' AND approved_at IS NOT NULL AND approved_by IS NOT NULL)
       )
     );
+    ALTER TABLE saas_tenant_workspaces
+      ADD COLUMN IF NOT EXISTS scope_generation_epoch BIGINT NOT NULL DEFAULT 1;
+    DO $w4_workspace_epoch_constraints$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'saas_tenant_workspaces_scope_generation_epoch_positive'
+          AND conrelid = 'saas_tenant_workspaces'::regclass
+      ) THEN
+        ALTER TABLE saas_tenant_workspaces
+          ADD CONSTRAINT saas_tenant_workspaces_scope_generation_epoch_positive
+          CHECK (scope_generation_epoch > 0) NOT VALID;
+      END IF;
+    END $w4_workspace_epoch_constraints$;
+    ALTER TABLE saas_tenant_workspaces
+      VALIDATE CONSTRAINT saas_tenant_workspaces_scope_generation_epoch_positive;
+
     CREATE UNIQUE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_workspace_uidx
       ON saas_tenant_workspaces (tenant_id, workspace_id);
     CREATE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_idx

@@ -38,7 +38,7 @@ export async function provisionFirstTenantWorkspace(input: {
 
   return controlPlaneStore().transaction(async (client) => {
     const tenants = await client.query(
-      `SELECT t.id, t.status
+      `SELECT t.id, t.status, t.generation_epoch
          FROM saas_tenants t
          INNER JOIN saas_tenant_memberships tm
            ON tm.tenant_id = t.id
@@ -54,6 +54,7 @@ export async function provisionFirstTenantWorkspace(input: {
     if (tenants.rows.length === 0) throw new Error("Active Tenant Admin membership required for Workspace provisioning");
     if (tenants.rows.length !== 1) throw new Error("Ambiguous active Tenant Admin scope; explicit owner review required");
     const tenantId = String(tenants.rows[0].id);
+    const generationEpoch = String(tenants.rows[0].generation_epoch);
 
     const existing = await client.query(
       `SELECT w.id, w.name, w.slug
@@ -92,9 +93,9 @@ export async function provisionFirstTenantWorkspace(input: {
     );
     await client.query(
       `INSERT INTO saas_tenant_workspaces
-         (workspace_id, tenant_id, mapping_state, approved_at, approved_by)
-       VALUES ($1, $2, 'approved', now(), $3)`,
-      [workspaceId, tenantId, actorUserId]
+         (workspace_id, tenant_id, mapping_state, approved_at, approved_by, scope_generation_epoch)
+       VALUES ($1, $2, 'approved', now(), $3, $4)`,
+      [workspaceId, tenantId, actorUserId, generationEpoch]
     );
     await client.query(
       `INSERT INTO saas_control_plane_audit
