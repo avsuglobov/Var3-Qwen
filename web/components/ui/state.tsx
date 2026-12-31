@@ -82,7 +82,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
       variant="error"
       title="Не удалось загрузить данные"
       hint={message}
-      action={<Button size="sm" onClick={onRetry}>Повторить</Button>}
+      action={<Button size="sm" className="h-11 min-h-11" onClick={onRetry}>Повторить</Button>}
     />
   );
 }
