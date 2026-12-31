@@ -379,13 +379,35 @@ async function main() {
     await page.locator("[data-testid=settings-tariff-select]").selectOption("Пробный");
     check("возврат к сиду: кнопка активна при изменении, «Тариф: Пробный» до сохранения", /Тариф: Пробный/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && !(await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
 
-    // ================= этап 34: Tenant-scoped webhooks are intentionally unavailable in legacy open/demo mode.
-    // withTenantWorkspace/guardTenantApi must fail closed without an authenticated Tenant+Workspace; do not weaken that boundary for this legacy E2E fixture.
+    // ================= этап 34: Tenant-scoped incoming webhooks are intentionally denied in legacy open/demo mode.
+    // withTenantWorkspace requires an authenticated Tenant+Workspace; preserve this fail-closed boundary.
     await page.locator("[data-testid=settings-tab-automation]").click();
     await page.getByText("Вебхуки не загрузились: Требуется активный Tenant и выбранный Workspace", { exact: false }).waitFor({ state: "visible", timeout: 8000 });
     check("этап 34: входящие вебхуки fail-closed без Tenant/Workspace и показывают причину отказа", (await page.locator("[data-testid=hooks-create]").count()) === 0 && (await page.locator("main").innerText()).includes("Требуется активный Tenant и выбранный Workspace"));
-    await page.getByText("Настройки выгрузки не загрузились:", { exact: false }).waitFor({ state: "visible", timeout: 8000 });
-    check("этап 34: исходящая выгрузка не показывает недоступные controls без Tenant/Workspace", (await page.locator("[data-testid=outbound-controls]").count()) === 0 && (await page.locator("main").innerText()).includes("Tenant"));
+    await page.locator("[data-testid=outbound-controls]").waitFor({ state: "visible", timeout: 8000 });
+    check("этап 34: legacy outbound export остаётся доступен в открытом режиме", (await page.locator("[data-testid=outbound-controls]").count()) === 1);
+
+    // выгрузка наружу на локальный приёмник (node http), проверка payload и статуса
+    const http = await import("node:http");
+    const received = [];
+    const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", (c) => { b += c; }); rq.on("end", () => { received.push({ secret: rq.headers["x-export-secret"] ?? null, body: JSON.parse(b) }); rs.writeHead(200); rs.end("{}"); }); });
+    await new Promise((r) => sink.listen(0, "127.0.0.1", r));
+    const sinkUrl = `http://127.0.0.1:${sink.address().port}/leads`;
+    await page.locator("[data-testid=outbound-url]").fill(sinkUrl);
+    await page.locator("[data-testid=outbound-url-save]").click();
+    await page.locator("[data-testid=outbound-secret]").fill("topsecret");
+    await page.locator("[data-testid=outbound-secret-save]").click();
+    await page.locator("[data-testid=outbound-interval-24]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=outbound-state]")?.textContent?.includes("24 часа"), { timeout: 8000 });
+    await page.locator("[data-testid=outbound-send]").click();
+    await page.waitForFunction(() => /Выгружено лидов: \d+/.test(document.querySelector("[data-testid=outbound-feedback]")?.textContent ?? ""), { timeout: 8000 });
+    const leadCount = (await apiItems("leads")).length;
+    check(`этап 34: «Отправить сейчас» — «Выгружено лидов: ${leadCount}» в фидбеке`, (await page.locator("[data-testid=outbound-feedback]").innerText()).includes(`лидов: ${leadCount}`));
+    await waitFor(async () => received.length === 1);
+    check(`этап 34: приёмник получил X-Export-Secret и payload {sentAt, count: ${leadCount}, leads}`, received[0].secret === "topsecret" && received[0].body.count === leadCount && Array.isArray(received[0].body.leads) && received[0].body.leads.length === leadCount && /^\d{4}-\d{2}-\d{2}T/.test(received[0].body.sentAt));
+    await page.locator("[data-testid=outbound-interval-0]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=outbound-state]")?.textContent?.includes("выключена"), { timeout: 8000 });
+    check("этап 34: интервал «Выкл» — «Периодическая выгрузка выключена»", (await page.locator("[data-testid=outbound-state]").innerText()).includes("выключена"));
 
     // вкладка «Данные»: экспорт → импорт → битый файл → сброс
     await page.locator("[data-testid=settings-tab-data]").click();
