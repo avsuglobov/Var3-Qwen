@@ -677,7 +677,8 @@ async function main() {
       contextState.headings.includes("Кто обратился") && contextState.headings.includes("Канал") &&
       contextState.headings.includes("Данные клиента") && contextState.statusLabelled, JSON.stringify(contextState));
   } else {
-    console.log("  SKIP правая панель диалога: не отображается в текущем демо-состоянии");
+    check("правая панель диалога: fixture must expose selected conversation context", false,
+      "missing chat-context panel after opening the seeded default conversation");
   }
 
   const channelsTrigger = page.locator('[data-testid="channels-dot"]');
