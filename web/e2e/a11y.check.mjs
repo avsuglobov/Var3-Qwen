@@ -649,12 +649,10 @@ async function main() {
   }
 
   // ---------- message author distinction in the conversation stream
-  // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком
-  // (pane=list — детали открываются тапом по строке), а панель контекста видна только с xl.
-  // Предыдущие шаги оставили viewport 390×844 — возвращаем десктопный, как везде
-  // в этом сценарии: авто-выбор первого диалога (как в dialogs.check: по умолчанию открыт
-  // первый чат cv-1) показывает тред с реальными сообщениями без изменения селекторов.
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // The right-hand conversation context panel is rendered at the wide-desktop breakpoint.
+  // Use 1920px so the fixture exercises the actual panel rather than its mobile Sheet trigger.
+  // The seeded default conversation is auto-selected and contains real demo messages.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await go("dialogs");
   const visibleChatMessages = page.locator('[data-testid="chat-thread"]:visible [data-testid="chat-msg"]:visible');
   await visibleChatMessages.first().waitFor({ state: "visible", timeout: 10000 });
