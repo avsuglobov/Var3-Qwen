@@ -34,6 +34,17 @@ vi.mock("@/lib/server/auth", async (importOriginal) => {
       tenantId: "tenant-test",
       tenantRole: "tenant_admin",
       workspaceRole: "admin"
+    } as import("@/lib/server/tenant-context").TenantRequestContext),
+    withRequiredTenantWorkspace: async (
+      _req: Request,
+      _required: "admin" | "manager" | undefined,
+      handler: (context: import("@/lib/server/tenant-context").TenantRequestContext) => unknown
+    ) => handler({
+      userId: "test-tenant-user",
+      workspaceId: "ws-routing-test",
+      tenantId: "tenant-test",
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
     } as import("@/lib/server/tenant-context").TenantRequestContext)
   };
 });
