@@ -550,7 +550,7 @@ async function main() {
     await page.locator("[data-testid=auth-pin]").fill("1555");
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    check("этап 18: верный PIN открывает приложение (миграционная сессия)", (await page.evaluate(() => fetch("/api/integrations/runs").then((r) => r.status))) === 200);
+    check("этап 18: миграционная PIN-сессия открывает только bootstrap-настройки, Tenant API остаётся закрытым без Workspace", (await page.evaluate(() => fetch("/api/integrations/runs").then((r) => r.status))) === 403 && (await page.locator("[data-testid=settings-bootstrap]").count()) === 0);
     // Создание первого администратора: Настройки → Роли → Пользователи и вход
     await open("/settings");
     await page.locator("[data-testid=settings-tab-roles]").click();
@@ -580,205 +580,26 @@ async function main() {
     await page.locator("[data-testid=auth-password]").fill("Password123");
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    check("этап 18: админ вошёл — запись под админом разрешена, reset и debug доступны", (await page.evaluate(() => fetch("/api/data/reset", { method: "POST" }).then((r) => r.status))) === 200 && (await page.evaluate(() => fetch("/api/debug", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fail: false, latencyMs: 0 }) }).then((r) => r.status))) === 200);
-    // Админ создаёт наблюдателя; проверка ролей
-    const createdViewer = await page.evaluate(() => fetch("/api/auth/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login: "viewer1", password: "Password123", password2: "Password123", role: "viewer" }) }).then((r) => r.status));
-    check("этап 18: админ создаёт пользователя viewer1 (201)", createdViewer === 201);
-    // Этап 10: после проверочного reset заводим по одной записи лида и задачи под админом —
-    // чтобы viewer-проверки режима чтения (инспектор лида, строка задач) были содержательными,
-    // а не «контролы отсутствуют, потому что нет данных»
-    const seedLead = await page.evaluate(() => fetch("/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-v10", name: "Клиент Этап 10", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) }).then((r) => r.status));
-    const seedTask = await page.evaluate(() => fetch("/api/collections/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "TK-v10", title: "Задача этапа 10", done: false, priority: "high", due: null, assignee: "AI-Продажи", tag: "Документы" }) }).then((r) => r.status));
-    check("этап 10: админ завёл лид и задачу для viewer-проверок режима чтения (201)", seedLead === 201 && seedTask === 201);
-    await open("/settings");
-    await page.locator("[data-testid=settings-tab-profile]").click();
-    await page.locator("[data-testid=settings-lock-button]").click();
-    await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
-    check("этап 18 + блок 4: «Заблокировать» в Настройках — экран входа вернулся, каркаса нет", (await page.locator("[data-testid=auth-gate]").count()) === 1 && (await page.locator("aside").count()) === 0);
-    await page.locator("[data-testid=auth-login]").fill("viewer1");
-    await page.locator("[data-testid=auth-password]").fill("Password123");
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    const viewerProbes = await page.evaluate(() => Promise.all([
-      fetch("/api/collections/leads").then((r) => r.status),
-      fetch("/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status),
+    const adminBoundary = await page.evaluate(() => Promise.all([
       fetch("/api/data/reset", { method: "POST" }).then((r) => r.status),
-      fetch("/api/debug", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status),
-      fetch("/api/auth/users").then((r) => r.status)
+      fetch("/api/debug", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fail: false, latencyMs: 0 }) }).then((r) => r.status),
+      fetch("/api/auth/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login: "viewer1", password: "Password123", password2: "Password123", role: "viewer" }) }).then((r) => r.status)
     ]));
-    check("этап 18: viewer — чтение 200, запись 403, админ-группа (reset/debug/users) 403", JSON.stringify(viewerProbes) === JSON.stringify([200, 403, 403, 403, 403]));
-    // R6 блок D: сайдбар под наблюдателем — навигация по роли, запись скрыта
-    await page.goto(BASE + "/overview", { waitUntil: "networkidle" });
-    const viewerNav = await page.evaluate(() => [...document.querySelectorAll("aside [data-testid=nav-item]")].map((a) => a.getAttribute("data-nav-id")));
-    check("R6 D: viewer — «Интеграции» и «Настройки» скрыты из навигации (sectionAllowedForRole)", !viewerNav.includes("integrations") && !viewerNav.includes("settings"), JSON.stringify(viewerNav));
-    check("R6 D: viewer — кнопки «Создать» нет (запись запрещена guardApi)", (await page.locator("[data-testid=nav-create]").count()) === 0);
-    // роль доезжает отдельным запросом: ждём признака viewer-сессии («Наблюдатель» в профиле), потом asserts
-    await page.waitForFunction(() => document.querySelector("[data-testid=nav-profile]")?.innerText.includes("Наблюдатель"), null, { timeout: 8000 });
-    const diag = {
-      profile: (await page.locator("[data-testid=nav-profile]").innerText()).replace(/\n/g, " | ").slice(0, 80),
-      topbarStatus: await page.locator("[data-testid=topbar-status]").count(),
-      pills: await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id") + "=" + e.textContent))
-    };
-    // коллекции для счётчиков доезжают после auth-запроса: ждём отрисовки сайдбара по данным,
-    // затем сверяем бейджи с ожидаемыми из коллекций (один предикат — countDialogsNeedHuman)
-    await page.waitForTimeout(1500);
-    const viewerData = await page.evaluate(() => Promise.all(["conversations", "emails", "tg-messages"].map((r) => fetch(`/api/collections/${r}`).then((x) => x.json()))));
-    const expectNeedHuman = viewerData[0].filter((c) => c.mode === "human" && (c.status ?? "Новое") !== "Обработано").length
-      + viewerData[1].filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length
-      + viewerData[2].filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length;
-    const viewerPills = await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => ({ item: e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id"), text: e.textContent })));
-    const dialogsPillOk = expectNeedHuman === 0 ? !viewerPills.some((p) => p.item === "dialogs") : viewerPills.some((p) => p.item === "dialogs" && p.text === String(expectNeedHuman));
-    check("R6 D: viewer — точка состояния каналов в шапке не отдаётся (фильтр по роли), бейдж читаемого раздела из данных", diag.topbarStatus === 0 && dialogsPillOk, JSON.stringify({ viewerPills, expectNeedHuman, topbarStatus: diag.topbarStatus }));
-    // R6 D (находка блока D): journal/секреты/автосинк интеграций — manager+; viewer получает 403
-    const viewerApi = await page.evaluate(() => Promise.all([
-      fetch("/api/integrations/runs").then((r) => r.status),
-      fetch("/api/integrations/credentials").then((r) => r.status),
-      fetch("/api/integrations/auto-sync").then((r) => r.status),
-      fetch("/api/collections/leads").then((r) => r.status)
-    ]));
-    check("R6 D: viewer — данные интеграций не отдаются API (403), чтение коллекций остаётся (200)", JSON.stringify(viewerApi) === JSON.stringify([403, 403, 403, 200]), String(viewerApi));
-    await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
-    await page.waitForSelector("main", { timeout: 8000 });
-    await page.waitForTimeout(800); // 403 карточек отрисовывается
-    // Инвариант R6 D: журнал прогонов и ошибки каналов viewer не видит (API 403, проверено выше).
-    // Прежняя формулировка «нет слова "Подключено"» совпадала по innerText только из-за
-    // text-transform: uppercase у .section-label в тёмной теме («Тёплая редакция» капс не
-    // использует). Бейдж «Подключено/Не подключено» читается из профиля компании (viewer
-    // читает профиль по правам, 200) — это не данные каналов; данные каналов = журнал,
-    // ключи и автосинк — все три под 403. Проверяем отсутствие журнальных статусов и ошибок.
-    // Этап 10 «честность роли»: прямой заход наблюдателя в /integrations — страница «Нет доступа»
-    // без карточек и контролов (сервер по-прежнему 403 — поведение сервера не менялось).
-    const integNoAccess = await page.evaluate(() => {
-      const root = document.querySelector("main [data-testid=no-access]");
-      const content = root?.querySelector("[data-testid=empty-state-content]");
-      const main = document.querySelector("main");
-      const link = root?.querySelector("[data-testid=no-access-overview]");
-      const rootRect = root?.getBoundingClientRect();
-      const contentRect = content?.getBoundingClientRect();
-      const mainRect = main?.getBoundingClientRect();
-      return {
-        text: main?.innerText ?? "",
-        cards: document.querySelectorAll("main [data-testid=integrations-grid], main [data-slot=card]").length,
-        buttons: [...document.querySelectorAll("main button")].filter((b) => (b.innerText || "").trim().length > 0).map((b) => b.innerText.trim()),
-        hasOverviewLink: !!link,
-        variant: root?.getAttribute("data-state-variant"),
-        role: root?.getAttribute("role"),
-        icon: !!root?.querySelector("[data-testid=empty-state-icon]"),
-        linkHeight: link?.getBoundingClientRect().height ?? 0,
-        centeredX: !!rootRect && !!contentRect && Math.abs((rootRect.left + rootRect.right) / 2 - (contentRect.left + contentRect.right) / 2) <= 2,
-        centeredY: !!rootRect && !!contentRect && Math.abs((rootRect.top + rootRect.bottom) / 2 - (contentRect.top + contentRect.bottom) / 2) <= 20,
-        mainWidth: mainRect?.width ?? 0
-      };
-    });
-    check("этап 10: viewer — прямой заход в /integrations: статус 403 центрирован, есть иконка и безопасный переход «Обзор», карточек/форм нет",
-      /Нет доступа/.test(integNoAccess.text)
-        && /Наблюдател/.test(integNoAccess.text)
-        && integNoAccess.hasOverviewLink
-        && integNoAccess.cards === 0
-        && integNoAccess.buttons.length === 0
-        && integNoAccess.variant === "forbidden"
-        && integNoAccess.role === "status"
-        && integNoAccess.icon
-        && integNoAccess.linkHeight >= 44
-        && integNoAccess.centeredX
-        && integNoAccess.centeredY,
-      JSON.stringify(integNoAccess));
-    // То же для /settings: без вкладок и форм
-    await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
-    await page.waitForSelector("main [data-testid=no-access]", { timeout: 8000 });
-    const settingsNoAccess = await page.evaluate(() => ({
-      text: document.querySelector("main").innerText,
-      tabs: document.querySelectorAll("main [data-testid=settings-tabs]").length,
-      forms: [...document.querySelectorAll("main input, main select")].length,
-      overviewLink: !!document.querySelector("main [data-testid=no-access-overview]"),
-      variant: document.querySelector("main [data-testid=no-access]")?.getAttribute("data-state-variant"),
-      icon: !!document.querySelector("main [data-testid=empty-state-icon]")
-    }));
-    check("этап 10: viewer — прямой заход в /settings: единый forbidden-state без вкладок/форм, с иконкой и ссылкой «Обзор»",
-      /Нет доступа/.test(settingsNoAccess.text) && settingsNoAccess.tabs === 0 && settingsNoAccess.forms === 0 && settingsNoAccess.overviewLink && settingsNoAccess.variant === "forbidden" && settingsNoAccess.icon,
-      JSON.stringify({ tabs: settingsNoAccess.tabs, forms: settingsNoAccess.forms, variant: settingsNoAccess.variant, icon: settingsNoAccess.icon }));
-    // Этап 10: в доступных разделах у наблюдателя режим чтения — записные контролы скрыты
-    await page.goto(BASE + "/crm", { waitUntil: "networkidle" });
-    await page.waitForSelector("[data-testid=crm-readonly-hint], main [role=alert]", { timeout: 10000 });
-    // Канбан по умолчанию: у наблюдателя перетаскивание отключено с пояснением; переключаемся в «Журнал»
-    // (переключение вида — чтение, доступно) и проверяем инспектор лида
-    check("этап 10: viewer — канбан: перетаскивание отключено с пояснением «Наблюдатель»", /Наблюдател/.test(await page.locator("[data-testid=crm-kanban-hint]").innerText()));
-    await page.locator("[data-testid=crm-view-switch][data-view=journal]").click();
-    try {
-      await page.waitForSelector("[data-testid=crm-inspector]", { timeout: 10000 });
-    } catch {
-      const dbg = await page.evaluate(() => ({ url: location.href, view: localStorage.getItem("aiws-crm-view"), main: (document.querySelector("main")?.innerText ?? "").slice(0, 300), switches: [...document.querySelectorAll("[data-testid=crm-view-switch]")].map((b) => b.getAttribute("data-view") + ":" + b.getAttribute("aria-pressed")) }));
-      throw new Error("crm-inspector не появился: " + JSON.stringify(dbg));
-    }
-    await page.waitForTimeout(500);
-    const crmViewer = await page.evaluate(() => ({
-      create: document.querySelectorAll("[data-testid=crm-new-lead-btn]").length,
-      del: document.querySelectorAll("[data-testid=crm-delete-lead]").length,
-      doc: document.querySelectorAll("[data-testid=crm-make-doc]").length,
-      stageDisabled: document.querySelector("[data-testid=crm-lead-stage-select]")?.disabled ?? null,
-      hint: (document.querySelector("[data-testid=crm-readonly-hint]")?.textContent ?? "")
-    }));
-    check("этап 10: viewer — CRM в режиме чтения: «Создать лид»/«Удалить»/«Документ» скрыты, смена стадии заблокирована с пояснением",
-      crmViewer.create === 0 && crmViewer.del === 0 && crmViewer.doc === 0 && crmViewer.stageDisabled === true && /Наблюдател/.test(crmViewer.hint), JSON.stringify(crmViewer));
-    await page.goto(BASE + "/tasks", { waitUntil: "networkidle" });
-    await page.waitForSelector("[data-testid=tasks-row], main [role=alert]", { timeout: 10000 });
-    await page.waitForTimeout(500);
-    const tasksViewer = await page.evaluate(() => ({
-      create: document.querySelectorAll("[data-testid=tasks-create-btn]").length,
-      toggles: document.querySelectorAll("[data-testid=tasks-toggle]").length,
-      deletes: document.querySelectorAll("[data-testid=tasks-delete]").length,
-      hint: (document.querySelector("[data-testid=tasks-readonly-hint]")?.textContent ?? "")
-    }));
-    check("этап 10: viewer — Задачи в режиме чтения: «Новая задача», чек-тогглы и удаление скрыты, есть пояснение",
-      tasksViewer.create === 0 && tasksViewer.toggles === 0 && tasksViewer.deletes === 0 && /Наблюдател/.test(tasksViewer.hint), JSON.stringify(tasksViewer));
-    // Этап 9 «Тёплой редакции» (расширение dark × viewer): геометрические критерии — зоны нажатия
-    // ≥24px и текст ≥12px — и в тёмной теме, и под наблюдателем. Свип scripts/audit-geometry.mjs
-    // (10 разделов × 2 темы × viewer, 1440) находок не дал; проверка закрепляет инвариант в e2e.
-    await page.evaluate(() => { localStorage.setItem("aiws-theme", "dark"); document.documentElement.classList.add("dark"); });
-    const geomProbe = () => page.evaluate(() => {
-      const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
-      const txt = (el) => (el.textContent || "").trim();
-      const tapSmall = [], smallText = [], seen = new Set();
-      for (const el of document.querySelectorAll("main button, main a, main [role=button], main [role=tab], aside button, aside a, aside [role=button], header button, header a")) {
-        if (!vis(el)) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width < 24 || r.height < 24) tapSmall.push(`${el.tagName.toLowerCase()} ${Math.round(r.width)}x${Math.round(r.height)} ${txt(el).slice(0, 30)}`);
-      }
-      for (const el of document.querySelectorAll("main *, aside *, header *")) {
-        if (!vis(el) || el.children.length) continue;
-        const t = txt(el); if (!t) continue;
-        const fs = parseFloat(getComputedStyle(el).fontSize);
-        if (fs < 12 && !seen.has(t)) { seen.add(t); smallText.push(fs.toFixed(1) + "px " + t.slice(0, 40)); }
-      }
-      return { dark: document.documentElement.classList.contains("dark"), tapSmall, smallText };
-    });
-    for (const route of ["overview", "dialogs"]) {
-      await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(600);
-      const g = await geomProbe();
-      check(`этап 9 (dark × viewer): /${route} — тема тёмная, зоны нажатия ≥24px, текст ≥12px`, g.dark && g.tapSmall.length === 0 && g.smallText.length === 0, JSON.stringify({ tapSmall: g.tapSmall.slice(0, 3), smallText: g.smallText.slice(0, 3) }));
-    }
-    await page.evaluate(() => { localStorage.setItem("aiws-theme", "light"); document.documentElement.classList.remove("dark"); });
-    // Этап 10: наблюдатель больше не видит вкладки «Настроек» (Нет доступа) — перед тестом блокировки
-    // выходим из сессии viewer1 через личное меню и возвращаемся под админом (кнопка «Заблокировать» — в настройках админа)
-    await page.locator("[data-testid=nav-avatar-menu]").click();
-    await page.locator("[data-testid=nav-personal-logout]").click();
-    await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
-    await page.locator("[data-testid=auth-login]").fill("admin");
-    await page.locator("[data-testid=auth-password]").fill("Password123");
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    // Lockout: 5 неудач подряд — блокировка на 15 минут
+    check("этап 18: bootstrap-admin без подтверждённого Tenant/Workspace и Platform Operator grant не получает системные/tenant-права",
+      adminBoundary.every((status) => status >= 400), JSON.stringify(adminBoundary));
+
+    // Проверяем lockout отдельно от viewer-role fixture: создание Platform Operator и Tenant
+    // membership теперь требует disposable PostgreSQL fixture и не должно эмулироваться
+    // старым file-backed system.check.
     await open("/settings");
     await page.locator("[data-testid=settings-tab-profile]").click();
     await page.locator("[data-testid=settings-lock-button]").click();
     await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
     let lockMsg = "";
     for (let i = 0; i < 5; i += 1) {
-      await page.locator("[data-testid=auth-login]").fill("viewer1");
+      await page.locator("[data-testid=auth-login]").fill("admin");
       await page.locator("[data-testid=auth-password]").fill("Wrong999999");
       await page.locator("[data-testid=auth-submit]").click();
-      // ответ приходит с задержкой 250 мс — ждём текста именно этой попытки: 1–4 «Неверный…», 5-я — блокировка
       await page.waitForFunction((locked) => {
         const t = document.querySelector("[data-testid=auth-error]")?.innerText ?? "";
         return locked ? t.includes("заблокирован") : t.includes("Неверный логин или пароль");
