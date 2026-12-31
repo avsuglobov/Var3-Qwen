@@ -143,6 +143,20 @@ function maximumMatchingSize(
   return matched;
 }
 
+function canonicalReadyWorkerIds(workers: readonly WorkerObservation[]): string[] {
+  const readiness = new Map<string, boolean>();
+  for (const worker of workers) {
+    const workerId = worker.workerId.trim();
+    if (!workerId) throw new QueueEvidenceError("Worker identity is required");
+    const prior = readiness.get(workerId);
+    if (prior !== undefined && prior !== worker.ready) {
+      throw new QueueEvidenceError("Duplicate worker observations disagree on readiness");
+    }
+    readiness.set(workerId, worker.ready);
+  }
+  return [...readiness.entries()].filter(([, ready]) => ready).map(([workerId]) => workerId);
+}
+
 /**
  * Q_queued_unleased is a neutral durable-state count. Q_claimable is a
  * distinct logical-event union derived from actual worker eligibility and
@@ -153,9 +167,10 @@ export function measureQueue(
   workers: readonly WorkerObservation[],
   nowMs: number
 ): QueueCounts {
+  if (!Number.isFinite(nowMs)) throw new QueueEvidenceError("Queue observation time must be finite");
   const events = canonicalizeEvents(observations);
   const nonterminal = events.filter((event) => event.state !== "terminal");
-  const readyWorkers = workers.filter((worker) => worker.ready).map((worker) => worker.workerId);
+  const readyWorkers = canonicalReadyWorkerIds(workers);
   const claimableEvents = nonterminal.filter((event) =>
     readyWorkers.some((workerId) => isClaimable(event, workerId, nowMs))
   );
@@ -188,6 +203,8 @@ export function classifyWorkerActiveTime(input: {
   nowMs: number;
 }): ActiveTimeDisposition {
   const { worker, nowMs } = input;
+  if (!worker.workerId.trim()) throw new QueueEvidenceError("Worker identity is required");
+  if (!Number.isFinite(nowMs)) throw new QueueEvidenceError("Queue observation time must be finite");
   const events = canonicalizeEvents(input.events).filter((event) => event.state !== "terminal");
 
   if (!worker.ready) return "NOT_READY";

@@ -35,6 +35,27 @@ describe("Tenant Lifecycle Outbox queue acceptance model (R8-R10)", () => {
     expect(measured.maximumMatching).toBe(0);
   });
 
+  it("does not inflate maximum matching when the same worker is observed more than once", () => {
+    const events = [
+      event({ logicalEventId: "e1", lineage: { sourceEpoch: "e", sourceEventId: "1" }, eligibleWorkerIds: ["w1"] }),
+      event({ logicalEventId: "e2", lineage: { sourceEpoch: "e", sourceEventId: "2" }, eligibleWorkerIds: ["w1"] })
+    ];
+    const measured = measureQueue(events, [
+      { workerId: "w1", ready: true },
+      { workerId: "w1", ready: true }
+    ], 100);
+    expect(measured.qClaimable).toBe(2);
+    expect(measured.maximumMatching).toBe(1);
+    expect(measured.claimableByWorker.size).toBe(1);
+  });
+
+  it("rejects contradictory readiness observations for one worker identity", () => {
+    expect(() => measureQueue([event()], [
+      { workerId: "w1", ready: true },
+      { workerId: "w1", ready: false }
+    ], 100)).toThrow(QueueEvidenceError);
+  });
+
   it("F-01: counts the distinct claimable union and maximum worker-event matching", () => {
     const measured = measureQueue([
       event({ logicalEventId: "e1", lineage: { sourceEpoch: "e1", sourceEventId: "1" } }),
