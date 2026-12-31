@@ -373,6 +373,36 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     }
   });
 
+  it("cancels queued delivery when Tenant is suspended before the next attempt", async () => {
+    const fixture = await tenantFixture("suspended");
+    let calls = 0;
+    try {
+      const queued = await enqueueFor(fixture, {
+        destination: "https://outbox.example.test/suspended",
+        payload: { eventId: randomUUID(), marker: "must-not-send-after-suspension" }
+      });
+      await pool.query(
+        "UPDATE saas_tenants SET status='suspended', lifecycle_state='suspended' WHERE id=$1",
+        [fixture.tenantId]
+      );
+      const result = await workerBatch({
+        fetchImpl: async () => {
+          calls += 1;
+          return new Response("unexpected", { status: 200 });
+        }
+      });
+      expect(result.cancelled).toBe(1);
+      expect(calls).toBe(0);
+      const row = await pool.query("SELECT status FROM outbound_delivery_outbox WHERE id=$1", [queued.id]);
+      expect(row.rows[0].status).toBe("cancelled");
+    } finally {
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+
   it("serializes revocation against an in-flight HTTP attempt using Tenant row locks", async () => {
     const fixture = await tenantFixture("fence-race");
     const key = randomUUID();
