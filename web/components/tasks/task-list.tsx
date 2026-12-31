@@ -85,7 +85,7 @@ function TaskRow({ task, today, onToggle, onDelete, readOnly }: { task: Task; to
         </div>
       </div>
       {readOnly ? null : (
-        <Button variant="ghost" size="sm" onClick={() => onDelete(task)} aria-label={"Удалить " + task.title} title="Удалить" data-testid="tasks-delete" data-task={task.id}>
+        <Button variant="ghost" size="icon" onClick={() => { if (window.confirm(`Удалить задачу «${task.title}»?`)) onDelete(task); }} aria-label={"Удалить " + task.title} title="Удалить" data-testid="tasks-delete" data-task={task.id}>
           <X className="size-3.5" aria-hidden />
         </Button>
       )}
@@ -103,14 +103,14 @@ export function TaskCheck({ task, onToggle }: { task: Task; onToggle: (task: Tas
       aria-pressed={task.done}
       className={cn(
         /* Этап 3: 24×24 (было 20×20) — цель нажатия ≥24px (axe target-size). */
-        "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full border",
+        "mt-0.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full border",
         /* П.6 этапа 12: отметка выполненной нейтральная (акцент — только основная кнопка) */
         task.done ? "border-muted-foreground bg-muted-foreground text-background" : "border-border text-transparent hover:border-muted-foreground"
       )}
       data-testid="tasks-toggle"
       data-task={task.id}
     >
-      <Check className="size-3.5" aria-hidden />
+      <span className="inline-flex size-6 items-center justify-center rounded-full" aria-hidden><Check className="size-3.5" /></span>
     </button>
   );
 }

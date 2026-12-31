@@ -137,7 +137,7 @@ export function StorageView() {
               <table className="w-full min-w-[620px] text-left text-sm" data-testid="storage-table">
                 <thead>
                   <tr className="border-b border-border text-[13px] text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium">Источник</th>
+                    <th className="sticky left-0 z-10 bg-card py-2 pr-3 font-medium">Источник</th>
                     <th className="py-2 pr-3 font-medium">Тип</th>
                     <th className="py-2 pr-3 font-medium">Статус</th>
                     <th className="py-2 text-right font-medium">Тест</th>

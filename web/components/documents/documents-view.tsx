@@ -212,7 +212,7 @@ export function DocumentsView() {
                 ))}
               </div>
             </div>
-            <div className="overflow-x-auto" data-testid="docs-table-wrap">
+            <div className="overflow-x-auto" data-testid="docs-table-wrap">\n              <p className="mb-2 text-xs text-muted-foreground sm:hidden">Прокрутите таблицу по горизонтали; номер документа закреплён.</p>
               <table className="w-full min-w-max border-collapse text-sm" data-testid="docs-table">
                 <thead>
                   <tr className="border-b border-border text-left">
