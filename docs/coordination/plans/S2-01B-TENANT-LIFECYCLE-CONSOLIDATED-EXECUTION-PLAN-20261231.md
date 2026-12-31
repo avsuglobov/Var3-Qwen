@@ -6,14 +6,14 @@
 **Product baseline (`main`):** `b93751331bd12a7b7e32db38946447afdaf5383e`  
 **Existing CORE target:** `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` @ `b7d4803f90edabfe15c3ee6036ab26a3bd1dd24d`  
 **Issue:** [#174 — Tenant isolation regression suite for F-01/F-02/F-03](https://github.com/avsuglobov/Var3-Qwen/issues/174)  
-**Plan status:** PUBLISHED — IMPLEMENTATION NOT STARTED (EXECUTION ENVIRONMENT BLOCKED); R1–R4 AND D1–D10 NOT CLOSED  
+**Plan status:** IMPLEMENTATION STARTED — first CORE commit `cbafc632455ac0aa640734e3ef8421ffc4e1a83b` published; fresh CI/hosted E2E jobs are passing to date, final required gates still queued; R1–R4 AND D1–D10 NOT CLOSED  
 **Execution boundary:** existing CORE target only; existing Coordination for plans/reports; no new branches, no PR, no merge, no changes to `main`.
 
 ---
 
 ## 1. Purpose and precedence
 
-**Execution handoff:** [S2-01B Tenant Lifecycle consolidation and execution-start handoff](../handoffs/inbox/S2-01B-TENANT-LIFECYCLE-CONSOLIDATION-AND-EXECUTION-START-HANDOFF-20261231.md). The plan is published; implementation has not started because this session has no checked-out repository/runtime capable of safely editing and running the multi-file PG16/PG17 suite. See the handoff for exact limitations and continuation prerequisites.
+**Execution checkpoint:** [S2-01B implementation and CI results report](../reports/S2-01B-TENANT-LIFECYCLE-IMPLEMENTATION-AND-CI-RESULTS-20261231.md). The hosted GitHub Actions runners are now the execution environment: they performed checkout of the exact CORE SHA and ran fresh PG16/PG17 and quality suites. First code commit `cbafc632455ac0aa640734e3ef8421ffc4e1a83b` adds the executable R8-R4…R8-R10 queue-acceptance model and F-01–F-03 tests. Remaining jobs/gates are tracked in the report. The previous environment-blocked handoff remains historical and is superseded for CI execution by this hosted-runner checkpoint.
 
 This document consolidates the S2-01B R1–R4 tasks/blockers, the R8 architecture and R8-R1…R8-R10 corrections, and independent verification findings F-01…F-03 into one sequenced execution plan for Tenant Lifecycle.
 
@@ -41,7 +41,7 @@ The CORE target is a fast-forward descendant of main: 264 commits ahead, 0 behin
 - CORE hosted E2E run [52905413004](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52905413004): completed SUCCESS at `b7d4803...`; all 11 listed jobs succeeded, including real-HTTP Tenant acceptance PG16 and PG17, Tenant acceptance isolated PG16/PG17, durable outbound Outbox PG16/PG17, TXCORE cluster-mutating integration PG16/PG17, AST/call graph and required CORE gate.
 - Main CI run [52760297311](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52760297311): completed SUCCESS at `main@b937513...`.
 
-These are valid CI results for those exact historical SHAs. They are not tests of changes made after those SHAs, do not prove every R1–R4 blocker is closed, do not prove production topology or deployed worker state, and do not lift AUDIT-008/009 or customer-data NO-GO. Every new commit must receive fresh PG16 and PG17 runs.
+These are valid CI results for those exact historical SHAs. They are not tests of changes made after those SHAs. For the first implementation SHA `cbafc632455ac0aa640734e3ef8421ffc4e1a83b`, fresh runs are [CORE hosted E2E #461](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52968161306) and [CI #2711](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52968161357); executed jobs have succeeded to date, with the required CORE gate and two CI jobs still queued at the time of this checkpoint. See the implementation report for exact job results and artifacts. No claim is made that every R1–R4 blocker is closed or that production topology/deployed worker state is proven. AUDIT-008/009 and customer-data NO-GO remain unchanged. Every new commit must receive fresh PG16 and PG17 runs.
 
 ### 2.3 Source documents and evidence baseline
 
@@ -68,6 +68,17 @@ These are valid CI results for those exact historical SHAs. They are not tests o
 All linked documents are inputs to this plan, not proof of implementation or approval. Their exact current blobs must be rechecked before a code change relies on them.
 
 ---
+
+## 2.4 First implementation checkpoint — hosted runner execution
+
+- CORE target advanced by one normal commit to `cbafc632455ac0aa640734e3ef8421ffc4e1a83b`; the compare against prior CORE HEAD contains exactly two added files: `web/lib/server/tenant-lifecycle-queue-acceptance.ts` and `web/tests/tenant-lifecycle-queue-acceptance.test.ts`.
+- The executable acceptance model implements distinct `Q_nonterminal`, `Q_queued_unleased`, cohort `Q_claimable`, maximum matching, worker active-time pause classification, and canonical logical-event identity/deduplication across source epochs.
+- CI #2711 Vitest: 137 test files passed, 11 skipped; 1,544 tests passed, 78 skipped. The new F-01–F-03 test file passed all 8 tests. Typecheck, lint, color checks, eval dry-run and production build passed.
+- CI PG16 Tenant Lifecycle integration: 11/11 tests passed. TXCORE integration and W-4 entitlement projection jobs passed on PG16 and PG17.
+- Hosted E2E: Tenant acceptance isolated PG16/PG17 passed; durable Outbox acceptance PG16/PG17 passed; real-HTTP two-Tenant acceptance PG16 and PG17 each passed 120/120 checks with 0 failures; AST audit passed. Artifacts are linked in the implementation report.
+- At checkpoint time, CORE required-gate job and CI postgres-tenancy/postgres-reliability jobs were still queued. No overall workflow PASS is claimed until these finish.
+- This first slice closes only the executable measurement-model corrections for F-01/F-02/F-03 at the test-model level; it does not implement the production Outbox worker or lifecycle projection and does not close R1–R4.
+- No SQL/DDL/migration or runtime behavior was changed in this first slice. D1–D10 remain pending where external owner evidence is required; customer-data NO-GO remains.
 
 ## 3. Consolidated R1–R4 work and blockers
 
