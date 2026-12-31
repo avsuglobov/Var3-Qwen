@@ -29,7 +29,7 @@ test("CORE workflow provisioning entrypoint exists and is invoked before all liv
   assert.equal(existsSync(entrypoint), true, "web/scripts/provision-postgres-test.mjs must resolve from the workflow working directory");
   assert.match(workflow, /run: node scripts\/provision-postgres-test\.mjs/g);
   assert.match(workflow, /run: npm run test:postgres-provisioning/g);
-  assert.equal((workflow.match(/run: node scripts\/provision-postgres-test\.mjs/g) ?? []).length, 2);
+  assert.equal((workflow.match(/run: node scripts\/provision-postgres-test\.mjs/g) ?? []).length, 3);
   assert.equal((workflow.match(/run: npm run test:postgres-provisioning/g) ?? []).length, 2);
 });
 
