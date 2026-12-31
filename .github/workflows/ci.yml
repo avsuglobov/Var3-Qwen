@@ -6,6 +6,10 @@
 # UI-регрессии смотрит отдельный workflow ui-audit.yml.
 name: CI
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   # Полный CI запускается при каждом push во все ветки, включая main.
   push:
