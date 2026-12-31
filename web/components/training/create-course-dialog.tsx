@@ -82,7 +82,7 @@ export function CreateCourseDialog({
     return null;
   };
 
-  const validationError = questionError() ?? error;
+  const titleError = error === "Введите название курса";\n  const validationError = questionError() ?? (titleError ? null : error);
 
   return (
     <Dialog modal={true} open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>

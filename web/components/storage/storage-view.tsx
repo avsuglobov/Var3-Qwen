@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Code, FileText, Globe } from "lucide-react";
+import { BarChart3, Code, FileText, Globe } from "lucide-react";\nimport Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
