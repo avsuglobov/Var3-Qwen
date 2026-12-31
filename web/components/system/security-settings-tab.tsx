@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
 import { useAuditLog, useAuthStatus, useBackups, useCreateBackup, useDownloadFullCopy, useKillSessions, useRestoreBackup, useSessions, useTotpAction, useTotpStatus, useUsers } from "@/lib/api/hooks";
 
-const FIELD = "h-9 w-32 rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+const FIELD = "h-11 min-h-11 w-32 rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 /**
  * Вкладка «Безопасность» (этап 29): 2FA (TOTP через аутентификатор — секрет и otpauth:// URI,
@@ -58,7 +58,7 @@ function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium">Журнал аудита действий</p>
         <a
-          className="transition-ui inline-flex min-h-6 items-center text-xs underline decoration-dotted hover:text-foreground"
+          className="transition-ui inline-flex min-h-11 items-center px-2 text-xs underline decoration-dotted hover:text-foreground"
           href={`/api/audit-log/export?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}${from ? `&from=${encodeURIComponent(from)}` : ""}${to ? `&to=${encodeURIComponent(to)}` : ""}`}
           download
           data-testid="audit-export-csv"
@@ -166,10 +166,10 @@ function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
               Страница {page} из {totalPages} · всего {total}
             </span>
             <span className="flex gap-2">
-              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(p - 1, 1))} data-testid="audit-page-prev">
+              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(p - 1, 1))} className="h-11 min-h-11" data-testid="audit-page-prev">
                 Назад
               </Button>
-              <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} data-testid="audit-page-next">
+              <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="h-11 min-h-11" data-testid="audit-page-next">
                 Дальше
               </Button>
             </span>
@@ -267,7 +267,7 @@ export function SecuritySettingsTab() {
                 <label htmlFor="totp-regen-password" className="text-[13px] font-medium text-muted-foreground">Текущий пароль для перевыпуска кодов</label>
                 <input id="totp-regen-password" className={FIELD} type="password" autoComplete="current-password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} data-testid="totp-regenerate-password" />
               </div>
-              <Button type="submit" variant="secondary" disabled={regPassword.length === 0 || totp.isPending} data-testid="totp-regenerate-submit">
+              <Button type="submit" variant="secondary" disabled={regPassword.length === 0 || totp.isPending} className="h-11 min-h-11" data-testid="totp-regenerate-submit">
                 Создать новые коды
               </Button>
             </form>
@@ -286,7 +286,7 @@ export function SecuritySettingsTab() {
                 <label htmlFor="totp-off-code" className="text-[13px] font-medium text-muted-foreground">Код для отключения</label>
                 <input id="totp-off-code" className={FIELD} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="000000" data-testid="totp-disable-code" />
               </div>
-              <Button type="submit" variant="secondary" disabled={code.replace(/\D/g, "").length !== 6 || totp.isPending} data-testid="totp-disable-submit">
+              <Button type="submit" variant="secondary" disabled={code.replace(/\D/g, "").length !== 6 || totp.isPending} className="h-11 min-h-11" data-testid="totp-disable-submit">
                 <ShieldOff className="size-3.5" aria-hidden /> Отключить 2FA
               </Button>
             </form>
@@ -318,7 +318,7 @@ export function SecuritySettingsTab() {
                     <label htmlFor="totp-enable-code" className="text-[13px] font-medium text-muted-foreground">Код из аутентификатора</label>
                     <input id="totp-enable-code" className={FIELD} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="000000" data-testid="totp-enable-code" />
                   </div>
-                  <Button type="submit" disabled={code.replace(/\D/g, "").length !== 6 || totp.isPending} data-testid="totp-enable-submit">Включить 2FA</Button>
+                  <Button type="submit" disabled={code.replace(/\D/g, "").length !== 6 || totp.isPending} className="h-11 min-h-11" data-testid="totp-enable-submit">Включить 2FA</Button>
                 </form>
               </div>
             ) : (
@@ -329,7 +329,7 @@ export function SecuritySettingsTab() {
                   onSuccess: (d) => { setSecret({ secret: d.secret ?? "", otpauthUrl: d.otpauthUrl ?? "" }); setError(null); },
                   onError: (err) => setError(err.message)
                 })}
-                data-testid="totp-setup-start"
+                className="h-11 min-h-11" data-testid="totp-setup-start"
               >
                 Настроить 2FA
               </Button>
@@ -351,10 +351,10 @@ export function SecuritySettingsTab() {
             ))}
           </ul>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => void copyCodes()} data-testid="backup-codes-copy">
+            <Button type="button" variant="secondary" size="sm" onClick={() => void copyCodes()} className="h-11 min-h-11" data-testid="backup-codes-copy">
               {copied ? "Скопировано" : "Скопировать"}
             </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={downloadCodes} data-testid="backup-codes-download">
+            <Button type="button" variant="secondary" size="sm" onClick={downloadCodes} className="h-11 min-h-11" data-testid="backup-codes-download">
               Скачать .txt
             </Button>
           </div>
@@ -383,7 +383,7 @@ export function SecuritySettingsTab() {
             onSuccess: (d) => { setError(null); setNotice(`Завершено сессий: ${d.killed}`); },
             onError: (err) => setError(err.message)
           })}
-          data-testid="sessions-kill"
+          className="h-11 min-h-11" data-testid="sessions-kill"
         >
           Выйти со всех устройств (кроме текущей)
         </Button>
@@ -411,7 +411,7 @@ export function SecuritySettingsTab() {
               onSuccess: (d) => { setError(null); setNotice(`Копия создана: ${d.file}`); },
               onError: (err) => setError(err.message)
             })}
-            data-testid="backups-create"
+            className="h-11 min-h-11" data-testid="backups-create"
           >
             Создать копию сейчас
           </Button>
@@ -425,7 +425,7 @@ export function SecuritySettingsTab() {
               onSuccess: (name) => { setError(null); setNotice(`Полная копия скачана: ${name}`); },
               onError: (err) => setError(err.message)
             })}
-            data-testid="backups-download"
+            className="h-11 min-h-11" data-testid="backups-download"
           >
             Скачать полную копию
           </Button>
@@ -451,14 +451,14 @@ export function SecuritySettingsTab() {
                         onSuccess: () => { setConfirmRestore(null); setError(null); setNotice("Снимок восстановлен — данные в интерфейсе обновятся"); },
                         onError: (err) => setError(err.message)
                       })}
-                      data-testid="backups-restore-confirm"
+                      className="h-11 min-h-11" data-testid="backups-restore-confirm"
                     >
                       Подтвердить
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmRestore(null)}>Отмена</Button>
+                    <Button className="h-11 min-h-11" variant="ghost" size="sm" onClick={() => setConfirmRestore(null)}>Отмена</Button>
                   </span>
                 ) : (
-                  <Button variant="ghost" size="sm" onClick={() => setConfirmRestore(b.file)} data-testid="backups-restore">Восстановить</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmRestore(b.file)} className="h-11 min-h-11" data-testid="backups-restore">Восстановить</Button>
                 )}
               </li>
             ))}
