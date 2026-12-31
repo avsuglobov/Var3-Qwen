@@ -291,29 +291,27 @@ async function withTenantDeliveryFence<T>(
   // Resolve the Workspace mapping from PostgreSQL even for legacy/null-tenant rows. A
   // malformed or old row with tenant_id=NULL must never bypass the Tenant fence for a
   // Workspace that is now mapped to a Tenant.
-  // Keep the mapping check transaction short. Holding FOR SHARE while awaiting an
-  // external HTTP receiver prevents lifecycle revocation from committing between retries.
-  // Every attempt re-enters this fence immediately before its network side effect.
-  const mapped = await driver.transaction(async (client) => {
-    const result = await client.query(
+  return driver.transaction(async (client) => {
+    const mapping = await client.query(
       `SELECT tw.tenant_id, tw.mapping_state, t.status, t.lifecycle_state
          FROM saas_tenant_workspaces tw
          JOIN saas_tenants t ON t.id=tw.tenant_id
-        WHERE tw.workspace_id=$1`,
+        WHERE tw.workspace_id=$1
+        FOR SHARE OF tw, t`,
       [row.workspace_id]
     );
-    return result.rows[0] ?? null;
-  });
-  if (row.tenant_id) {
-    if (!mapped || String(mapped.tenant_id) !== row.tenant_id ||
-        mapped.mapping_state !== "approved" || mapped.status !== "active" ||
-        mapped.lifecycle_state !== "active") {
-      throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
+    const mapped = mapping.rows[0];
+    if (row.tenant_id) {
+      if (!mapped || String(mapped.tenant_id) !== row.tenant_id ||
+          mapped.mapping_state !== "approved" || mapped.status !== "active" ||
+          mapped.lifecycle_state !== "active") {
+        throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
+      }
+    } else if (mapped) {
+      throw new ApiError("forbidden", "Tenant-bound Workspace has an unbound outbox delivery; side effect denied");
     }
-  } else if (mapped) {
-    throw new ApiError("forbidden", "Tenant-bound Workspace has an unbound outbox delivery; side effect denied");
-  }
-  return sideEffect();
+    return sideEffect();
+  });
 }
 
 async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImpl: typeof fetch, afterSendBeforeAck?: (row: { id: string; kind: OutboxKind }) => Promise<void>): Promise<boolean> {
