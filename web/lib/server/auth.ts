@@ -509,21 +509,22 @@ export async function withTenantWorkspace<T>(
   required: "admin" | "manager" | undefined,
   handler: (context: TenantRequestContext | null) => T | Promise<T>
 ): Promise<Response | T> {
-  const denied = await guardTenantApi(req, required);
-  if (denied) return denied;
+  // Legacy/demo requests remain in their explicitly selected local Workspace. Do not
+  // call guardApi here: its enterWith() + awaited authorization is not a safe boundary
+  // for a wrapper that must establish an independent async context for the handler.
+  if (readAuthBlock() === null) {
+    if (!openModeAllowed()) return authNotConfiguredResponse();
+    const current = workspaceContext();
+    return runWithWorkspace(
+      current?.workspaceId ?? DEFAULT_WORKSPACE_ID,
+      () => handler(null),
+      { userId: current?.userId ?? null, role: current?.role ?? null }
+    );
+  }
 
-  const auth = apiContextOf(req);
-  if (!auth?.workspaceId) {
-    // Preserve the explicitly permitted legacy/demo open mode, but bind it to the
-    // isolated default Workspace rather than inheriting a stale request context.
-    if (readAuthBlock() === null && openModeAllowed()) {
-      const current = workspaceContext();
-      return runWithWorkspace(
-        current?.workspaceId ?? DEFAULT_WORKSPACE_ID,
-        () => handler(null),
-        { userId: null, role: null }
-      );
-    }
+  const session = sessionContextOf(req);
+  if (!session) return unauthorized();
+  if (!session.workspaceId) {
     return Response.json(
       { code: "tenant_context_required", message: "Требуется активный Tenant и выбранный Workspace" },
       { status: 403 }
@@ -532,18 +533,27 @@ export async function withTenantWorkspace<T>(
 
   let tenant: TenantRequestContext | null;
   try {
-    tenant = await resolveRuntimeTenantRequestContext(auth.userId, auth.workspaceId);
-    if (!tenant) {
-      return Response.json(
-        { code: "tenant_context_required", message: "Workspace не связан с активным Tenant" },
-        { status: 403 }
-      );
-    }
+    tenant = await resolveRuntimeTenantRequestContext(session.user.id, session.workspaceId);
   } catch {
     return Response.json(
       { code: "tenant_authorization_unavailable", message: "Проверка Tenant-контекста временно недоступна" },
       { status: 503 }
     );
+  }
+  if (!tenant) {
+    return Response.json(
+      { code: "tenant_context_required", message: "Workspace не связан с активным Tenant" },
+      { status: 403 }
+    );
+  }
+  if (required === "admin" && tenant.workspaceRole !== "admin") {
+    return Response.json({ code: "forbidden", message: "Недостаточно прав — нужно быть администратором" }, { status: 403 });
+  }
+  if (required === "manager" && tenant.workspaceRole !== "admin" && tenant.workspaceRole !== "manager") {
+    return Response.json({ code: "forbidden", message: "Недостаточно прав — нужно быть менеджером или администратором" }, { status: 403 });
+  }
+  if (!required && tenant.workspaceRole === "viewer" && req.method !== "GET" && req.method !== "HEAD") {
+    return Response.json({ code: "forbidden", message: "Роль «наблюдатель» — доступно только чтение" }, { status: 403 });
   }
 
   return runWithWorkspace(
