@@ -114,7 +114,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     return { server, url: `http://127.0.0.1:${address.port}` };
   }
 
-  function runFreshSender(crashAfterSend: boolean, fixture: { tenantId: string; workspaceId: string }, deliveryId: string): void {
+  function runFreshSender(mode: "normal" | "crash-before-send" | "crash-after-send", fixture: { tenantId: string; workspaceId: string }, deliveryId: string): void {
     execFileSync(process.execPath, [
       "node_modules/vitest/vitest.mjs",
       "run",
@@ -132,7 +132,8 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         AIWS_OUTBOX_WORKSPACE: fixture.workspaceId,
         AIWS_OUTBOX_TENANT: fixture.tenantId,
         AIWS_OUTBOX_DELIVERY: deliveryId,
-        ...(crashAfterSend ? { AIWS_OUTBOX_CRASH_AFTER_SEND: "1" } : { AIWS_OUTBOX_CRASH_AFTER_SEND: "0" })
+        AIWS_OUTBOX_CRASH_AFTER_SEND: mode === "crash-after-send" ? "1" : "0",
+        AIWS_OUTBOX_EXIT_BEFORE_SEND: mode === "crash-before-send" ? "1" : "0"
       }
     });
   }
@@ -188,11 +189,20 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       // before its PostgreSQL delivered/ACK update. This is the ambiguous HTTP-success crash window.
       let crashStatus = 0;
       try {
-        runFreshSender(true, fixture, queued.id);
+        runFreshSender("crash-before-send", fixture, queued.id);
       } catch (error) {
         crashStatus = Number((error as { status?: number }).status ?? 0);
       }
-      expect(crashStatus).not.toBe(0);
+      expect(crashStatus).toBe(92);
+      const beforeSendCrash = await pool.query("SELECT status, attempts FROM outbound_delivery_outbox WHERE id=$1", [queued.id]);
+      expect(beforeSendCrash.rows[0]).toMatchObject({ status: "pending", attempts: 0 });
+      expect(httpCalls).toBe(0);
+
+      // A new sender claims the same persisted row, sends it, and then dies before DB ACK.
+      crashStatus = 0;
+      try { runFreshSender("crash-after-send", fixture, queued.id); }
+      catch (error) { crashStatus = Number((error as { status?: number }).status ?? 0); }
+      expect(crashStatus).toBe(91);
       const crashed = await pool.query(
         "SELECT status, attempts, lease_owner FROM outbound_delivery_outbox WHERE id=$1",
         [queued.id]
@@ -206,7 +216,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         "UPDATE outbound_delivery_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
         [queued.id]
       );
-      runFreshSender(false, fixture, queued.id);
+      runFreshSender("normal", fixture, queued.id);
       const delivered = await pool.query(
         "SELECT status, attempts, delivered_at, payload_ciphertext, destination_ciphertext, secret_ciphertext FROM outbound_delivery_outbox WHERE id=$1",
         [queued.id]
