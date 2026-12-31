@@ -138,6 +138,43 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     });
   }
 
+  it("blocks direct webhook/export HTTP bypasses on PostgreSQL without Tenant ALS identity", async () => {
+    const fixture = await tenantFixture("direct-bypass");
+    const { deliverWebhooks } = await import("@/lib/server/events/bus");
+    const { postOutboundExport } = await import("@/lib/server/outbound");
+    let calls = 0;
+    const fakeFetch: typeof fetch = async () => {
+      calls += 1;
+      return new Response("unexpected", { status: 200 });
+    };
+    try {
+      await expect(runWithWorkspace(fixture.workspaceId, () => deliverWebhooks(
+        ["https://outbox.example.test/direct-webhook"],
+        { eventId: randomUUID(), code: "lead.created", title: "Lead", text: "must use outbox", at: Date.now() },
+        fakeFetch
+      ), { userId: null, role: null, actorType: "system_worker" }))
+        .rejects.toThrow("durable outbox");
+      await expect(runWithWorkspace(fixture.workspaceId, () => postOutboundExport(
+        "https://outbox.example.test/direct-export",
+        "secret",
+        { exportId: randomUUID(), count: 0, leads: [] },
+        fakeFetch
+      ), { userId: null, role: null, actorType: "system_worker" }))
+        .rejects.toThrow("durable outbox");
+      expect(calls).toBe(0);
+      const rows = await pool.query(
+        "SELECT id FROM outbound_delivery_outbox WHERE workspace_id=$1",
+        [fixture.workspaceId]
+      );
+      expect(rows.rows).toHaveLength(0);
+    } finally {
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+
   it("fails closed when a mapped Tenant Workspace has no Tenant identity in ALS", async () => {
     const fixture = await tenantFixture("missing-als-tenant");
     try {
