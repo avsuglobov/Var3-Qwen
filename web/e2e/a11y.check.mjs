@@ -604,6 +604,11 @@ async function main() {
   check("Billing/settings shell: visible navigation, usage and billing controls meet 44px target",
     billingTouchTargets.length >= 20 && billingTouchTargets.every((item) => item.height >= 44),
     JSON.stringify(billingTouchTargets));
+  const addWorkspaceButton = page.getByRole("button", { name: "Добавить Workspace", exact: true });
+  if (await addWorkspaceButton.count()) {
+    const addWorkspaceHeight = await addWorkspaceButton.first().evaluate((el) => el.getBoundingClientRect().height);
+    check("Workspace switcher: «Добавить Workspace» has a 44px touch target", addWorkspaceHeight >= 44, String(addWorkspaceHeight));
+  }
 
   // ---------- message author distinction in the conversation stream
   // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком
