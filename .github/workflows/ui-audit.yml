@@ -264,10 +264,9 @@ jobs:
         if: env.AUDIT_MODE == 'full'
         working-directory: web
         env:
-          # system.check is an isolated app-level role suite; keep it on its own ephemeral file store.
-          # The PG16/PG17 UI audit phases above remain bound to their respective isolated PostgreSQL DBs.
-          AIWS_DB_DRIVER: file
-          DATABASE_URL: ""
+          # Run the same system browser suite against this matrix job's isolated PostgreSQL service.
+          # Workspace/data mutations are confined to the disposable DB for this PG major.
+          AIWS_DB_DRIVER: postgres
           NODE_ENV: production
         run: npm run e2e:system
 
