@@ -212,12 +212,13 @@ export function DocumentsView() {
                 ))}
               </div>
             </div>
-            <div className="overflow-x-auto" data-testid="docs-table-wrap">\n              <p className="mb-2 text-xs text-muted-foreground sm:hidden">Прокрутите таблицу по горизонтали; номер документа закреплён.</p>
+            <div className="overflow-x-auto" data-testid="docs-table-wrap">
+              <p className="mb-2 text-xs text-muted-foreground sm:hidden">Прокрутите таблицу по горизонтали; номер документа закреплён.</p>
               <table className="w-full min-w-max border-collapse text-sm" data-testid="docs-table">
                 <thead>
                   <tr className="border-b border-border text-left">
                     {["Документ", "Тип", "Клиент", "Согласующий", "Статус", "Действия"].map((h, i) => (
-                      <th key={h + i} className="section-label px-3 py-2 font-normal">
+                      <th key={h + i} className={cn("section-label px-3 py-2 font-normal", i === 0 && "sticky left-0 z-10 bg-card")}>
                         {h}
                       </th>
                     ))}
@@ -236,7 +237,7 @@ export function DocumentsView() {
                       return (
                         <Fragment key={doc.id}>
                         <tr className="border-b border-border last:border-b-0" data-testid="docs-row" data-doc={doc.id}>
-                          <td className="font-data px-3 py-2.5">{doc.number}</td>
+                          <td className="sticky left-0 z-[1] bg-card font-data px-3 py-2.5">{doc.number}</td>
                           <td className="px-3 py-2.5">{TYPE_META[doc.type].label}</td>
                           <td className="px-3 py-2.5">{doc.client}</td>
                           <td className="px-3 py-2.5">{doc.approver}</td>
