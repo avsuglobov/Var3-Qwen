@@ -64,12 +64,12 @@ export function NotificationBell({ label }: { label: string }) {
   const hasUrgentUnread = items.some((n) => !n.read && isUrgent(n.type));
 
   return (
-    <div className="relative h-[var(--control-touch-target)] w-[var(--control-touch-target)] lg:h-[var(--control-height)] lg:w-[var(--control-height)]" ref={rootRef}>
+    <div className="relative h-11 w-11" ref={rootRef}>
       <Button
         ref={triggerRef}
         variant="ghost"
         size="icon"
-        className="relative min-h-11 min-w-11 lg:min-h-9 lg:min-w-9"
+        className="relative min-h-11 min-w-11"
         aria-label={`${label}: ${events.isPending ? "загрузка" : `${unread} непрочитанных`}`}
         aria-expanded={open}
         data-testid="bell-button"
