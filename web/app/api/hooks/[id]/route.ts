@@ -1,5 +1,5 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
-import { withTenantWorkspace } from "@/lib/server/auth";
+import { withRequiredTenantWorkspace } from "@/lib/server/auth";
 import { deleteHook, hookById, maskHookSecret, updateHook } from "@/lib/server/hooks";
 import { logAudit } from "@/lib/server/audit-log";
 
@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 /** Tenant-scoped webhook detail, update and deletion. */
 
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
-  return withTenantWorkspace(req, undefined, async () => {
+  return withRequiredTenantWorkspace(req, undefined, async () => {
     try {
       const { id } = await ctx.params;
       const hook = hookById(id);
@@ -22,7 +22,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
 }
 
 export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
-  return withTenantWorkspace(req, "manager", async () => {
+  return withRequiredTenantWorkspace(req, "manager", async () => {
     try {
       const { id } = await ctx.params;
       const body = await (await readJsonBody(req)) as { name?: unknown; enabled?: unknown };
@@ -52,7 +52,7 @@ export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
 }
 
 export async function DELETE(req: Request, ctx: Ctx): Promise<Response> {
-  return withTenantWorkspace(req, "manager", async () => {
+  return withRequiredTenantWorkspace(req, "manager", async () => {
     try {
       const { id } = await ctx.params;
       const hook = hookById(id);
