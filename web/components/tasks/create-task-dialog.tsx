@@ -135,7 +135,7 @@ export function CreateTaskDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={create.isPending} data-testid="tasks-new-cancel">
             Отмена
           </Button>
-          <Button onClick={submit} disabled={create.isPending} data-testid="tasks-new-save">
+          <Button variant="default" onClick={submit} disabled={create.isPending} data-testid="tasks-new-save">
             Создать
           </Button>
         </DialogFooter>

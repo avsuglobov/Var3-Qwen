@@ -174,10 +174,10 @@ export function CredentialsDialog({
         </DialogBody>
 
         <DialogFooter>
-          <Button variant="secondary" onClick={close} data-testid="integrations-keys-cancel">
+          <Button variant="ghost" onClick={close} data-testid="integrations-keys-cancel">
             Закрыть
           </Button>
-          <Button onClick={submit} disabled={save.isPending} data-testid="integrations-keys-save">
+          <Button variant="default" onClick={submit} disabled={save.isPending} data-testid="integrations-keys-save">
             Сохранить
           </Button>
         </DialogFooter>

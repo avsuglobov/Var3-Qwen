@@ -182,7 +182,7 @@ export function CreateDocumentDialog({
           <Button variant="ghost" onClick={close} disabled={create.isPending} data-testid="docs-new-cancel">
             Отмена
           </Button>
-          <Button onClick={submit} disabled={create.isPending} data-testid="docs-new-save">
+          <Button variant="default" onClick={submit} disabled={create.isPending} data-testid="docs-new-save">
             Создать
           </Button>
         </DialogFooter>

@@ -148,7 +148,7 @@ export function NewLeadDialog({
           <Button variant="ghost" onClick={close} data-testid="crm-new-lead-cancel">
             Отмена
           </Button>
-          <Button onClick={submit} disabled={create.isPending} data-testid="crm-new-lead-save">
+          <Button variant="default" onClick={submit} disabled={create.isPending} data-testid="crm-new-lead-save">
             Создать
           </Button>
         </DialogFooter>

@@ -113,7 +113,7 @@ export function MaterialTestDialog({
           <Button variant="ghost" onClick={close} data-testid="material-cancel">
             Отмена
           </Button>
-          <Button onClick={submit} disabled={create.isPending || !source} data-testid="material-save">
+          <Button variant="default" onClick={submit} disabled={create.isPending || !source} data-testid="material-save">
             Создать тест
           </Button>
         </DialogFooter>

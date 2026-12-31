@@ -164,7 +164,7 @@ export function OnboardingWizard({ open, onClose, agents, agentsReady }: { open:
             Пропустить шаг
           </Button>
           {step < 4 ? (
-            <Button size="sm" onClick={() => setStep((s) => Math.min(4, s + 1))} data-testid="wizard-next">
+            <Button variant="default" size="sm" onClick={() => setStep((s) => Math.min(4, s + 1))} data-testid="wizard-next">
               Далее
             </Button>
           ) : (
@@ -182,6 +182,7 @@ function FinishButton({ agentId, onFinished }: { agentId: string | null; onFinis
   const steps = useOnboarding();
   return (
     <Button
+      variant="default"
       size="sm"
       onClick={() => {
         for (const s of steps.data ?? []) {
