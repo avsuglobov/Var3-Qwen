@@ -375,3 +375,28 @@ code, pre, [data-key] { font-family: var(--font-data); }
     min-height: var(--control-touch-target);
   }
 }
+
+
+/* Desktop and mobile interactive controls share a 44×44 CSS-pixel minimum.
+   Checkbox/radio glyphs are measured through their associated label by the audit. */
+:where(
+  button,
+  a[href],
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  select,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),
+  textarea
+) {
+  min-inline-size: var(--control-touch-target);
+  min-block-size: var(--control-touch-target);
+}
+:where(a[href]) {
+  display: inline-flex;
+  align-items: center;
+}
+:where(label:has(> input[type="checkbox"]), label:has(> input[type="radio"])) {
+  min-inline-size: var(--control-touch-target);
+  min-block-size: var(--control-touch-target);
+}
