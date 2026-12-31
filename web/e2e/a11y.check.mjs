@@ -35,6 +35,30 @@ async function main() {
     }));
     const page = await ctx.newPage();
 
+  // Stable, privacy-safe API fixtures exercise the keyboard regions even when the demo
+  // workspace has no real CSAT ratings or LLM calls. No provider/network call is made.
+  await page.route("**/api/analytics/csat", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      requests: 1, rated: 1, avgScore: 5, positivePercent: 100,
+      groups: [{ label: "A11y fixture agent", requests: 1, rated: 1, avgScore: 5, positivePercent: 100 }]
+    })
+  }));
+  await page.route("**/api/ai/traces", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      traces: [{
+        id: "ui-a11y-trace-fixture", ts: Date.now(), agentId: null, conversationId: null,
+        provider: "fixture", model: "fixture", fallback: false, sourceIds: [], webSearch: false,
+        promptTokens: 1, completionTokens: 1, totalTokens: 2, latencyMs: 1, status: "success"
+      }],
+      usageToday: { date: new Date().toISOString().slice(0, 10), requests: 1, promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      limits: { maxRequestsPerDay: 500, maxTokensPerDay: 500000 }
+    })
+  }));
+
   const go = async (route) => { await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" }); await page.waitForTimeout(250); };
 
   // Regression: audited horizontal data surfaces must expose named keyboard-focusable regions.
