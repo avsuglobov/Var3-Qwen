@@ -59,6 +59,17 @@ export function stopServer(child) {
   child.unref?.();
 }
 
+/** Safe PostgreSQL write-failure diagnostics for acceptance artifacts: operation label and SQLSTATE/constraint only. */
+export function serverStorageDiagnostics() {
+  return serverOutput.split("\\n").flatMap((line) => {
+    if (!line.includes("[storage:pg] запись не сохранена")) return [];
+    const label = line.match(/запись не сохранена \\(([^)]+)\\)/)?.[1] ?? "unknown";
+    const code = line.match(/\\bcode=([A-Z0-9]+)\\b/)?.[1] ?? null;
+    const constraint = line.match(/\\bconstraint=([^\\s\\]]+)/)?.[1] ?? null;
+    return [{ label, code, constraint }];
+  }).slice(-10);
+}
+
 export async function startServer() {
   if (process.env.BASE_URL) return null;
   await waitPortFree();
