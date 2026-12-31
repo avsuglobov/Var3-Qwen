@@ -775,7 +775,7 @@ async function main() {
     check("этап 28: журнал аудита показывает префикс ключа, маршруты и статусы 200/201/401", auditText.includes(secret.slice(0, 9)) && auditText.includes("/api/v1/leads") && auditText.includes("201") && auditText.includes("401"), auditText.slice(0, 300));
     // Отключение: ключ перестаёт работать; удаление: строка исчезает
     await keyRow.locator("[data-testid=apikey-enabled]").click();
-    await page.waitForFunction((on) => document.querySelectorAll("[data-testid=apikey-row] [aria-checked=false]").length === on, false, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction((on) => document.querySelectorAll("[data-testid=apikey-row] [aria-checked=false]").length === on, false, { timeout: 5000 });
     await page.waitForTimeout(400);
     const disabledRead = await page.request.get(BASE + "/api/v1/leads", { headers: { "x-api-key": secret } });
     check("этап 28: отключённый ключ — 401 на /api/v1", disabledRead.status() === 401);
@@ -849,8 +849,8 @@ async function main() {
     check("этап 29: список сессий — текущая помечена", (await page.locator("[data-testid=session-list]").innerText()).includes("текущая сессия"));
     await page.locator("[data-testid=sessions-kill]").click();
     // Ждём перезапись notice («Завершено сессий: N») после onSuccess мутации
-    await page.waitForFunction(() => (document.querySelector("[data-testid=security-notice]")?.textContent ?? "").includes("Завершено сессий"), { timeout: 8000 }).catch(() => {});
-    const secFeedback = (await page.locator("[data-testid=security-notice], [data-testid=security-error]").first().innerText().catch(() => ""));
+    await page.waitForFunction(() => (document.querySelector("[data-testid=security-notice]")?.textContent ?? "").includes("Завершено сессий"), { timeout: 8000 });
+    const secFeedback = await page.locator("[data-testid=security-notice], [data-testid=security-error]").first().innerText();
     check("этап 29: «выйти со всех устройств» завершает остальные сессии", secFeedback.includes("Завершено сессий"), secFeedback);
     // Резервные копии: создать сейчас → файл в списке; health с метриками
     await page.locator("[data-testid=backups-create]").click();
