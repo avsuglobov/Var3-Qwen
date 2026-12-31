@@ -203,7 +203,21 @@ export const STATUS_BY_CODE: Record<ApiErrorCode, number> = API_ERROR_HTTP_STATU
 
 /** Ошибки слоя данных → HTTP-ответ с телом {code, message[, detail]} (адаптер клиента разворачивает обратно в ApiError). */
 export function errorResponse(e: unknown): Response {
-  if (e instanceof ApiError) return Response.json({ code: e.code, message: e.message, ...(e.detail ? { detail: e.detail } : {}) }, { status: STATUS_BY_CODE[e.code] });
+  // Next.js can evaluate the same server module in separate route bundles. In that case
+  // an ApiError created by a sibling bundle is not instanceof this bundle's ApiError.
+  // Preserve the public error contract by validating the stable, serialized code shape.
+  if (e && typeof e === "object") {
+    const candidate = e as { code?: unknown; message?: unknown; detail?: unknown };
+    if (typeof candidate.code === "string" &&
+        Object.prototype.hasOwnProperty.call(STATUS_BY_CODE, candidate.code)) {
+      const code = candidate.code as ApiErrorCode;
+      return Response.json({
+        code,
+        message: typeof candidate.message === "string" ? candidate.message : "Ошибка API",
+        ...(candidate.detail ? { detail: candidate.detail } : {})
+      }, { status: STATUS_BY_CODE[code] });
+    }
+  }
   console.error("[api] внутренняя ошибка:", e);
   return Response.json({ code: "internal_error", message: "Внутренняя ошибка сервиса" }, { status: STATUS_BY_CODE.internal_error });
 }
