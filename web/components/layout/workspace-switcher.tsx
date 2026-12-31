@@ -222,7 +222,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
             </select>
           )}
           {canCreateAdditionalWorkspace ? (
-            <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setCreateMode("additional")}>
+            <Button type="button" variant="secondary" className="h-11 min-h-11" disabled={busy} onClick={() => setCreateMode("additional")}>
               Добавить Workspace
             </Button>
           ) : null}
