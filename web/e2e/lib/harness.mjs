@@ -64,9 +64,14 @@ export function serverStorageDiagnostics() {
   return serverOutput.split("\n").flatMap((line) => {
     if (!line.includes("[storage:pg] запись не сохранена")) return [];
     const label = line.match(/запись не сохранена \(([^)]+)\)/)?.[1] ?? "unknown";
+    const message = line.match(/запись не сохранена \([^)]+\): (.*?)(?: \[code=|$)/)?.[1]
+      ?.replace(/'[^']*'/g, "'[redacted]'").replace(/"[^"]*"/g, '"[redacted]"').slice(0, 240) ?? null;
     const code = line.match(/\bcode=([A-Z0-9]+)\b/)?.[1] ?? null;
     const constraint = line.match(/\bconstraint=([^\s\]]+)/)?.[1] ?? null;
-    return [{ label, code, constraint }];
+    const routine = line.match(/\broutine=([^\s\]]+)/)?.[1] ?? null;
+    const table = line.match(/\btable=([^\s\]]+)/)?.[1] ?? null;
+    const column = line.match(/\bcolumn=([^\s\]]+)/)?.[1] ?? null;
+    return [{ label, code, message, constraint, routine, table, column }];
   }).slice(-10);
 }
 
