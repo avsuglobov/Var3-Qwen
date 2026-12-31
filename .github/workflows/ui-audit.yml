@@ -5,6 +5,10 @@
 #    в $GITHUB_STEP_SUMMARY. Фазы full — отдельные шаги с таймаутами и checkpoint-манифестами.
 name: UI-аудит
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
