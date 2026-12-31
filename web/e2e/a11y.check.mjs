@@ -210,10 +210,13 @@ async function main() {
     // замер здесь гонится с этим таймером (run 51738078242 — «Создать документ»).
     // Опрашиваем до попадания фокуса на триггер с ограниченным бюджетом; не вернулся — FAIL.
     let restored = false;
-    for (let i = 0; i < 20 && !restored; i++) {
-      restored = await trigger.evaluate((el) => document.activeElement === el);
-      if (!restored) await page.waitForTimeout(50);
-    }
+    try {
+      await page.waitForFunction((selector) => {
+        const target = document.querySelector(selector);
+        return !!target && document.activeElement === target;
+      }, `[data-testid="${triggerId}"]`, { timeout: 2500 });
+      restored = true;
+    } catch { restored = false; }
     check(`dialog «${title}»: Escape закрывает окно и возвращает фокус на триггер`, restored);
   };
 
@@ -239,10 +242,10 @@ async function main() {
   // размонтирования) — ждём закрытия меню и опрашиваем фокус с ограниченным бюджетом,
   // а не снимаем мгновенное состояние (мгновенный замер проигрывал гонку, run 51738078242).
   let createMenuRestored = false;
-  for (let i = 0; i < 20 && !createMenuRestored; i++) {
-    createMenuRestored = await createTrigger.evaluate((el) => document.activeElement === el);
-    if (!createMenuRestored) await page.waitForTimeout(50);
-  }
+  try {
+    await page.waitForFunction(() => document.activeElement === document.querySelector('[data-testid="nav-create"]'), null, { timeout: 2500 });
+    createMenuRestored = true;
+  } catch { createMenuRestored = false; }
   check("меню «Создать»: Escape возвращает фокус на триггер", createMenuRestored);
 
   const profileTrigger = page.locator('[data-testid="topbar-avatar"]');
@@ -263,10 +266,10 @@ async function main() {
   await page.keyboard.press("Escape");
   // Аналогично меню «Создать»: асинхронный возврат фокуса — ждём детерминированно.
   let profileMenuRestored = false;
-  for (let i = 0; i < 20 && !profileMenuRestored; i++) {
-    profileMenuRestored = await profileTrigger.evaluate((el) => document.activeElement === el);
-    if (!profileMenuRestored) await page.waitForTimeout(50);
-  }
+  try {
+    await page.waitForFunction(() => document.activeElement === document.querySelector('[data-testid="topbar-avatar"]'), null, { timeout: 2500 });
+    profileMenuRestored = true;
+  } catch { profileMenuRestored = false; }
   check("личное меню: Escape возвращает фокус на триггер", profileMenuRestored);
 
   // ---------- skip-link and keyboard access to horizontal regions
@@ -617,7 +620,7 @@ async function main() {
     // in both system color schemes so overflow regressions are caught before screenshots.
     for (const theme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
-      for (const width of [768, 1024, 1920]) {
+      for (const width of [390, 768, 1024, 1920]) {
         await page.setViewportSize({ width, height: 900 });
         for (const route of ["overview", "crm?tab=docs", "tasks", "settings?tab=channels"]) {
           await go(route);
@@ -628,11 +631,32 @@ async function main() {
               viewportWidth,
               pageWidth,
               hasMain: !!document.querySelector("main"),
-              horizontalOverflow: pageWidth > viewportWidth + 1
+              hasHeading: !!document.querySelector("main h1"),
+              hasVisibleAction: [...document.querySelectorAll("main button:not([disabled]), main a[href]")].some((el) => {
+                const r = el.getBoundingClientRect();
+                const s = getComputedStyle(el);
+                return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+              }),
+              horizontalOverflow: pageWidth > viewportWidth + 1,
+              clippedActions: [...document.querySelectorAll("main button:not([disabled]), main a[href]")].filter((el) => {
+                const r = el.getBoundingClientRect();
+                const style = getComputedStyle(el);
+                if (!r.width || !r.height || style.visibility === "hidden" || style.display === "none") return false;
+                for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+                  const ps = getComputedStyle(parent);
+                  const pr = parent.getBoundingClientRect();
+                  const clipsX = ["hidden", "clip"].includes(ps.overflowX) && parent.scrollWidth <= parent.clientWidth + 1;
+                  const clipsY = ["hidden", "clip"].includes(ps.overflowY) && parent.scrollHeight <= parent.clientHeight + 1;
+                  if ((clipsX && (r.left < pr.left - 1 || r.right > pr.right + 1)) ||
+                      (clipsY && (r.top < pr.top - 1 || r.bottom > pr.bottom + 1))) return true;
+                }
+                return false;
+              }).length
             };
           });
-          check(`responsive ${theme} ${width}px ${route}: no page-level horizontal overflow`,
-            responsiveState.hasMain && !responsiveState.horizontalOverflow,
+          check(`responsive ${theme} ${width}px ${route}: main, heading/actions visible; no overflow or clipped actions`,
+            responsiveState.hasMain && responsiveState.hasHeading && responsiveState.hasVisibleAction &&
+              !responsiveState.horizontalOverflow && responsiveState.clippedActions === 0,
             JSON.stringify(responsiveState));
         }
       }

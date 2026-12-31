@@ -70,7 +70,6 @@ beforeEach(async () => {
 
 describe("волна 5, шаг 19: CRUD конфигурации CRM", () => {
   it("удаляет конфигурацию CRM только из активного Workspace и повторный DELETE идемпотентен", async () => {
-    const { crmConfigGet, crmConfigDelete } = await import("@/app/api/crm/config/route");
     writeCredentials({ version: 1, credentials: {}, crm: BITRIX } as never);
     const before = await crmConfigGet(new Request("http://x/api/crm/config"));
     expect((await before.json()).crm.webhookUrlMask).not.toContain("webhookcode");
