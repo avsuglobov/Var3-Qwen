@@ -25,7 +25,7 @@ function context(overrides = {}) {
   };
 }
 
-test("CORE workflow provisioning entrypoint exists and is invoked before both live PostgreSQL suites", () => {
+test("CORE workflow provisioning entrypoint exists and is invoked before all live PostgreSQL suites", () => {
   assert.equal(existsSync(entrypoint), true, "web/scripts/provision-postgres-test.mjs must resolve from the workflow working directory");
   assert.match(workflow, /run: node scripts\/provision-postgres-test\.mjs/g);
   assert.match(workflow, /run: npm run test:postgres-provisioning/g);
