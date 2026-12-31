@@ -196,7 +196,7 @@ export async function executeBooking(input: { date: string; time: string; name: 
     });
     leadId = lead.id;
     leadCreated = true;
-    void emitEvent("lead.created", {
+    await emitEvent("lead.created", {
       text: `Новый лид из онлайн-записи: ${name} (${input.date} ${input.time})`,
       payload: { leadId: lead.id, name, source: "booking" }
     });
