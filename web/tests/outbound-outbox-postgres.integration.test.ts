@@ -229,7 +229,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
       await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
     }
-  }, 120000);;
+  }, 120000);
 
   it("retries a temporary HTTP failure from PostgreSQL state with stable idempotency key", async () => {
     const fixture = await tenantFixture("retry");
@@ -319,7 +319,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
       await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
     }
-  }, 30000);;
+  }, 30000);
 
   it("processes parallel Tenant A/B rows in their own context and cancels delivery after revocation", async () => {
     const a = await tenantFixture("parallel-a");
@@ -404,7 +404,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
       await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
     }
-  }, 60000);;
+  }, 60000);
   it("routes Tenant event bus webhooks through a committed outbox row before fetch", async () => {
     const fixture = await tenantFixture("event-bus");
     const { writeEventsBlock } = await import("@/lib/server/secrets");
