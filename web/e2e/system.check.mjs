@@ -450,6 +450,17 @@ async function main() {
     check("Email поддержки не выдуман, база статей обозначена", supportText.includes("Email") && supportText.includes("Подключается на бэкенде") && supportText.includes("База статей"));
     const initial = await page.locator("[data-testid=help-msg-ai]").first().innerText();
     check("чат обучения: приветствие с «AI-сотрудника» (переименование «ИИ-»)", initial.includes("настроить AI-сотрудника") && !initial.includes("ИИ-"));
+    // Keep this UI contract test deterministic: simulate the documented no-provider 503
+    // instead of making a real network call to whichever LLM happens to be configured in CI.
+    let helpReplyRequests = 0;
+    await page.route("**/api/ai/reply", async (route) => {
+      helpReplyRequests += 1;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ code: "unavailable", message: "Ответы ИИ в разработке — подключите LLM-провайдера (Настройки → API, блок ai в secrets.json)" })
+      });
+    });
     await page.locator("[data-testid=help-input]").fill("какая цена тарифа?");
     await page.locator("[data-testid=help-send]").click();
     check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=help-msg-human]").count()) === 1);
@@ -459,8 +470,9 @@ async function main() {
     await page.waitForFunction(() => {
       const replies = [...document.querySelectorAll("[data-testid=help-msg-ai]")];
       return replies.length >= 2 && /в разработке/i.test(replies[replies.length - 1]?.textContent ?? "");
-    }, { timeout: 10000 });
+    }, { timeout: 5000 });
     check("этап 31: чат обучения показывает честную ошибку «в разработке» без демо-ответа", true);
+    check("чат обучения: UI использовал изолированный 503-контракт API (без реального LLM-вызова)", helpReplyRequests === 1);
     const before = await page.locator("[data-testid=help-msg-human]").count();
     await page.locator("[data-testid=help-send]").click();
     await page.waitForTimeout(300);
@@ -471,8 +483,9 @@ async function main() {
       const replies = [...document.querySelectorAll("[data-testid=help-msg-ai]")];
       const questions = document.querySelectorAll("[data-testid=help-msg-human]");
       return questions.length === 2 && replies.length >= 3 && /в разработке/i.test(replies[replies.length - 1]?.textContent ?? "");
-    }, { timeout: 10000 });
+    }, { timeout: 5000 });
     check("Enter отправляет; второй ответ чата также честно сообщает «в разработке»", true);
+    check("чат обучения: повторная отправка также обработана изолированным API-контрактом", helpReplyRequests === 2);
 
     // ================= этап 32: инвентарь «В разработке» — карточка «Статус функций» из реестра lib/wip.ts
     check("этап 32: «Статус функций» — обе группы на месте", (await page.locator("[data-testid=help-status-wip]").count()) === 1 && (await page.locator("[data-testid=help-status-setup]").count()) === 1);
