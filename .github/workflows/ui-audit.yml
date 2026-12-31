@@ -260,7 +260,7 @@ jobs:
         working-directory: web
         run: npm run e2e:a11y
 
-      - name: Viewer role, 403 and system browser regressions (blocking on PostgreSQL ${{ matrix.postgres }})
+      - name: System browser regressions (blocking on PostgreSQL ${{ matrix.postgres }})
         if: env.AUDIT_MODE == 'full'
         working-directory: web
         env:
