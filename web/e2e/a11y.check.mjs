@@ -769,12 +769,17 @@ async function main() {
                   // every clipping ancestor. Text ellipsis inside a fully visible button is
                   // not a clipped action: only loss of the control's own hit area counts.
                   let left = r.left, right = r.right, top = r.top, bottom = r.bottom;
+                  let scrollsX = false, scrollsY = false;
                   const clippers = [];
                   for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
                     const ps = getComputedStyle(parent);
                     const pr = parent.getBoundingClientRect();
-                    const clipsX = ["hidden", "clip"].includes(ps.overflowX);
-                    const clipsY = ["hidden", "clip"].includes(ps.overflowY);
+                    // A nested scrollport makes its off-screen content reachable; do not
+                    // misclassify the outer app shell's viewport clipping as a lost hit area.
+                    if (["auto", "scroll"].includes(ps.overflowX) && parent.scrollWidth > parent.clientWidth + 1) scrollsX = true;
+                    if (["auto", "scroll"].includes(ps.overflowY) && parent.scrollHeight > parent.clientHeight + 1) scrollsY = true;
+                    const clipsX = !scrollsX && ["hidden", "clip"].includes(ps.overflowX);
+                    const clipsY = !scrollsY && ["hidden", "clip"].includes(ps.overflowY);
                     if (clipsX || clipsY) {
                       const before = { left, right, top, bottom };
                       if (clipsX) { left = Math.max(left, pr.left); right = Math.min(right, pr.right); }
