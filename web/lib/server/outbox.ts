@@ -363,6 +363,21 @@ export async function runOutboxWorkerBatch(options: {
   return counts;
 }
 
+/** Durable schedule cursor: survives a crash after delivery ACK but before secrets.json status update. */
+export async function getLastDeliveredExportAt(): Promise<number | null> {
+  const driver = pgDriver();
+  await driver.whenReady();
+  const workspaceId = workspaceContext()?.workspaceId ?? DEFAULT_WORKSPACE_ID;
+  const result = await driver.query(
+    `SELECT (EXTRACT(EPOCH FROM MAX(delivered_at)) * 1000)::bigint AS last_sent_at
+       FROM outbound_delivery_outbox
+      WHERE workspace_id=$1 AND kind='export' AND status='delivered'`,
+    [workspaceId]
+  );
+  const value = result.rows[0]?.last_sent_at;
+  return value === null || value === undefined ? null : Number(value);
+}
+
 export async function getOutboxDeliveryStatus(id: string): Promise<OutboxDeliveryStatus | null> {
   const driver = pgDriver();
   await driver.whenReady();
