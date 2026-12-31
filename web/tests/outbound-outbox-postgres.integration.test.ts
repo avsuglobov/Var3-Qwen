@@ -354,6 +354,64 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     }
   }, 30000);
 
+
+  it("delivers parallel active Tenant A/B rows only with their own payload and idempotency identity", async () => {
+    const a = await tenantFixture("parallel-active-a");
+    const b = await tenantFixture("parallel-active-b");
+    const received: Array<{ key: string; body: string }> = [];
+    const receiver = await withReceiver((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        received.push({
+          key: String(req.headers["idempotency-key"] ?? ""),
+          body: Buffer.concat(chunks).toString("utf8")
+        });
+        res.writeHead(200).end("ok");
+      });
+    });
+    try {
+      const aKey = randomUUID();
+      const bKey = randomUUID();
+      const aRow = await enqueueFor(a, {
+        destination: receiver.url + "/tenant-a",
+        payload: { tenant: "A", marker: "only-tenant-a", eventId: aKey },
+        idempotencyKey: aKey,
+        secret: "tenant-a-secret"
+      });
+      const bRow = await enqueueFor(b, {
+        destination: receiver.url + "/tenant-b",
+        payload: { tenant: "B", marker: "only-tenant-b", eventId: bKey },
+        idempotencyKey: bKey,
+        secret: "tenant-b-secret"
+      });
+      // No request Tenant ALS context: the worker must reconstruct each row's own identity.
+      const result = await workerBatch({ limit: 2 });
+      expect(result).toMatchObject({ claimed: 2, delivered: 2, cancelled: 0 });
+      expect(received).toHaveLength(2);
+      const aRequest = received.find(item => item.key === aKey);
+      const bRequest = received.find(item => item.key === bKey);
+      expect(aRequest?.body).toContain("only-tenant-a");
+      expect(aRequest?.body).not.toContain("only-tenant-b");
+      expect(bRequest?.body).toContain("only-tenant-b");
+      expect(bRequest?.body).not.toContain("only-tenant-a");
+      const statuses = await pool.query(
+        "SELECT id,status FROM outbound_delivery_outbox WHERE id=ANY($1::uuid[]) ORDER BY id",
+        [[aRow.id, bRow.id]]
+      );
+      expect(statuses.rows).toHaveLength(2);
+      expect(statuses.rows.every(row => row.status === "delivered")).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => receiver.server.close(() => resolve()));
+      for (const fixture of [a, b]) {
+        await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+        await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+        await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+        await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+      }
+    }
+  });
+
   it("processes parallel Tenant A/B rows in their own context and cancels delivery after revocation", async () => {
     const a = await tenantFixture("parallel-a");
     const b = await tenantFixture("parallel-b");
