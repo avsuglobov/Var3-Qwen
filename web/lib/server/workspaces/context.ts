@@ -33,7 +33,16 @@ export interface WorkspaceRequestContext {
   actorType?: "member" | "public_widget_anonymous" | "public_route_anonymous" | "system_worker";
 }
 
-const als = new AsyncLocalStorage<WorkspaceRequestContext>();
+// Next.js may evaluate server modules in more than one route bundle within the same
+// Node process. A module-local ALS instance then splits the request boundary from the
+// storage bundle: auth sees the selected Workspace while store/storage silently fall
+// back to "default". Keep one process-wide ALS instance so every server bundle shares
+// the exact same request context.
+const workspaceContextGlobal = globalThis as typeof globalThis & {
+  __aiwsWorkspaceAsyncLocalStorage?: AsyncLocalStorage<WorkspaceRequestContext>;
+};
+const als = workspaceContextGlobal.__aiwsWorkspaceAsyncLocalStorage ??=
+  new AsyncLocalStorage<WorkspaceRequestContext>();
 
 /** Контекст текущего запроса; null — вне запроса (планировщики без runWithWorkspace, тесты). */
 export function workspaceContext(): WorkspaceRequestContext | null {
