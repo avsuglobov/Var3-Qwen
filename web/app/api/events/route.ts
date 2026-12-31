@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { EVENT_CODES, EVENT_DEFS, notificationVisibleTo, type EventCode } from "@/lib/server/events/bus";
-import { withTenantWorkspace, sessionRole, apiContextOf } from "@/lib/server/auth";
+import { withTenantWorkspace, guardTenantApi, sessionRole, apiContextOf } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 
