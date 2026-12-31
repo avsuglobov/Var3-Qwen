@@ -119,6 +119,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       "node_modules/vitest/vitest.mjs",
       "run",
       "--pool=forks",
+      "--poolOptions.forks.singleFork",
       "--no-file-parallelism",
       "tests/outbox-worker-child.integration.test.ts"
     ], {
