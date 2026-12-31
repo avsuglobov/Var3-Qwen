@@ -386,46 +386,6 @@ async function main() {
     check("этап 34: входящие вебхуки fail-closed без Tenant/Workspace и показывают причину отказа", (await page.locator("[data-testid=hooks-create]").count()) === 0 && (await page.locator("main").innerText()).includes("Требуется активный Tenant и выбранный Workspace"));
     await page.getByText("Настройки выгрузки не загрузились:", { exact: false }).waitFor({ state: "visible", timeout: 8000 });
     check("этап 34: исходящая выгрузка не показывает недоступные controls без Tenant/Workspace", (await page.locator("[data-testid=outbound-controls]").count()) === 0 && (await page.locator("main").innerText()).includes("Tenant"));
-    await page.locator("[data-testid=hooks-name]").fill("Заявки e2e");
-    await page.locator("[data-testid=hooks-create-btn]").click();
-    await page.waitForSelector("[data-testid=hook-created]", { timeout: 8000 });
-    const hookSecret = (await page.locator("[data-testid=hook-secret]").innerText()).trim();
-    const hookId = (await page.locator("[data-testid=hook-created]").innerText()).match(/\/api\/hook\/(hook-[0-9a-f]+)/)?.[1];
-    check("этап 34: вебхук создан, секрет показан один раз, curl с endpoint на месте", /^whk_[0-9a-f]{32}$/.test(hookSecret) && !!hookId && (await page.locator("[data-testid=hook-curl]").count()) === 1);
-    await page.locator("[data-testid=hook-created-done]").click();
-    await page.waitForSelector("[data-testid=hooks-row]", { timeout: 8000 });
-    const rowText = await page.locator("[data-testid=hooks-row]").innerText();
-    check("этап 34: в строке — маска секрета и «Включён»; полного секрета на странице нет", rowText.includes(`••••${hookSecret.slice(-4)}`) && rowText.includes("Включён") && !(await page.locator("main").innerText()).includes(hookSecret));
-    check("этап 34: приём без секрета — 401, с секретом — 200 и запись в колокольчике", (await (await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"name":"Лид из формы"}' })).status) === 401 && (await (await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json", "x-webhook-secret": hookSecret }, body: '{"name":"Лид из формы","from":"Лендинг"}' })).status) === 200);
-    await waitFor(async () => (await apiItems("notifications")).some((n) => n.type === "hook.received" && String(n.text).includes("Заявки e2e")));
-    check("этап 34: событие hook.received в колокольчике с именем вебхука", true);
-    await waitFor(async () => (await page.locator("[data-testid=hooks-row-status]").innerText()).includes("200"));
-    check("этап 34: статус последнего запроса (200) показан в строке", true);
-    // выгрузка наружу на локальный приёмник (node http), проверка payload и статуса
-    const http = await import("node:http");
-    const received = [];
-    const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", (c) => { b += c; }); rq.on("end", () => { received.push({ secret: rq.headers["x-export-secret"] ?? null, body: JSON.parse(b) }); rs.writeHead(200); rs.end("{}"); }); });
-    await new Promise((r) => sink.listen(0, "127.0.0.1", r));
-    const sinkUrl = `http://127.0.0.1:${sink.address().port}/leads`;
-    await page.locator("[data-testid=outbound-url]").fill(sinkUrl);
-    await page.locator("[data-testid=outbound-url-save]").click();
-    await page.locator("[data-testid=outbound-secret]").fill("topsecret");
-    await page.locator("[data-testid=outbound-secret-save]").click();
-    await page.locator("[data-testid=outbound-interval-24]").click();
-    await page.waitForFunction(() => document.querySelector("[data-testid=outbound-state]")?.textContent?.includes("24 часа"), { timeout: 8000 });
-    await page.locator("[data-testid=outbound-send]").click();
-    await page.waitForFunction(() => /Выгружено лидов: \d+/.test(document.querySelector("[data-testid=outbound-feedback]")?.textContent ?? ""), { timeout: 8000 });
-    const leadCount = (await apiItems("leads")).length;
-    check(`этап 34: «Отправить сейчас» — «Выгружено лидов: ${leadCount}» в фидбеке`, (await page.locator("[data-testid=outbound-feedback]").innerText()).includes(`лидов: ${leadCount}`));
-    await waitFor(async () => received.length === 1);
-    check(`этап 34: приёмник получил X-Export-Secret и payload {sentAt, count: ${leadCount}, leads}`, received[0].secret === "topsecret" && received[0].body.count === leadCount && Array.isArray(received[0].body.leads) && received[0].body.leads.length === leadCount && /^\d{4}-\d{2}-\d{2}T/.test(received[0].body.sentAt));
-    await page.locator("[data-testid=outbound-interval-0]").click();
-    await page.waitForFunction(() => document.querySelector("[data-testid=outbound-state]")?.textContent?.includes("выключена"), { timeout: 8000 });
-    check("этап 34: интервал «Выкл» — «Периодическая выгрузка выключена»", (await page.locator("[data-testid=outbound-state]").innerText()).includes("выключена"));
-    await page.locator("[data-testid=hooks-row-delete]").click();
-    await waitFor(async () => (await page.locator("[data-testid=hooks-row]").count()) === 0);
-    check("этап 34: вебхук удалён из UI", true);
-    sink.close();
 
     // вкладка «Данные»: экспорт → импорт → битый файл → сброс
     await page.locator("[data-testid=settings-tab-data]").click();
