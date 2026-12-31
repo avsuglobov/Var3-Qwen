@@ -460,7 +460,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     }
   }, 15_000);
 
-  it("recovers export delivery after a fresh sender crashes between receiver acceptance and PostgreSQL ACK", async () => {
+  it("recovers export delivery after startup and after a sender crash before PostgreSQL ACK", async () => {
     const fixture = await tenantFixture("export");
     const keys: string[] = [];
     const sideEffects = new Set<string>();
@@ -473,6 +473,22 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       res.writeHead(200).end();
     });
     try {
+      // Case 1: the row is committed by the original process, then a fresh process starts
+      // and the startup poller delivers it before any prior sender attempt.
+      const firstExportId = randomUUID();
+      const first = await enqueueFor(fixture, {
+        kind: "export",
+        destination: receiver.url,
+        secret: "export-secret",
+        payload: { exportId: firstExportId, count: 1, leads: [{ id: "synthetic-lead-before-restart" }] },
+        idempotencyKey: firstExportId
+      });
+      expect((await pool.query("SELECT status FROM outbound_delivery_outbox WHERE id=$1", [first.id])).rows[0].status).toBe("pending");
+      runFreshSender(false, fixture, first.id);
+      expect((await pool.query("SELECT status,attempts FROM outbound_delivery_outbox WHERE id=$1", [first.id])).rows[0])
+        .toMatchObject({ status: "delivered", attempts: 1 });
+
+      // Case 2: a second fresh sender is killed after receiver acceptance but before its DB ACK.
       const exportId = randomUUID();
       const queued = await enqueueFor(fixture, {
         kind: "export",
@@ -481,8 +497,6 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         payload: { exportId, count: 2, leads: [{ id: "synthetic-lead-a" }, { id: "synthetic-lead-b" }] },
         idempotencyKey: exportId
       });
-      expect((await pool.query("SELECT status FROM outbound_delivery_outbox WHERE id=$1", [queued.id])).rows[0].status).toBe("pending");
-
       let crashStatus = 0;
       try {
         runFreshSender(true, fixture, queued.id);
@@ -496,7 +510,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       );
       expect(crashed.rows[0]).toMatchObject({ status: "processing", attempts: 1 });
       expect(crashed.rows[0].lease_owner).toBeTruthy();
-      expect(calls).toBe(1);
+      expect(calls).toBe(2);
 
       await pool.query(
         "UPDATE outbound_delivery_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
@@ -505,9 +519,9 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       runFreshSender(false, fixture, queued.id);
       expect((await pool.query("SELECT status,attempts FROM outbound_delivery_outbox WHERE id=$1", [queued.id])).rows[0])
         .toMatchObject({ status: "delivered", attempts: 2 });
-      expect(calls).toBe(2);
-      expect(keys).toEqual([exportId, exportId]);
-      expect(sideEffects.size).toBe(1);
+      expect(calls).toBe(3);
+      expect(keys).toEqual([firstExportId, exportId, exportId]);
+      expect(sideEffects.size).toBe(2);
       const { getLastDeliveredExportAt } = await import("@/lib/server/outbox");
       const durableCursor = await runWithWorkspace(fixture.workspaceId, () => getLastDeliveredExportAt(), {
         userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
