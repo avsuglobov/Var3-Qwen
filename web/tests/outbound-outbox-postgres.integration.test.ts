@@ -460,13 +460,16 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     }
   }, 15_000);
 
-  it("uses the same durable restart path for export payloads", async () => {
+  it("recovers export delivery after a fresh sender crashes between receiver acceptance and PostgreSQL ACK", async () => {
     const fixture = await tenantFixture("export");
     const keys: string[] = [];
+    const sideEffects = new Set<string>();
     let calls = 0;
-    const receiver = await withReceiver((_req, res) => {
+    const receiver = await withReceiver((req, res) => {
       calls += 1;
-      keys.push(String(_req.headers["idempotency-key"] ?? ""));
+      const key = String(req.headers["idempotency-key"] ?? "");
+      keys.push(key);
+      sideEffects.add(key);
       res.writeHead(200).end();
     });
     try {
@@ -479,11 +482,32 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         idempotencyKey: exportId
       });
       expect((await pool.query("SELECT status FROM outbound_delivery_outbox WHERE id=$1", [queued.id])).rows[0].status).toBe("pending");
+
+      let crashStatus = 0;
+      try {
+        runFreshSender(true, fixture, queued.id);
+      } catch (error) {
+        crashStatus = Number((error as { status?: number }).status ?? 0);
+      }
+      expect(crashStatus).not.toBe(0);
+      const crashed = await pool.query(
+        "SELECT status, attempts, lease_owner FROM outbound_delivery_outbox WHERE id=$1",
+        [queued.id]
+      );
+      expect(crashed.rows[0]).toMatchObject({ status: "processing", attempts: 1 });
+      expect(crashed.rows[0].lease_owner).toBeTruthy();
+      expect(calls).toBe(1);
+
+      await pool.query(
+        "UPDATE outbound_delivery_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
+        [queued.id]
+      );
       runFreshSender(false, fixture, queued.id);
       expect((await pool.query("SELECT status,attempts FROM outbound_delivery_outbox WHERE id=$1", [queued.id])).rows[0])
-        .toMatchObject({ status: "delivered", attempts: 1 });
-      expect(calls).toBe(1);
-      expect(keys).toEqual([exportId]);
+        .toMatchObject({ status: "delivered", attempts: 2 });
+      expect(calls).toBe(2);
+      expect(keys).toEqual([exportId, exportId]);
+      expect(sideEffects.size).toBe(1);
       const { getLastDeliveredExportAt } = await import("@/lib/server/outbox");
       const durableCursor = await runWithWorkspace(fixture.workspaceId, () => getLastDeliveredExportAt(), {
         userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
@@ -496,7 +520,9 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
       await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
     }
-  }, 60000);
+  }, 120_000);
+
+
   it("routes Tenant event bus webhooks through a committed outbox row before fetch", async () => {
     const fixture = await tenantFixture("event-bus");
     const { writeEventsBlock } = await import("@/lib/server/secrets");
