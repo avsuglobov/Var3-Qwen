@@ -213,7 +213,6 @@ export function ConversationsView() {
                   </p>
                 ) : null}
                 </div>
-              </div>
             ) : selectedEmail ? (
               <MailDetail key={selectedEmail.id} email={selectedEmail} onBack={() => setPane("list")} />
             ) : selectedTg ? (
