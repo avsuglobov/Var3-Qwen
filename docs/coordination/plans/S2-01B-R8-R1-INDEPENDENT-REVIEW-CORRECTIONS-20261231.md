@@ -184,7 +184,7 @@ Priority definitions:
 | R8-29 RLS/application authorization parity | P0 | Every tenant-scoped data path | Required on PG16 + PG17 |
 | R8-30 Rollback with backlog/in-flight operations | P0 | Every staged rollout with durable events or operations | Required before production rollout |
 
-**Priority totals:** 23 P0 entries and 7 P1 entries in the table when conditional P0 tests are counted at their applicable topology. P0 tests R8-14/R8-15 are mutually conditional by selected topology; R8-21/R8-22/R8-23/R8-27 have feature-specific applicability. No test may be waived solely because it is inconvenient.
+**Priority totals:** 25 P0 entries (including conditional P0 entries when their feature/topology applies) and 5 P1 entries. P0 tests R8-14/R8-15 are mutually conditional by selected topology; R8-21/R8-22/R8-23/R8-27 have feature-specific applicability. No test may be waived solely because it is inconvenient.
 
 ### 4.1 Additional revocation test overlay
 
