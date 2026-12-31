@@ -149,7 +149,8 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
         [workspaceId, input.kind, input.idempotencyKey, input.hash]
       );
       if (sameKey.rows[0]) {
-        if (String(sameKey.rows[0].payload_hash) !== payloadHash || (sameKey.rows[0].secret_hash == null ? null : String(sameKey.rows[0].secret_hash)) !== secretHash) {
+        const storedSecretHash = sameKey.rows[0].secret_hash === null || sameKey.rows[0].secret_hash === undefined ? null : String(sameKey.rows[0].secret_hash);
+        if (String(sameKey.rows[0].payload_hash) !== payloadHash || storedSecretHash !== secretHash) {
           throw new Error("Outbox idempotency key was reused with a different payload");
         }
         results.push({ id: String(sameKey.rows[0].id), status: String(sameKey.rows[0].status) as OutboxStatus });
@@ -281,6 +282,7 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
         method: "POST",
         headers,
         body: rawBody,
+        redirect: "error",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       });
     } catch (error) {
@@ -289,8 +291,10 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
     if (!response.ok) {
       const retryable = response.status === 408 || response.status === 425 ||
         response.status === 429 || response.status >= 500;
+      await response.body?.cancel().catch(() => undefined);
       throw new OutboxDeliveryError(`Outbound receiver returned HTTP ${response.status}`, retryable);
     }
+    await response.body?.cancel().catch(() => undefined);
   }, context);
 
   // The HTTP receiver may have accepted the request immediately before a process crash.
