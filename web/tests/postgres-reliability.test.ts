@@ -108,6 +108,13 @@ describe("ошибки записи и телеметрия (закрытый TC
     expect(isRetryableWriteError({ code: "40001", message: "could not serialize access" })).toBe(true);
     expect(isRetryableWriteError({ code: "40P01", message: "deadlock detected" })).toBe(true);
     expect(isRetryableWriteError({ code: "57P03", message: "could not connect" })).toBe(true);
+    // PostgreSQL 55000 is retryable only for the explicit ALLOW_CONNECTIONS outage;
+    // other object_not_in_prerequisite_state errors remain non-retryable.
+    expect(isRetryableWriteError({
+      code: "55000",
+      message: 'database "aiws_test" is not currently accepting connections'
+    })).toBe(true);
+    expect(isRetryableWriteError({ code: "55000", message: "object is in an invalid state" })).toBe(false);
     // НЕ временные: ограничения, некорректные данные, конфигурация — повторов нет.
     expect(isRetryableWriteError({ code: "23505", message: "duplicate key value" })).toBe(false);
     expect(isRetryableWriteError({ code: "23503", message: "foreign key violation" })).toBe(false);
