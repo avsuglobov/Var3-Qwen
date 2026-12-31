@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { createServer, type Server } from "node:http";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,28 +114,39 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     return { server, url: `http://127.0.0.1:${address.port}` };
   }
 
-  function runFreshSender(mode: "normal" | "crash-before-send" | "crash-after-send", fixture: { tenantId: string; workspaceId: string }, deliveryId: string): void {
-    execFileSync(process.execPath, [
-      "node_modules/vitest/vitest.mjs",
-      "run",
-      "--pool=forks",
-      "--maxWorkers=1",
-      "--no-file-parallelism",
-      "tests/outbox-worker-child.integration.test.ts"
-    ], {
-      cwd: process.cwd(),
-      encoding: "utf8",
-      timeout: 60_000,
-      stdio: "pipe",
-      env: {
-        ...process.env,
-        AIWS_OUTBOX_CHILD_PROCESS: "1",
-        AIWS_OUTBOX_WORKSPACE: fixture.workspaceId,
-        AIWS_OUTBOX_TENANT: fixture.tenantId,
-        AIWS_OUTBOX_DELIVERY: deliveryId,
-        AIWS_OUTBOX_CRASH_AFTER_SEND: mode === "crash-after-send" ? "1" : "0",
-        AIWS_OUTBOX_EXIT_BEFORE_SEND: mode === "crash-before-send" ? "1" : "0"
-      }
+  function runFreshSender(mode: "normal" | "crash-before-send" | "crash-after-send", fixture: { tenantId: string; workspaceId: string }, deliveryId: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      // Keep the parent event loop alive: the local HTTP receiver is hosted by this
+      // process and must accept requests while the isolated sender runs.
+      execFile(process.execPath, [
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--pool=forks",
+        "--maxWorkers=1",
+        "--no-file-parallelism",
+        "tests/outbox-worker-child.integration.test.ts"
+      ], {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        timeout: 60_000,
+        maxBuffer: 10 * 1024 * 1024,
+        env: {
+          ...process.env,
+          AIWS_OUTBOX_CHILD_PROCESS: "1",
+          AIWS_OUTBOX_WORKSPACE: fixture.workspaceId,
+          AIWS_OUTBOX_TENANT: fixture.tenantId,
+          AIWS_OUTBOX_DELIVERY: deliveryId,
+          AIWS_OUTBOX_CRASH_AFTER_SEND: mode === "crash-after-send" ? "1" : "0",
+          AIWS_OUTBOX_EXIT_BEFORE_SEND: mode === "crash-before-send" ? "1" : "0"
+        }
+      }, (error) => {
+        if (!error) {
+          resolve();
+          return;
+        }
+        const status = typeof error.code === "number" ? error.code : 1;
+        reject(Object.assign(error, { status }));
+      });
     });
   }
 
@@ -250,7 +261,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       // before its PostgreSQL delivered/ACK update. This is the ambiguous HTTP-success crash window.
       let crashStatus = 0;
       try {
-        runFreshSender("crash-before-send", fixture, queued.id);
+        await runFreshSender("crash-before-send", fixture, queued.id);
       } catch (error) {
         crashStatus = Number((error as { status?: number }).status ?? 0);
       }
@@ -261,7 +272,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
 
       // A new sender claims the same persisted row, sends it, and then dies before DB ACK.
       crashStatus = 0;
-      try { runFreshSender("crash-after-send", fixture, queued.id); }
+      try { await runFreshSender("crash-after-send", fixture, queued.id); }
       catch (error) { crashStatus = Number((error as { status?: number }).status ?? 0); }
       expect(crashStatus).not.toBe(0);
       const crashed = await pool.query(
@@ -277,7 +288,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         "UPDATE outbound_delivery_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
         [queued.id]
       );
-      runFreshSender("normal", fixture, queued.id);
+      await runFreshSender("normal", fixture, queued.id);
       const delivered = await pool.query(
         "SELECT status, attempts, delivered_at, payload_ciphertext, destination_ciphertext, secret_ciphertext FROM outbound_delivery_outbox WHERE id=$1",
         [queued.id]
