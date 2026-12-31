@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { isAuthError, useAuthStatus, useBootstrapAdmin, useLogin } from "@/lib/api/hooks";
 
-const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+const FIELD = "h-11 min-h-11 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 /** Режим гейта: «open» — приложение открыто (демо и e2e), «login» — вход по логину/паролю,
  *  «pin» — миграционный вход по PIN, «setup» — первичная настройка (этап 2, fail-closed:
@@ -146,7 +146,7 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | 
             </p>
           ) : null}
           <Button
-            className="w-full"
+            className="h-11 min-h-11 w-full"
             disabled={busy || (mode === "pin" ? pin.length < 4 : login.length === 0 || password.length === 0)}
             onClick={submit}
             data-testid="auth-submit"
@@ -259,7 +259,7 @@ function SetupGateScreen() {
             </p>
           ) : null}
           <Button
-            className="w-full"
+            className="h-11 min-h-11 w-full"
             disabled={busy || login.length === 0 || password.length === 0 || password2.length === 0}
             onClick={submit}
             data-testid="setup-submit"

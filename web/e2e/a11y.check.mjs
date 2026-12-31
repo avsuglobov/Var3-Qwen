@@ -74,6 +74,19 @@ async function main() {
   }
   await page.getByTestId("command-palette-trigger").waitFor({ state: "visible", timeout: 10000 });
 
+  // Guest auth gate uses the same touch-target contract for login and first-run bootstrap forms.
+  const guestCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const guestPage = await guestCtx.newPage();
+  await guestPage.goto(`${BASE}/overview`, { waitUntil: "networkidle" });
+  await guestPage.locator('[data-testid="auth-gate"]').waitFor({ state: "visible", timeout: 10000 });
+  const guestAuthTargets = await guestPage.locator('[data-testid="auth-login"], [data-testid="auth-password"], [data-testid="auth-submit"]').evaluateAll((els) => els.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return { id: el.getAttribute("data-testid"), height: Math.round(rect.height), name: el.getAttribute("aria-label") || el.innerText?.trim() || el.getAttribute("placeholder") || "" };
+  }));
+  check("auth gate: поля входа и submit ≥44px, имеют доступные имена", guestAuthTargets.length === 3 &&
+    guestAuthTargets.every((item) => item.height >= 44 && item.name.length > 0), JSON.stringify(guestAuthTargets));
+  await guestCtx.close();
+
   // ---------- axe: все разделы × обе темы
   const bad = {};
   for (const theme of ["light", "dark"]) {
@@ -735,6 +748,10 @@ async function main() {
       }
     }
 
+    await page.goto(`${BASE}/no-such-page-000`, { waitUntil: "networkidle" });
+    const notFoundLink = page.getByRole("link", { name: "К обзору" });
+    const notFoundBox = await notFoundLink.boundingBox();
+    check("404: ссылка возврата к обзору имеет target ≥44px", !!notFoundBox && notFoundBox.height >= 44, JSON.stringify(notFoundBox));
     await browser.close();
     stopServer(server); // process.exit ниже не даст выполниться finally — гасим сервер явно
     process.exit(done("a11y.check"));
