@@ -455,7 +455,10 @@ async function shot(page, opts) {
 }
 
 async function gotoSection(page, id) {
-  await page.goto(`${BASE}/${id}`, { waitUntil: "networkidle", timeout: 20000 }).catch(() => {});
+  const response = await page.goto(`${BASE}/${id}`, { waitUntil: "networkidle", timeout: 20000 });
+  if (!response || !response.ok()) {
+    throw new Error(`audit navigation failed for /${id}: HTTP ${response?.status() ?? "no response"}`);
+  }
 }
 
 /* ---------- POST-обработка вынесена в audit-post.mjs ---------- */
