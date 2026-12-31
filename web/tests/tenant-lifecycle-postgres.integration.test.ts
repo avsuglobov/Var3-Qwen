@@ -270,7 +270,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       await expect(runWithWorkspace(workspaceId, () => postOutboundExport(url, undefined, { count: 1, leads: [] }), workerContext()))
         .rejects.toThrow("durable outbox");
       await expect(runWithWorkspace(workspaceId, () => deliverWebhooks([url], { code: "lead.created", title: "fixture", text: "direct", at: Date.now() }), workerContext()))
-        .rejects.toThrow("durable PostgreSQL outbox");
+        .rejects.toThrow("PostgreSQL webhook delivery must use the durable outbox");
       expect(received).toBe(0);
 
       await runWithWorkspace(workspaceId, async () => {
