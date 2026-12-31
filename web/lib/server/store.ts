@@ -100,7 +100,7 @@ function withFaults(storage: StorageLike, faults: Faults, searchSync: (snapshotT
     },
     setItem: (k, v) => {
       storage.setItem(k, v);
-      if (k === STORAGE_KEY) searchSync(v);
+      if (k === STORAGE_KEY || k.startsWith(`${STORAGE_KEY}@@ws:`)) searchSync(v);
     },
     removeItem: (k) => storage.removeItem(k)
   };
