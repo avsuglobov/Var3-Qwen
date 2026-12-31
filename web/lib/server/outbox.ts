@@ -338,9 +338,8 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
           (secret ? fingerprintValue(`${row.tenant_id ?? ""}\\0${row.workspace_id}\\0${secret}`) : null) !== row.secret_hash) {
         throw new OutboxDeliveryError("Outbox integrity fingerprint mismatch", false);
       }
-      let payload: unknown;
       try {
-        payload = JSON.parse(rawBody) as unknown;
+        JSON.parse(rawBody);
       } catch {
         throw new OutboxDeliveryError("Outbox payload is not valid JSON", false);
       }
