@@ -29,7 +29,7 @@ import {
 
 /** Integration run journal is manager/admin-only; open demo mode is the legacy admin context. */
 export function canReadIntegrationRuns(role: UserRole | null | undefined, authMode?: string): boolean {
-  return authMode === "open" || role === "admin" || role === "manager";
+  return role !== "viewer" && (authMode === "open" || role === "admin" || role === "manager");
 }
 
 
