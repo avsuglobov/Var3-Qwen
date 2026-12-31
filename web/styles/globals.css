@@ -386,6 +386,7 @@ code, pre, [data-key] { font-family: var(--font-data); }
   [role="tab"],
   [role="menuitem"],
   [role="checkbox"],
+  [role="switch"],
   [role="combobox"],
   select,
   input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),
@@ -398,7 +399,7 @@ code, pre, [data-key] { font-family: var(--font-data); }
   display: inline-flex;
   align-items: center;
 }
-:where(label:has(> input[type="checkbox"]), label:has(> input[type="radio"])) {
+:where(label:has(input[type="checkbox"]), label:has(input[type="radio"])) {
   min-inline-size: var(--control-touch-target);
   min-block-size: var(--control-touch-target);
 }
