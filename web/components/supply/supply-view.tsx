@@ -52,6 +52,7 @@ export function SupplyView() {
         <Card soft>
           <CardContent>
             <div tabIndex={0} role="region" aria-label="Запросы поставщикам: горизонтальная таблица" className="min-w-0 overflow-x-auto">
+              <p className="mb-2 text-xs text-muted-foreground sm:hidden">Прокрутите таблицу по горизонтали; первый столбец закреплён.</p>
               <table className="w-full min-w-[520px] text-left text-sm" data-testid="supply-requests">
                 <thead>
                   <tr className="border-b border-border text-[13px] text-muted-foreground">

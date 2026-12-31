@@ -135,6 +135,7 @@ export function StorageView() {
         <Card soft>
           <CardContent>
             <div tabIndex={0} role="region" aria-label="Источники знаний: горизонтальная таблица" className="min-w-0 overflow-x-auto">
+              <p className="mb-2 text-xs text-muted-foreground sm:hidden">Прокрутите таблицу по горизонтали; название источника закреплено.</p>
               <table className="w-full min-w-[620px] text-left text-sm" data-testid="storage-table">
                 <thead>
                   <tr className="border-b border-border text-[13px] text-muted-foreground">
