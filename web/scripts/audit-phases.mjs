@@ -671,9 +671,17 @@ async function phaseP5() {
   {
     const page = await newPage(browser);
     await adminSession(page);
-    await page.evaluate(async () => {
-      await fetch("/api/billing/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: "4111 1111 1111 1111", nHolder: "TEST HOLDER" }) });
+    const billingSettingsFixture = await page.evaluate(async () => {
+      const response = await fetch("/api/billing/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cardNumber: "4111 1111 1111 1111", cardHolder: "TEST HOLDER" })
+      });
+      const body = await response.json().catch(() => null);
+      return { status: response.status, ok: response.ok, error: body?.error ?? body?.message ?? null };
     });
+    check("P5 billing: fixture follows /api/billing/settings contract", billingSettingsFixture.status === 200 && billingSettingsFixture.ok,
+      JSON.stringify(billingSettingsFixture));
     // три счёта: sent, claimed, paid
     const invoiceSetup = await page.evaluate(async () => {
       const created = [];
