@@ -83,6 +83,7 @@ test("accepts every registered isolated harness job/suite pair with explicit mat
   const pairs = [
     ["tenant-postgres", "postgres-tenancy"],
     ["txcore-cluster", "txcore-postgres"],
+    ["outbound-outbox-postgres", "tenant-lifecycle"],
     ...["postgres-tenancy", "postgres-reliability", "postgres-migrations-concurrency", "postgres-blob-gc",
       "tac-keys", "saas-schema-bootstrap", "saas-foundation", "tenant-lifecycle",
       "saas-ai-credit-runtime", "saas-commercial-runtime"].map((suite) => ["postgres-safe-harness", suite]),
