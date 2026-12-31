@@ -35,9 +35,13 @@ export function buildExportPayload(leads: readonly Lead[], sentAt = new Date()):
 /** POST выгрузки в приёмник; возвращает число отправленных лидов или бросает понятную ошибку.
  *  Волна 6 (Шаг 22): заданный secret — HMAC-подпись тела (X-AIWS-Timestamp/X-AIWS-Signature). */
 export async function postOutboundExport(url: string, secret: string | undefined, payload: unknown, fetchImpl: typeof fetch = fetch): Promise<number> {
+  if (getServerStore().driver.name === "postgres") {
+    if (workspaceContext()?.tenantId) await assertTenantSideEffectAllowed();
+    throw new Error("PostgreSQL export delivery must use the durable outbox");
+  }
   if (workspaceContext()?.tenantId) {
     await assertTenantSideEffectAllowed();
-    throw new Error("Tenant export delivery must use the durable PostgreSQL outbox");
+    throw new Error("Tenant export delivery requires PostgreSQL durable outbox");
   }
   const exportId =
     payload && typeof payload === "object" && typeof (payload as { exportId?: unknown }).exportId === "string"
