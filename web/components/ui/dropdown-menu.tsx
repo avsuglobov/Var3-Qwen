@@ -33,7 +33,7 @@ export const DropdownMenuItem = React.forwardRef<HTMLDivElement, React.Component
   return (
     <DropdownMenuPrimitive.Item
       ref={ref}
-      className={cn("relative flex min-h-11 sm:min-h-8 cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted", className)}
+      className={cn("relative flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted", className)}
       {...props}
     />
   );
@@ -43,7 +43,7 @@ export const DropdownMenuRadioItem = React.forwardRef<HTMLDivElement, React.Comp
   return (
     <DropdownMenuPrimitive.RadioItem
       ref={ref}
-      className={cn("relative flex min-h-11 sm:min-h-8 cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none data-[highlighted]:bg-muted", className)}
+      className={cn("relative flex min-h-11 cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none data-[highlighted]:bg-muted", className)}
       {...props}
     >
       <span className="absolute left-2 flex size-4 items-center justify-center">

@@ -44,7 +44,7 @@ export function SidebarCreate({ collapsed = false }: { collapsed?: boolean }) {
     <div className="flex items-center px-3 pt-3" data-testid="nav-create-row">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="default" className="h-9 min-w-0 flex-1" data-testid="nav-create">
+          <Button variant="default" className="h-11 min-h-11 min-w-0 flex-1" data-testid="nav-create">
             <Plus aria-hidden />
             {ru.sidebar.create}
           </Button>
