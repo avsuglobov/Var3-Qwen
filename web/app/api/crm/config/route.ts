@@ -1,5 +1,5 @@
 import { guardTenantApi } from "@/lib/server/auth";
-import { maskSecret, readCrmBlock, writeCrmBlock } from "@/lib/server/secrets";
+import { deleteCrmBlock, maskSecret, readCrmBlock, writeCrmBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { crmBlockSchema } from "@/lib/integrations/types";
@@ -47,6 +47,26 @@ export async function GET(req: Request): Promise<Response> {
   const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   return Response.json({ crm: crmView() });
+}
+
+export async function DELETE(req: Request): Promise<Response> {
+  const denied = await guardTenantApi(req, "admin");
+  if (denied) return denied;
+  try {
+    const previous = readCrmBlock();
+    if (!previous) return Response.json({ configured: false, crm: null });
+    deleteCrmBlock();
+    logAudit({
+      action: "integration.keys.delete",
+      targetType: "crm",
+      targetId: previous.provider,
+      summary: "Конфигурация CRM удалена из активного Workspace",
+      req
+    });
+    return Response.json({ configured: false, crm: null });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }
 
 export async function PUT(req: Request): Promise<Response> {

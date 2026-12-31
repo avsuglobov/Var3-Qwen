@@ -12,7 +12,7 @@ import { writeCredentials, readCredentials } from "@/lib/server/secrets";
 import { createWorkspace } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { getServerStore } from "@/lib/server/store";
-import { PUT as crmConfigPut } from "@/app/api/crm/config/route";
+import { DELETE as crmConfigDelete, GET as crmConfigGet, PUT as crmConfigPut } from "@/app/api/crm/config/route";
 
 /**
  * Волна 5, Шаг 19: интеграция с AmoCRM и Bitrix24 (CRM-шлюз lib/crm).
@@ -66,6 +66,23 @@ beforeEach(async () => {
   writeCredentials({ version: 1, credentials: {} }); // открытый режим: guardApi пропускает
   fs.rmSync(path.join(process.env.AIWS_DATA_DIR!, "crm-status"), { recursive: true, force: true });
   vi.unstubAllGlobals();
+});
+
+describe("волна 5, шаг 19: CRUD конфигурации CRM", () => {
+  it("удаляет конфигурацию CRM только из активного Workspace и повторный DELETE идемпотентен", async () => {
+    const { crmConfigGet, crmConfigDelete } = await import("@/app/api/crm/config/route");
+    writeCredentials({ version: 1, credentials: {}, crm: BITRIX } as never);
+    const before = await crmConfigGet(new Request("http://x/api/crm/config"));
+    expect((await before.json()).crm.webhookUrlMask).not.toContain("webhookcode");
+    const removed = await crmConfigDelete(new Request("http://x/api/crm/config", { method: "DELETE" }));
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ configured: false, crm: null });
+    const after = await crmConfigGet(new Request("http://x/api/crm/config"));
+    expect((await after.json()).crm).toBeNull();
+    const repeated = await crmConfigDelete(new Request("http://x/api/crm/config", { method: "DELETE" }));
+    expect(repeated.status).toBe(200);
+    expect(await repeated.json()).toEqual({ configured: false, crm: null });
+  });
 });
 
 describe("волна 5, шаг 19: драйвер Bitrix24", () => {

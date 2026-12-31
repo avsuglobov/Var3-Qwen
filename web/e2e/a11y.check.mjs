@@ -86,6 +86,34 @@ async function main() {
   }
   check("axe WCAG 2.1 A/AA: нарушений нет — 18 маршрутов × 2 темы" + (Object.keys(bad).length ? "\n     " + Object.entries(bad).slice(0, 6).map(([k, v]) => `${k} → ${v}`).join("\n     ") : ""), Object.keys(bad).length === 0);
 
+  // Tenant-mode CRM webhook UI CRUD: exercise the actual Workspace-scoped card and API,
+  // not only the HTTP acceptance script. The isolated fixture has an approved Tenant/Workspace.
+  await go("integrations?tab=crm-cal");
+  const crmCard = page.getByTestId("crm-card");
+  await crmCard.waitFor({ state: "visible", timeout: 10000 });
+  await page.getByTestId("crm-webhook-url").fill("https://org.bitrix24.ru/rest/1/ui-audit-token");
+  await page.getByTestId("crm-trigger-mode").selectOption("manual");
+  await page.getByTestId("crm-save").click();
+  await page.getByTestId("crm-feedback").filter({ hasText: "Конфигурация CRM сохранена" }).waitFor({ state: "visible", timeout: 10000 });
+  const crmRead = await page.evaluate(async () => {
+    const response = await fetch("/api/crm/config");
+    const body = await response.json();
+    return { status: response.status, provider: body.crm?.provider, triggerMode: body.crm?.triggerMode,
+      maskOnly: typeof body.crm?.webhookUrlMask === "string" && !JSON.stringify(body).includes("ui-audit-token") };
+  });
+  check("Tenant UI CRUD: созданный webhook читается в активном Workspace только в виде маски",
+    crmRead.status === 200 && crmRead.provider === "bitrix24" && crmRead.triggerMode === "manual" && crmRead.maskOnly,
+    JSON.stringify(crmRead));
+  await page.getByTestId("crm-delete").click();
+  await page.getByTestId("crm-feedback").filter({ hasText: "Конфигурация CRM удалена" }).waitFor({ state: "visible", timeout: 10000 });
+  const crmDeleted = await page.evaluate(async () => {
+    const response = await fetch("/api/crm/config");
+    const body = await response.json();
+    return { status: response.status, crm: body.crm };
+  });
+  check("Tenant UI CRUD: удаление убирает webhook из активного Workspace без затрагивания API-сессии",
+    crmDeleted.status === 200 && crmDeleted.crm === null, JSON.stringify(crmDeleted));
+
   // ---------- axe: оверлеи (палитра ⌘K в тёмной, меню темы и мобильный drawer в светлой)
   const ovBad = {};
   await setTheme("dark"); await go("overview");

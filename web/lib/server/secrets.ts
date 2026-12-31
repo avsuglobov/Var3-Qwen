@@ -438,6 +438,13 @@ export function writeCrmBlock(crm: CrmBlock): void {
   writeCredentials(file);
 }
 
+/** Removes only the active Workspace CRM configuration; other tenant secrets remain untouched. */
+export function deleteCrmBlock(): void {
+  const file = readCredentials();
+  delete file.crm;
+  writeCredentials(file);
+}
+
 /**
  * Блок канала ВКонтакте (Волна 5, Шаг 20): сообщество, токен, строка подтверждения,
  * секретный ключ Callback API, версия API, кэш имён и дедуп событий. Ключи — в зашифрованных

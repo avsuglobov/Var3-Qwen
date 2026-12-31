@@ -124,6 +124,31 @@ export function CrmCard() {
     }
   };
 
+  const remove = async (): Promise<void> => {
+    setSaving(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/crm/config", { method: "DELETE" });
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) throw new Error(body?.message ?? "Не удалось удалить конфигурацию CRM");
+      setMasks({ webhook: null, token: null });
+      setWebhookUrl("");
+      setAccessToken("");
+      setDomain("");
+      setPipelineId("");
+      setStatusId("");
+      setProvider("bitrix24");
+      setTriggerMode("on_lead_or_booking");
+      await status.refetch();
+      setFeedback("Конфигурация CRM удалена из этого Workspace.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Неизвестная ошибка");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const test = async (): Promise<void> => {
     setTesting(true);
     setError(null);
@@ -271,6 +296,11 @@ export function CrmCard() {
               <Button size="sm" variant="secondary" onClick={() => void test()} disabled={testing} data-testid="crm-test">
                 {testing ? "Проверяю…" : "Проверить подключение"}
               </Button>
+              {masks.webhook || masks.token ? (
+                <Button size="sm" variant="ghost" onClick={() => void remove()} disabled={saving} data-testid="crm-delete">
+                  {saving ? "Удаляю…" : "Удалить конфигурацию"}
+                </Button>
+              ) : null}
             </div>
             {feedback ? (
               <p role="status" className="text-xs text-muted-foreground" data-testid="crm-feedback" aria-live="polite">
