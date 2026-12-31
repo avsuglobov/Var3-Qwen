@@ -254,7 +254,7 @@ function InboxFilters({ source, status, onSource, onStatus, counts }: {
           aria-pressed={source === "all"}
           onClick={() => onSource("all")}
           className={cn(
-            "transition-ui inline-flex h-8 items-center whitespace-nowrap border-b-2 px-1 text-sm",
+            "transition-ui inline-flex h-11 min-w-11 items-center whitespace-nowrap border-b-2 px-1 text-sm sm:h-8 sm:min-w-0",
             source === "all" ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
           )}
         >
@@ -269,7 +269,7 @@ function InboxFilters({ source, status, onSource, onStatus, counts }: {
             aria-pressed={source === s}
             onClick={() => onSource(s)}
             className={cn(
-              "transition-ui inline-flex h-8 items-center whitespace-nowrap border-b-2 px-1 text-sm",
+              "transition-ui inline-flex h-11 min-w-11 items-center whitespace-nowrap border-b-2 px-1 text-sm sm:h-8 sm:min-w-0",
               source === s ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >

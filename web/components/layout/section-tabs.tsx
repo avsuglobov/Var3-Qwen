@@ -42,11 +42,11 @@ export function SectionTabs({ tabs, active, basePath, label }: {
   }, [active]);
 
   return (
-    <nav aria-label={label} className="min-w-0 border-b border-border" data-testid="section-tabs">
+    <nav aria-label={label} className="w-full max-w-full min-w-0 overflow-hidden border-b border-border" data-testid="section-tabs">
       <ul
         ref={listRef}
         data-testid="section-tabs-list"
-        className="flex w-max min-w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden"
+        className="flex w-full max-w-full min-w-0 flex-nowrap items-center justify-start gap-1 overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden"
         style={{ scrollbarWidth: "none" }}
       >
         {tabs.map((tab) => {

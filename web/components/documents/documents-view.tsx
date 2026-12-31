@@ -201,7 +201,7 @@ export function DocumentsView() {
                     aria-pressed={filter === f.id}
                     onClick={() => { setFilter(f.id); clearFeedback(); }}
                     className={cn(
-                      "inline-flex h-7 items-center rounded-chip px-2.5 text-xs font-medium",
+                      "inline-flex h-11 min-w-11 items-center rounded-chip px-2.5 text-xs font-medium sm:h-7 sm:min-w-0",
                       filter === f.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
                     )}
                     data-testid="docs-filter"
@@ -279,7 +279,7 @@ export function DocumentsView() {
                                 <Sparkles className="size-3.5" aria-hidden />
                                 {summaryBusyId === doc.id ? "Саммари…" : "AI-саммари"}
                               </Button>
-                              <Button variant="ghost" size="sm" onClick={() => onDelete(doc)} aria-label={"Удалить " + doc.number} title="Удалить" data-testid="docs-delete" data-doc={doc.id}>
+                              <Button variant="ghost" size="sm" className="min-w-11 sm:min-w-0" onClick={() => onDelete(doc)} aria-label={"Удалить " + doc.number} title="Удалить" data-testid="docs-delete" data-doc={doc.id}>
                                 <Trash2 className="size-3.5" aria-hidden />
                               </Button>
                             </div>
