@@ -111,8 +111,24 @@ export async function sendOutboundExport(fetchImpl: typeof fetch = fetch): Promi
         idempotencyKey: payload.exportId
       });
       // The durable row is committed before the fast-path worker is allowed to send it.
-      await runOutboxWorkerBatch({ fetchImpl });
-      const status = await getOutboxDeliveryStatus(queued.id);
+      // A startup poller may win the SKIP LOCKED claim concurrently; in that case this
+      // request must wait for that owner (and for scheduled retry backoff) instead of
+      // reporting success while the receiver has not seen the export yet.
+      const deadline = Date.now() + OUTBOUND_TIMEOUT_MS + 2_500;
+      let status = await getOutboxDeliveryStatus(queued.id);
+      while (status && (status.status === "pending" || status.status === "processing") && Date.now() < deadline) {
+        if (status.status === "pending") {
+          const availableAt = Date.parse(status.availableAt);
+          if (Number.isFinite(availableAt) && availableAt > Date.now()) {
+            await new Promise((resolve) => setTimeout(resolve, Math.min(100, availableAt - Date.now())));
+          } else {
+            await runOutboxWorkerBatch({ fetchImpl });
+          }
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        status = await getOutboxDeliveryStatus(queued.id);
+      }
       if (status?.status === "delivered") {
         await assertTenantSideEffectAllowed();
         saveOutboundResult("success", Date.now(), payload.count);
