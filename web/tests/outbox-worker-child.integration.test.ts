@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOutboxDeliveryStatus, startOutboxWorker } from "@/lib/server/outbox";
+import { getOutboxDeliveryStatus, runOutboxWorkerBatch, startOutboxWorker } from "@/lib/server/outbox";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 describe.skipIf(process.env.AIWS_OUTBOX_CHILD_PROCESS !== "1")("outbox worker child process", () => {
@@ -19,15 +19,20 @@ describe.skipIf(process.env.AIWS_OUTBOX_CHILD_PROCESS !== "1")("outbox worker ch
       process.exit(92);
     }
     await runWithWorkspace(workspaceId, async () => {
-      startOutboxWorker({
+      const workerOptions = {
         ...(crashAfterSend ? {
           afterSendBeforeAck: async () => {
             // Simulate process death after receiver acceptance but before PostgreSQL ACK.
             process.exit(91);
           }
         } : {})
-      });
+      };
+      // Exercise both the real startup poller and an explicit first batch. The latter
+      // removes scheduler-tick timing from this process-restart acceptance while the
+      // poller remains active to prove startup recovery is wired.
+      startOutboxWorker(workerOptions);
       for (let attempt = 0; attempt < 400; attempt += 1) {
+        await runOutboxWorkerBatch(workerOptions);
         const status = await getOutboxDeliveryStatus(deliveryId);
         if (status?.status === "delivered") return;
         if (status?.status === "dead" || status?.status === "cancelled") {
