@@ -141,8 +141,8 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   /** Полный лог причины ошибки записи (дефект №1: молчаливые потери данных): message,
    *  код/ограничение/детали PostgreSQL и стек — без усечения причины до одного сообщения. */
   const logWriteError = (label: string, e: unknown): void => {
-    const err = e as { message?: string; stack?: string; code?: string; detail?: string; constraint?: string; hint?: string };
-    const pg = [err.code && `code=${err.code}`, err.constraint && `constraint=${err.constraint}`, err.detail && `detail=${err.detail}`, err.hint && `hint=${err.hint}`]
+    const err = e as { message?: string; stack?: string; code?: string; detail?: string; constraint?: string; hint?: string; routine?: string; table?: string; column?: string; schema?: string };
+    const pg = [err.code && `code=${err.code}`, err.constraint && `constraint=${err.constraint}`, err.table && `table=${err.table}`, err.column && `column=${err.column}`, err.schema && `schema=${err.schema}`, err.routine && `routine=${err.routine}`, err.detail && `detail=${err.detail}`, err.hint && `hint=${err.hint}`]
       .filter(Boolean)
       .join(" ");
     console.error(`[storage:pg] запись не сохранена (${label}): ${err.message ?? "неизвестная ошибка"}${pg ? ` [${pg}]` : ""}\n${err.stack ?? ""}`);
