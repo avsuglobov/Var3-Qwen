@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bot, ChevronLeft, FileText, ImagePlus, Mic, Paperclip, Send, Square, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
@@ -41,7 +41,7 @@ const MESSENGER_DRAFT_NOTE = "Черновик ИИ — ожидает одоб�
  * в режиме «ИИ» поле отключено («Передать менеджеру»), ответ менеджера отправляется
  * и переводит диалог в «ИИ в режиме чтения», лента прокручена к последнему сообщению.
  */
-export function ChatThread({ conv, channels, agentName, onBack, className, readOnly = false }: {
+export function ChatThread({ conv, channels, agentName, onBack, className, headerAction, readOnly = false }: {
   conv: Conversation;
   channels: readonly Channel[];
   agentName: string;
@@ -248,7 +248,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
             <span>{channel?.name ?? conv.channel} · {agentName}</span>
           </span>
         </div>
-        <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-chip px-2.5 py-1 text-xs font-medium", mode.chipClass)} data-testid="chat-mode">
+        {headerAction ? <div className="shrink-0" data-testid="chat-header-context-action">{headerAction}</div> : null}\n        <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-chip px-2.5 py-1 text-xs font-medium", mode.chipClass)} data-testid="chat-mode">
           {mode.dotClass ? <span className={cn("size-2 shrink-0 rounded-full", mode.dotClass)} aria-hidden /> : null}
           {mode.label}
         </span>
