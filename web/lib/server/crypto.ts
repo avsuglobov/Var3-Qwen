@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 /**
  * Шифрование секретов (R4B, пункт 1.5): AES-256-GCM для secrets.json. Ключ — переменная
@@ -176,6 +176,11 @@ export function encryptValue(plain: string): string {
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   return `${ENC_PREFIX}${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${data.toString("base64")}`;
+}
+
+/** Keyed digest for idempotency metadata; unlike a plain hash, this is not an offline secret verifier. */
+export function fingerprintValue(plain: string): string {
+  return createHmac("sha256", loadMasterKey()).update(plain, "utf8").digest("hex");
 }
 
 /**
