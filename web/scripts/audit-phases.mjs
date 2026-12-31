@@ -715,10 +715,18 @@ async function phaseP5() {
       // статусы: первый sent, второй claimed, третий paid
       for (const [idx, status] of [[1, "claimed"], [2, "paid"]]) {
         const inv = invoices[invoices.length - 1 - idx];
-        await page.evaluate(async ({ id, status }) => {
-          const full = await (await fetch(`/api/collections/invoices/${id}`)).json();
-          await fetch(`/api/collections/invoices/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...full, status }) });
-        }, { id: inv.id, status });
+        const transition = await page.evaluate(async ({ id, payToken, status }) => {
+          const isClaim = status === "claimed";
+          const response = await fetch(isClaim ? "/api/billing/claim" : `/api/billing/invoices/${id}`, {
+            method: isClaim ? "POST" : "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(isClaim ? { id: payToken } : { status })
+          });
+          const body = await response.json().catch(() => null);
+          return { status: response.status, ok: response.ok, error: body?.error ?? body?.message ?? null };
+        }, { id: inv.id, payToken: inv.payToken, status });
+        check(`P5 billing: invoice ${status} fixture follows API contract`, transition.status === 200 && transition.ok,
+          JSON.stringify(transition));
       }
     }
     await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json())); // ленивая выдача токенов
