@@ -138,6 +138,29 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     });
   }
 
+  it("fails closed when a mapped Tenant Workspace has no Tenant identity in ALS", async () => {
+    const fixture = await tenantFixture("missing-als-tenant");
+    try {
+      await expect(runWithWorkspace(fixture.workspaceId, () => enqueue({
+        kind: "webhook",
+        destination: "https://outbox.example.test/missing-tenant-context",
+        payload: { marker: "must-not-create-unbound-row" },
+        idempotencyKey: randomUUID()
+      }), { userId: null, role: null, actorType: "system_worker" }))
+        .rejects.toThrow("Tenant identity");
+      const rows = await pool.query(
+        "SELECT id FROM outbound_delivery_outbox WHERE workspace_id=$1",
+        [fixture.workspaceId]
+      );
+      expect(rows.rows).toHaveLength(0);
+    } finally {
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+
   it("commits encrypted webhook before HTTP, then a fresh sender reclaims a crashed lease after receiver accepted but before ACK", async () => {
     const fixture = await tenantFixture("restart");
     const keys = new Set<string>();
