@@ -220,7 +220,7 @@ async function claimBatch(driver: PgOutboxDriver, limit: number, leaseOwner: str
   return claimed.rows as unknown as ClaimedDelivery[];
 }
 
-async function finishDelivered(driver: PgOutboxDriver, row: ClaimedDelivery): Promise<void> {
+async function finishDelivered(driver: PgOutboxDriver, row: ClaimedDelivery): Promise<boolean> {
   const result = await driver.query(
     `UPDATE outbound_delivery_outbox
         SET status='delivered', delivered_at=now(), updated_at=now(),
@@ -229,7 +229,8 @@ async function finishDelivered(driver: PgOutboxDriver, row: ClaimedDelivery): Pr
       WHERE id=$1 AND status='processing' AND lease_owner=$2`,
     [row.id, row.lease_owner]
   );
-  if (result.rowCount !== 1) throw new Error("Outbox lease was lost before delivery acknowledgement");
+  // A stale worker may finish HTTP after another process reclaimed the lease. Never overwrite the new owner's DB state.
+  return result.rowCount === 1;
 }
 
 async function finishCancelled(driver: PgOutboxDriver, row: ClaimedDelivery, reason: string): Promise<void> {
@@ -286,7 +287,7 @@ async function withTenantDeliveryFence<T>(
   });
 }
 
-async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImpl: typeof fetch, afterSendBeforeAck?: (row: { id: string; kind: OutboxKind }) => Promise<void>): Promise<void> {
+async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImpl: typeof fetch, afterSendBeforeAck?: (row: { id: string; kind: OutboxKind }) => Promise<void>): Promise<boolean> {
   const context = {
     userId: null,
     role: null,
@@ -350,7 +351,7 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
   // Stable Idempotency-Key is therefore retained on every lease/replay; exactly-once requires
   // receiver cooperation. The lease owner fences stale workers from acknowledging another claim.
   if (afterSendBeforeAck) await afterSendBeforeAck({ id: row.id, kind: row.kind });
-  await finishDelivered(driver, row);
+  return finishDelivered(driver, row);
 }
 
 /** One durable worker batch. Safe for concurrent processes through SKIP LOCKED + expiring leases. */
@@ -367,8 +368,8 @@ export async function runOutboxWorkerBatch(options: {
   const counts = { claimed: rows.length, delivered: 0, retried: 0, cancelled: 0, dead: 0 };
   await Promise.all(rows.map(async (row) => {
     try {
-      await deliverOne(driver, row, options.fetchImpl ?? fetch, options.afterSendBeforeAck);
-      counts.delivered += 1;
+      const acknowledged = await deliverOne(driver, row, options.fetchImpl ?? fetch, options.afterSendBeforeAck);
+      if (acknowledged) counts.delivered += 1;
     } catch (error) {
       if (errorCode(error) === "forbidden") {
         await finishCancelled(driver, row, "Tenant lifecycle or Workspace mapping revoked");
