@@ -114,7 +114,7 @@ export function UsageDashboard() {
         setDirty(true);
       }}
       className={cn(
-        "transition-ui inline-flex h-8 items-center rounded-chip border px-3 text-[13px] font-medium",
+        "transition-ui inline-flex h-11 min-h-11 items-center rounded-chip border px-3 text-[13px] font-medium",
         policy === id ? "border-ring bg-accent-soft text-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
       )}
     >
@@ -179,14 +179,14 @@ export function UsageDashboard() {
                     setDirty(true);
                   }}
                   data-testid="usage-warn"
-                  className="h-9 w-20 rounded-sm border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                  className="h-11 min-h-11 w-20 rounded-sm border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                 />
               </label>
               <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Политика при достижении 100% лимита">
                 {policyButton("handoff", "Диалоги менеджеру (handoff)")}
                 {policyButton("pause", "Пауза автоответов (pause)")}
               </div>
-              <Button size="sm" onClick={() => void save()} disabled={saving || !dirty} data-testid="usage-save">
+              <Button size="sm" className="h-11 min-h-11" onClick={() => void save() disabled={saving || !dirty} data-testid="usage-save">
                 Сохранить
               </Button>
             </div>
