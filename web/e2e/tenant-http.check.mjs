@@ -881,16 +881,36 @@ try {
   const eventBRecord = receiverAccepted.find((r) => r.path === "/events-b");
   const eventAAttempts = receiverRequests.filter((r) => r.path === "/events-a").length;
   const eventBAttempts = receiverRequests.filter((r) => r.path === "/events-b").length;
+  const eventOutboxA = await sql(
+    "SELECT status, attempts, last_error FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='webhook' ORDER BY created_at DESC LIMIT 5",
+    [wsA]
+  );
+  const eventOutboxB = await sql(
+    "SELECT status, attempts, last_error FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='webhook' ORDER BY created_at DESC LIMIT 5",
+    [wsB]
+  );
+  const eventDebug = JSON.stringify({
+    configA: { status: eventConfigA.status, toggle: eventToggleA.status },
+    configB: { status: eventConfigB.status, toggle: eventToggleB.status },
+    leadCreatedA: deliveryBookingABody.leadCreated,
+    leadCreatedB: deliveryBookingBBody.leadCreated,
+    attemptsA: eventAAttempts,
+    attemptsB: eventBAttempts,
+    outboxA: eventOutboxA.rows,
+    outboxB: eventOutboxB.rows
+  });
   check("real webhook retry uses same eventId/Idempotency-Key and receiver accepts exactly once",
     eventAAttempts === 2 && eventARecord?.body?.eventId &&
       eventARecord.idempotencyKey === eventARecord.body.eventId &&
       eventARecord.eventIdHeader === eventARecord.body.eventId &&
-      receiverAccepted.filter((r) => r.path === "/events-a").length === 1);
+      receiverAccepted.filter((r) => r.path === "/events-a").length === 1,
+    eventDebug);
   check("real concurrent A/B webhook deliveries use correct payload, secret and HMAC signature",
     Boolean(eventARecord && eventBRecord) &&
       eventARecord.body.text.includes(deliveryNameA) && !eventARecord.body.text.includes(deliveryNameB) &&
       eventBRecord.body.text.includes(deliveryNameB) && !eventBRecord.body.text.includes(deliveryNameA) &&
-      eventARecord.validSignature && eventBRecord.validSignature && eventBAttempts === 1);
+      eventARecord.validSignature && eventBRecord.validSignature && eventBAttempts === 1,
+    eventDebug);
 
   const crmARequests = receiverRequests.filter((r) => r.path.startsWith("/crm-a/"));
   const crmBRequests = receiverRequests.filter((r) => r.path.startsWith("/crm-b/"));
@@ -977,12 +997,28 @@ try {
   ]);
   const exportARecord = receiverAccepted.find((r) => r.path === "/export-a");
   const exportBRecord = receiverAccepted.find((r) => r.path === "/export-b");
+  const exportOutboxA = await sql(
+    "SELECT status, attempts, last_error FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='export' ORDER BY created_at DESC LIMIT 5",
+    [wsA]
+  );
+  const exportOutboxB = await sql(
+    "SELECT status, attempts, last_error FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='export' ORDER BY created_at DESC LIMIT 5",
+    [wsB]
+  );
+  const exportDebug = JSON.stringify({
+    configA: outboundConfigA.status, configB: outboundConfigB.status,
+    sendA: outboundSendABody, sendB: outboundSendBBody,
+    requestsA: receiverRequests.filter((r) => r.path === "/export-a").length,
+    requestsB: receiverRequests.filter((r) => r.path === "/export-b").length,
+    outboxA: exportOutboxA.rows, outboxB: exportOutboxB.rows
+  });
   check("real export retries with one stable exportId/Idempotency-Key and receiver accepts exactly once",
     outboundConfigA.status === 200 && outboundConfigB.status === 200 &&
       outboundSendABody.ok === true && outboundSendBBody.ok === true &&
       receiverRequests.filter((r) => r.path === "/export-a").length === 2 &&
       exportARecord?.body?.exportId && exportARecord.idempotencyKey === exportARecord.body.exportId &&
-      receiverAccepted.filter((r) => r.path === "/export-a").length === 1);
+      receiverAccepted.filter((r) => r.path === "/export-a").length === 1,
+    exportDebug);
   check("real A/B export consumers receive only their own leads, credentials and valid HMAC",
     Boolean(exportARecord && exportBRecord) &&
       exportARecord.body.leads.some((lead) => lead.name === deliveryNameA) &&
@@ -990,10 +1026,14 @@ try {
       exportBRecord.body.leads.some((lead) => lead.name === deliveryNameB) &&
       !exportBRecord.body.leads.some((lead) => lead.name === deliveryNameA) &&
       exportARecord.exportSecret === "export-secret-a" && exportBRecord.exportSecret === "export-secret-b" &&
-      exportARecord.validSignature && exportBRecord.validSignature);
+      exportARecord.validSignature && exportBRecord.validSignature,
+    exportDebug);
 
   const eventRevokeConfig = await json("PUT", "/api/events", {
     webhooks: { enabled: true, urls: [receiverUrl("/events-revoke")], secret: "event-secret-a" }
+  }, { cookie: cookieA });
+  const eventRevokeToggle = await json("PUT", "/api/events", {
+    code: "lead.created", channels: { webhook: true }
   }, { cookie: cookieA });
   const revokeBooking = await json("POST", `/api/book/${wsA}`, {
     date: bookingDate, time: "16:00", name: `Revoke before webhook retry ${suffix}`, contact: "revoke@example.invalid"
@@ -1018,7 +1058,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 1300));
   const revokedEventAttempts = receiverRequests.filter((r) => r.path === "/events-revoke").length;
   check("Tenant mapping revocation between webhook attempts blocks retry before second HTTP side effect",
-    eventRevokeConfig.status === 200 && revokeBooking.status === 200 && revokeArrived === true && revokeRetryQueued && revokedEventAttempts === 1 &&
+    eventRevokeConfig.status === 200 && eventRevokeToggle.status === 200 && revokeBooking.status === 200 && revokeArrived === true && revokeRetryQueued && revokedEventAttempts === 1 &&
       !receiverAccepted.some((r) => r.path === "/events-revoke"),
     "arrived=" + revokeArrived + ", attempts=" + revokedEventAttempts);
   await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
