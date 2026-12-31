@@ -253,22 +253,23 @@ async function finishDelivered(driver: PgOutboxDriver, row: ClaimedDelivery): Pr
   return result.rowCount === 1;
 }
 
-async function finishCancelled(driver: PgOutboxDriver, row: ClaimedDelivery, reason: string): Promise<void> {
-  await driver.query(
+async function finishCancelled(driver: PgOutboxDriver, row: ClaimedDelivery, reason: string): Promise<boolean> {
+  const result = await driver.query(
     `UPDATE outbound_delivery_outbox
         SET status='cancelled', updated_at=now(), lease_owner=NULL, lease_until=NULL,
             last_error=$3, destination_ciphertext='', payload_ciphertext='', secret_ciphertext=NULL
       WHERE id=$1 AND status='processing' AND lease_owner=$2`,
     [row.id, row.lease_owner, safeError(reason)]
   );
+  return result.rowCount === 1;
 }
 
-async function finishFailed(driver: PgOutboxDriver, row: ClaimedDelivery, error: unknown): Promise<void> {
+async function finishFailed(driver: PgOutboxDriver, row: ClaimedDelivery, error: unknown): Promise<boolean> {
   const retryable = error instanceof OutboxDeliveryError ? error.retryable : true;
   const exhausted = row.attempts >= row.max_attempts;
   const retry = retryable && !exhausted;
   const backoffMs = Math.min(60 * 60_000, 1_000 * (2 ** Math.max(0, row.attempts - 1)));
-  await driver.query(
+  const result = await driver.query(
     `UPDATE outbound_delivery_outbox
         SET status=$3, available_at=CASE WHEN $3='pending'
               THEN now() + ($4::int * interval '1 millisecond') ELSE available_at END,
@@ -279,6 +280,7 @@ async function finishFailed(driver: PgOutboxDriver, row: ClaimedDelivery, error:
       WHERE id=$1 AND status='processing' AND lease_owner=$2`,
     [row.id, row.lease_owner, retry ? "pending" : "dead", backoffMs, safeError(error)]
   );
+  return result.rowCount === 1;
 }
 
 async function withTenantDeliveryFence<T>(
@@ -397,13 +399,15 @@ export async function runOutboxWorkerBatch(options: {
       if (acknowledged) counts.delivered += 1;
     } catch (error) {
       if (errorCode(error) === "forbidden") {
-        await finishCancelled(driver, row, "Tenant lifecycle or Workspace mapping revoked");
-        counts.cancelled += 1;
+        if (await finishCancelled(driver, row, "Tenant lifecycle or Workspace mapping revoked")) {
+          counts.cancelled += 1;
+        }
         return;
       }
       const retryable = error instanceof OutboxDeliveryError ? error.retryable : true;
       const willRetry = retryable && row.attempts < row.max_attempts;
-      await finishFailed(driver, row, error);
+      const updated = await finishFailed(driver, row, error);
+      if (!updated) return; // A newer lease owner already owns or completed this delivery.
       if (willRetry) counts.retried += 1;
       else counts.dead += 1;
     }
