@@ -445,7 +445,9 @@ async function main() {
     await open("/help");
     check("шапка: «Справка» (блок 3.3: было «Помощь»), «Поддержка и чат обучения»", (await page.locator("h1").innerText()) === "Справка" && /Поддержка и чат обучения/.test(await page.locator("main").innerText()));
     const supportText = await page.locator("main").innerText();
-    check("поддержка: «Чат с поддержкой» + «В разработке», «Email» + «Подключается на бэкенде», «База статей»", supportText.includes("Чат с поддержкой") && supportText.includes("В разработке") && supportText.includes("Подключается на бэкенде") && supportText.includes("База статей"));
+    const supportCardText = await page.locator("[data-testid=help-support-chat]").innerText();
+    check("поддержка: честно указаны настроенные каналы вместо отдельного чата поддержки", supportCardText.includes("Поддержка — через ваши каналы") && supportCardText.includes("Отдельного чата поддержки нет"));
+    check("Email поддержки не выдуман, база статей обозначена", supportText.includes("Email") && supportText.includes("Подключается на бэкенде") && supportText.includes("База статей"));
     const initial = await page.locator("[data-testid=help-msg-ai]").first().innerText();
     check("чат обучения: приветствие с «AI-сотрудника» (переименование «ИИ-»)", initial.includes("настроить AI-сотрудника") && !initial.includes("ИИ-"));
     await page.locator("[data-testid=help-input]").fill("какая цена тарифа?");
@@ -454,24 +456,31 @@ async function main() {
     await page.waitForSelector("[data-testid=help-typing]", { timeout: 2000 });
     check("«Справка печатает…» показано (блок 3.3: было «Помощь»)", true);
     // этап 31: демо-сценарии ответов убраны — честное «в разработке»
-    await page.waitForSelector("[data-testid=help-msg-ai]:has-text('в разработке')", { timeout: 3000 });
-    check("этап 31: чат обучения отвечает «в разработке»", true);
+    await page.waitForFunction(() => {
+      const replies = [...document.querySelectorAll("[data-testid=help-msg-ai]")];
+      return replies.length >= 2 && /в разработке/i.test(replies[replies.length - 1]?.textContent ?? "");
+    }, { timeout: 10000 });
+    check("этап 31: чат обучения показывает честную ошибку «в разработке» без демо-ответа", true);
     const before = await page.locator("[data-testid=help-msg-human]").count();
     await page.locator("[data-testid=help-send]").click();
     await page.waitForTimeout(300);
     check("пустое сообщение не отправляется", (await page.locator("[data-testid=help-msg-human]").count()) === before);
     await page.locator("[data-testid=help-input]").fill("спасибо");
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => document.querySelectorAll("[data-testid=help-msg-human]").length === 2, { timeout: 3000 });
-    check("Enter отправляет; ответ — снова честное «в разработке» (этап 31)", (await page.locator("[data-testid=help-msg-ai]").count()) >= 2);
+    await page.waitForFunction(() => {
+      const replies = [...document.querySelectorAll("[data-testid=help-msg-ai]")];
+      const questions = document.querySelectorAll("[data-testid=help-msg-human]");
+      return questions.length === 2 && replies.length >= 3 && /в разработке/i.test(replies[replies.length - 1]?.textContent ?? "");
+    }, { timeout: 10000 });
+    check("Enter отправляет; второй ответ чата также честно сообщает «в разработке»", true);
 
     // ================= этап 32: инвентарь «В разработке» — карточка «Статус функций» из реестра lib/wip.ts
     check("этап 32: «Статус функций» — обе группы на месте", (await page.locator("[data-testid=help-status-wip]").count()) === 1 && (await page.locator("[data-testid=help-status-setup]").count()) === 1);
     const wipPoints = await page.locator("[data-testid=help-status] li[data-testid^=help-status-]").count();
-    check("блок честности: в реестре 11 пунктов (7 «В разработке» + 4 «Требует настройки»; R5, пункт 3: пункт про вебхуки ушел — этап 34 их реализовал)", wipPoints === 11);
+    check("этап 32/33: реестр отражает актуальное состояние — 0 пунктов «В разработке» и 4 пункта «Требует настройки»", wipPoints === 4 && (await page.locator("[data-testid=help-status-wip] li").count()) === 0 && (await page.locator("[data-testid=help-status-setup] li").count()) === 4);
     const statusText = await page.locator("[data-testid=help-status]").innerText();
-    check("этап 32/33: ключевые пункты «В разработке» — чат поддержки, профиль, биллинг (R5, пункт 3: пункта «Входящие вебхуки» больше нет — реализовано этапом 34)", ["Чат с поддержкой", "Сохранение профиля учётной записи", "Внешний сервис выставления счетов"].every((s) => statusText.includes(s)) && !statusText.includes("Входящие вебхуки") && !statusText.includes("Считаются на демо-выборке"));
-    check("этап 32: ключевые пункты «Требует настройки» — LLM, amoCRM, адаптеры, email поддержки", ["Ответы ИИ (LLM)", "Живая обкатка amoCRM", "Адаптеры части интеграций", "Email поддержки"].every((s) => statusText.includes(s)));
+    check("этап 32/33: реализованные чат поддержки, профиль и биллинг не числятся незавершёнными", !["Чат с поддержкой", "Сохранение профиля учётной записи", "Внешний сервис выставления счетов", "Входящие вебхуки"].some((s) => statusText.includes(s)) && !statusText.includes("Считаются на демо-выборке"));
+    check("этап 32: актуальные пункты «Требует настройки» — LLM, amoCRM, адаптеры, email поддержки", ["Ответы ИИ (LLM)", "Живая обкатка amoCRM", "Адаптеры части интеграций", "Email поддержки"].every((s) => statusText.includes(s)));
     check("этап 32/33: пояснения честные — без устаревших «вместе с разделом…»", !statusText.includes("вместе с разделом") && !statusText.includes("этап 34"));
 
     // R5, пункт 2: живое состояние интеграций в «Статусе функций» — тот же расчёт журнала, что на карточках
