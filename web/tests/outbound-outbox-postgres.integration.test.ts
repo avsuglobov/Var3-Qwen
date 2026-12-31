@@ -397,6 +397,11 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         .toMatchObject({ status: "delivered", attempts: 1 });
       expect(calls).toBe(1);
       expect(keys).toEqual([exportId]);
+      const { getLastDeliveredExportAt } = await import("@/lib/server/outbox");
+      const durableCursor = await runWithWorkspace(fixture.workspaceId, () => getLastDeliveredExportAt(), {
+        userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
+      });
+      expect(durableCursor).toBeGreaterThan(0);
     } finally {
       await new Promise<void>((resolve) => receiver.server.close(() => resolve()));
       await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
