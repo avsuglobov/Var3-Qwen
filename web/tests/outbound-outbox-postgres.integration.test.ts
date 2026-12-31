@@ -51,7 +51,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     const { getServerStore } = await import("@/lib/server/store");
     const driver = getServerStore().driver as { whenReady(): Promise<void> };
     await driver.whenReady();
-  });
+  }, 30_000);
 
   afterAll(async () => {
     try {
@@ -70,7 +70,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       const { resetMasterKeyCache } = await import("@/lib/server/crypto");
       resetMasterKeyCache();
     }
-  });
+  }, 30_000);
 
   async function tenantFixture(label: string): Promise<{ tenantId: string; workspaceId: string }> {
     const tenantId = randomUUID();
