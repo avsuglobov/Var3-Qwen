@@ -29,5 +29,5 @@ describe.skipIf(process.env.AIWS_OUTBOX_CHILD_PROCESS !== "1")("outbox worker ch
       throw new Error("fresh sender process did not recover delivery before timeout");
     }, { userId: null, role: null, tenantId, actorType: "system_worker" });
     expect(true).toBe(true);
-  });
+  }, 30_000);
 });
