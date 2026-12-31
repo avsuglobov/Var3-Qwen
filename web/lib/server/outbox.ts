@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { decryptValue, encryptValue, fingerprintValue } from "@/lib/server/crypto";
 import { getServerStore } from "@/lib/server/store";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
@@ -60,7 +60,7 @@ function pgDriver(): PgOutboxDriver {
 }
 
 function destinationHash(destination: string): string {
-  return createHash("sha256").update(destination, "utf8").digest("hex");
+  return fingerprintValue(destination);
 }
 
 function safeError(error: unknown): string {
@@ -112,7 +112,7 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
     for (const input of normalized) {
       const serializedPayload = JSON.stringify(input.payload);
       if (typeof serializedPayload !== "string") throw new Error("Outbox payload must be JSON serializable");
-      const payloadHash = createHash("sha256").update(serializedPayload, "utf8").digest("hex");
+      const payloadHash = fingerprintValue(serializedPayload);
       const secretHash = input.secret ? fingerprintValue(input.secret) : null;
       const id = randomUUID();
       const inserted = await client.query(
