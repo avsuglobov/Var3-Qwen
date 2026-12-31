@@ -236,7 +236,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     await expect(runWithWorkspace(workspaceId, assertTenantSideEffectAllowed, workerContext())).rejects.toMatchObject({ code: "forbidden" });
   });
 
-  it("prevents real outbound webhook/export HTTP delivery after Tenant suspension", async () => {
+  it("routes Tenant webhook/export through durable outbox and blocks direct or suspended side effects", async () => {
     const tenantId = randomUUID();
     const workspaceId = "ws-worker-http-" + randomUUID().replaceAll("-", "").slice(0, 14);
     await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Worker outbound fixture','active','active')", [tenantId]);
@@ -249,28 +249,79 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("local HTTP fixture did not bind");
     const url = `http://127.0.0.1:${address.port}/sink`;
-    const [{ postOutboundExport }, { deliverWebhooks }, { runWithWorkspace }] = await Promise.all([
+    const [
+      { postOutboundExport, sendOutboundExport },
+      { deliverWebhooks, emitEvent },
+      { runWithWorkspace },
+      { writeOutboundBlock },
+      { writeEventsBlock },
+      { runOutboxWorkerBatch }
+    ] = await Promise.all([
       import("@/lib/server/outbound"),
       import("@/lib/server/events/bus"),
-      import("@/lib/server/workspaces/context")
+      import("@/lib/server/workspaces/context"),
+      import("@/lib/server/hooks"),
+      import("@/lib/server/secrets"),
+      import("@/lib/server/outbox")
     ]);
     const workerContext = () => ({ userId: null, role: null, tenantId, actorType: "system_worker" as const });
     try {
-      await runWithWorkspace(workspaceId, () => postOutboundExport(url, undefined, { count: 1, leads: [] }), workerContext());
-      await runWithWorkspace(workspaceId, () => deliverWebhooks([url], { code: "lead.created", title: "fixture", text: "ok", at: Date.now() }), workerContext());
+      // Direct low-level senders are not allowed to bypass the durable queue for a Tenant.
+      await expect(runWithWorkspace(workspaceId, () => postOutboundExport(url, undefined, { count: 1, leads: [] }), workerContext()))
+        .rejects.toThrow("durable PostgreSQL outbox");
+      await expect(runWithWorkspace(workspaceId, () => deliverWebhooks([url], { code: "lead.created", title: "fixture", text: "direct", at: Date.now() }), workerContext()))
+        .rejects.toThrow("durable PostgreSQL outbox");
+      expect(received).toBe(0);
+
+      await runWithWorkspace(workspaceId, async () => {
+        writeOutboundBlock({ url, intervalHours: 0, updatedAt: Date.now() });
+        writeEventsBlock({
+          toggles: { "lead.created": { bell: false, webhook: true } },
+          webhooks: { enabled: true, urls: [url] }
+        });
+        const exported = await sendOutboundExport();
+        expect(exported.ok).toBe(true);
+        await emitEvent("lead.created", { text: "durable webhook event" });
+        await runOutboxWorkerBatch();
+      }, workerContext());
+
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const rows = await pool.query(
+          "SELECT status FROM outbound_delivery_outbox WHERE workspace_id=$1",
+          [workspaceId]
+        );
+        if (rows.rows.length === 2 && rows.rows.every((row) => row.status === "delivered")) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const delivered = await pool.query(
+        "SELECT kind,status FROM outbound_delivery_outbox WHERE workspace_id=$1 ORDER BY kind",
+        [workspaceId]
+      );
+      expect(delivered.rows).toEqual([
+        { kind: "export", status: "delivered" },
+        { kind: "webhook", status: "delivered" }
+      ]);
       expect(received).toBe(2);
 
       await pool.query("UPDATE saas_tenants SET status='suspended' WHERE id=$1", [tenantId]);
-      await expect(runWithWorkspace(workspaceId, () => postOutboundExport(url, undefined, { count: 1, leads: [] }), workerContext())).rejects.toMatchObject({ code: "forbidden" });
-      await runWithWorkspace(workspaceId, () => deliverWebhooks([url], { code: "lead.created", title: "fixture", text: "denied", at: Date.now() }), workerContext());
+      const suspendedExport = await runWithWorkspace(workspaceId, () => sendOutboundExport(), workerContext());
+      expect(suspendedExport.ok).toBe(false);
+      const suspendedEvent = await runWithWorkspace(workspaceId, () => emitEvent("lead.created", { text: "denied" }), workerContext());
+      expect(suspendedEvent).toBe(0);
+      await expect(runWithWorkspace(workspaceId, () => postOutboundExport(url, undefined, { count: 1, leads: [] }), workerContext()))
+        .rejects.toMatchObject({ code: "forbidden" });
+      await expect(runWithWorkspace(workspaceId, () => deliverWebhooks([url], { code: "lead.created", title: "fixture", text: "denied", at: Date.now() }), workerContext()))
+        .rejects.toMatchObject({ code: "forbidden" });
       expect(received).toBe(2);
     } finally {
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [workspaceId]);
       await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
       await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
     }
   });
+
 
   it("resolves public Widget tokens only to their approved active Tenant identity", async () => {
     const tenantId = randomUUID();
