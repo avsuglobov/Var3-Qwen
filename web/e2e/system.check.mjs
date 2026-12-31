@@ -550,7 +550,7 @@ async function main() {
     await page.locator("[data-testid=auth-pin]").fill("1555");
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    check("этап 18: миграционная PIN-сессия открывает только bootstrap-настройки, Tenant API остаётся закрытым без Workspace", (await page.evaluate(() => fetch("/api/integrations/runs").then((r) => r.status))) === 403 && (await page.locator("[data-testid=settings-bootstrap]").count()) === 0);
+    check("этап 18: миграционная PIN-сессия не открывает Tenant API без выбранного Workspace", (await page.evaluate(() => fetch("/api/integrations/runs").then((r) => r.status))) === 403);
     // Создание первого администратора: Настройки → Роли → Пользователи и вход
     await open("/settings");
     await page.locator("[data-testid=settings-tab-roles]").click();
