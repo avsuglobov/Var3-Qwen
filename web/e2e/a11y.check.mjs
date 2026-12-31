@@ -573,6 +573,22 @@ async function main() {
     mailSecureTargets.length === 2 && mailSecureTargets.every((r) => r.width >= 24 && r.height >= 24 && r.labelHeight >= 44),
     JSON.stringify(mailSecureTargets));
 
+  await go("settings?tab=security");
+  const securityTargets = await page.locator(
+    '[data-testid="totp-setup-start"], [data-testid="sessions-kill"], [data-testid="backups-create"], [data-testid="backups-download"], [data-testid="audit-export-csv"], [data-testid="audit-filter-action"], [data-testid="audit-filter-actor"], [data-testid="audit-filter-from"], [data-testid="audit-filter-to"]'
+  ).evaluateAll((els) => els.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return { id: el.getAttribute("data-testid"), width: Math.round(rect.width), height: Math.round(rect.height) };
+  }));
+  check("Security settings: visible TOTP/session/backup/audit controls meet 44px target",
+    securityTargets.length >= 8 && securityTargets.every((item) => item.height >= 44),
+    JSON.stringify(securityTargets));
+  const totpEnableField = page.locator('[data-testid="totp-enable-code"]');
+  if (await totpEnableField.isVisible().catch(() => false)) {
+    const totpEnableHeight = await totpEnableField.evaluate((el) => el.getBoundingClientRect().height);
+    check("Security settings: TOTP confirmation input meets 44px target", totpEnableHeight >= 44, String(totpEnableHeight));
+  }
+
   // ---------- message author distinction in the conversation stream
   // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком
   // (pane=list — детали открываются тапом по строке), а панель контекста видна только с xl.
