@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { decryptValue, encryptValue, fingerprintValue } from "@/lib/server/crypto";
+import { ApiError } from "@/lib/api/types";
 import { getServerStore } from "@/lib/server/store";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 import { runWithWorkspace, workspaceContext, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
@@ -254,6 +255,32 @@ async function finishFailed(driver: PgOutboxDriver, row: ClaimedDelivery, error:
   );
 }
 
+async function withTenantDeliveryFence<T>(
+  driver: PgOutboxDriver,
+  row: ClaimedDelivery,
+  sideEffect: () => Promise<T>
+): Promise<T> {
+  if (!row.tenant_id) return sideEffect();
+  // Hold shared row locks until the HTTP attempt finishes. A suspension or mapping revoke
+  // committed first is observed here; a concurrent revoke waits until this attempt completes.
+  return driver.transaction(async (client) => {
+    const active = await client.query(
+      `SELECT 1
+         FROM saas_tenant_workspaces tw
+         JOIN saas_tenants t ON t.id=tw.tenant_id
+        WHERE tw.workspace_id=$1 AND tw.tenant_id=$2
+          AND tw.mapping_state='approved'
+          AND t.status='active' AND t.lifecycle_state='active'
+        FOR SHARE OF tw, t`,
+      [row.workspace_id, row.tenant_id]
+    );
+    if (!active.rows[0]) {
+      throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
+    }
+    return sideEffect();
+  });
+}
+
 async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImpl: typeof fetch, afterSendBeforeAck?: (row: { id: string; kind: OutboxKind }) => Promise<void>): Promise<void> {
   const context = {
     userId: null,
@@ -262,39 +289,39 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
     actorType: "system_worker" as const
   };
   await runWithWorkspace(row.workspace_id, async () => {
-    // Fresh DB lifecycle + approved mapping check for every network attempt.
-    await assertTenantSideEffectAllowed();
-    const destination = decryptValue(row.destination_ciphertext);
-    const secret = row.secret_ciphertext ? decryptValue(row.secret_ciphertext) : undefined;
-    const payload = JSON.parse(decryptValue(row.payload_ciphertext)) as unknown;
-    const rawBody = JSON.stringify(payload);
-    const signature = webhookSignatureHeaders(secret, rawBody);
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-      "Idempotency-Key": row.idempotency_key,
-      "X-AIWS-Event-Id": row.idempotency_key,
-      ...signature
-    };
-    if (row.kind === "export" && secret) headers["x-export-secret"] = secret;
-    let response: Response;
-    try {
-      response = await fetchImpl(destination, {
-        method: "POST",
-        headers,
-        body: rawBody,
-        redirect: "error",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-      });
-    } catch (error) {
-      throw new OutboxDeliveryError(safeError(error), true);
-    }
-    if (!response.ok) {
-      const retryable = response.status === 408 || response.status === 425 ||
-        response.status === 429 || response.status >= 500;
+    await withTenantDeliveryFence(driver, row, async () => {
+      const destination = decryptValue(row.destination_ciphertext);
+      const secret = row.secret_ciphertext ? decryptValue(row.secret_ciphertext) : undefined;
+      const payload = JSON.parse(decryptValue(row.payload_ciphertext)) as unknown;
+      const rawBody = JSON.stringify(payload);
+      const signature = webhookSignatureHeaders(secret, rawBody);
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        "Idempotency-Key": row.idempotency_key,
+        "X-AIWS-Event-Id": row.idempotency_key,
+        ...signature
+      };
+      if (row.kind === "export" && secret) headers["x-export-secret"] = secret;
+      let response: Response;
+      try {
+        response = await fetchImpl(destination, {
+          method: "POST",
+          headers,
+          body: rawBody,
+          redirect: "error",
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        });
+      } catch (error) {
+        throw new OutboxDeliveryError(safeError(error), true);
+      }
+      if (!response.ok) {
+        const retryable = response.status === 408 || response.status === 425 ||
+          response.status === 429 || response.status >= 500;
+        await response.body?.cancel().catch(() => undefined);
+        throw new OutboxDeliveryError(`Outbound receiver returned HTTP ${response.status}`, retryable);
+      }
       await response.body?.cancel().catch(() => undefined);
-      throw new OutboxDeliveryError(`Outbound receiver returned HTTP ${response.status}`, retryable);
-    }
-    await response.body?.cancel().catch(() => undefined);
+    });
   }, context);
 
   // The HTTP receiver may have accepted the request immediately before a process crash.
