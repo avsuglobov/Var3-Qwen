@@ -385,6 +385,8 @@ code, pre, [data-key] { font-family: var(--font-data); }
   [role="button"],
   [role="tab"],
   [role="menuitem"],
+  [role="checkbox"],
+  [role="combobox"],
   select,
   input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),
   textarea
