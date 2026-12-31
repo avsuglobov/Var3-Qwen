@@ -63,3 +63,13 @@ To make the four work assignments actionable and visible in GitHub, dedicated ex
 - COMMERCIAL: [#179 — SaaS tariff, entitlement, subscription and AI usage-ledger specification](https://github.com/avsuglobov/Var3-Qwen/issues/179)
 
 Each ticket contains the assigned branch, immediate implementation/research steps, first substantive checkpoint, Coordination reporting requirement and safety restrictions. Tickets are intentionally unassigned because no verified GitHub agent usernames/identities were available; opening an issue does not itself launch or attach an AI agent. The execution environment/agent runner must select the matching issue and branch. No owner routine follow-up is required.
+
+## Named agent assignments and decomposed tasks
+
+The four work packages are now explicitly named and decomposed into ordered stages in their GitHub execution tickets:
+- **SECURITY-01** — [#176](https://github.com/avsuglobov/Var3-Qwen/issues/176): SEC-1 context trace; SEC-2 reproduce AUDIT-008/009; SEC-3 fix fail-closed tenant context; SEC-4 negative regression tests; SEC-5 CI evidence.
+- **OPS-01** — [#177](https://github.com/avsuglobov/Var3-Qwen/issues/177): OPS-1 storage inventory; OPS-2 multi-instance consistency; OPS-3 isolated backup/PITR; OPS-4 restore and measured RPO/RTO; OPS-5 owner decisions O-01…O-12; OPS-6 evidence.
+- **AI-PLATFORM-01** — [#178](https://github.com/avsuglobov/Var3-Qwen/issues/178): AI-1 repo-grounded gap matrix; AI-2 gateway/tenant context; AI-3 RAG isolation; AI-4 agent permissions/approval; AI-5 reliability/usage ledger; AI-6 LiteLLM/Portkey/Langfuse PoC; AI-7 runnable evidence.
+- **COMMERCIAL-01** — [#179](https://github.com/avsuglobov/Var3-Qwen/issues/179): COM-1 current-state audit; COM-2 tariff matrix; COM-3 entitlement contract; COM-4 AI credits/usage ledger; COM-5 subscription lifecycle; COM-6 SaaS/YooKassa boundary; COM-7 evidence.
+
+These are named workstream roles, not verified GitHub user identities. The tickets do not prove an external agent session has been launched or assigned; progress is recognized only after branch-specific commits and Coordination evidence appear.
