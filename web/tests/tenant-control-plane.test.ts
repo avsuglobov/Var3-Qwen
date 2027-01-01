@@ -58,14 +58,42 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
   it("records lifecycle changes in the same transaction", async () => {
     query
       .mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] })
-      .mockResolvedValueOnce({ rows: [{ id: "tenant-1" }] });
+      .mockResolvedValueOnce({ rows: [{ status: "active", generation_epoch: "4" }] })
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", generation_epoch: "5" }] });
     await changeTenantStatus({ actorUserId: "operator-1", tenantId: "tenant-1", status: "suspended" });
     expect(transaction).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledTimes(4);
+    expect(query).toHaveBeenCalledTimes(5);
     expect(query.mock.calls[0][0]).toContain("saas_platform_operator_grants");
-    expect(query.mock.calls[1][0]).toContain("generation_epoch = CASE");
-    expect(query.mock.calls[2][0]).toContain("UPDATE saas_tenant_workspaces");
-    expect(query.mock.calls[3][0]).toContain("saas_control_plane_audit");
+    expect(query.mock.calls[1][0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[2][0]).toContain("generation_epoch = generation_epoch + 1");
+    expect(query.mock.calls[3][0]).toContain("UPDATE saas_tenant_workspaces");
+    expect(query.mock.calls[4][0]).toContain("saas_control_plane_audit");
+  });
+
+
+  it("requires an active Tenant Admin and refreshes membership generations when activating", async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] })
+      .mockResolvedValueOnce({ rows: [{ status: "suspended", generation_epoch: "7" }] })
+      .mockResolvedValueOnce({ rows: [{ user_id: "admin-1" }] })
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", generation_epoch: "8" }] });
+    await changeTenantStatus({ actorUserId: "operator-1", tenantId: "tenant-1", status: "active" });
+    expect(query.mock.calls[2][0]).toContain("role = 'tenant_admin'");
+    expect(query.mock.calls[3][0]).toContain("generation_epoch = generation_epoch + 1");
+    expect(query.mock.calls[4][0]).toContain("scope_generation_epoch = $2");
+    expect(query.mock.calls[5][0]).toContain("mapping_state = 'pending_review'");
+    expect(query.mock.calls[6][0]).toContain("saas_control_plane_audit");
+  });
+
+  it("does not activate a Tenant without an active Tenant Admin", async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] })
+      .mockResolvedValueOnce({ rows: [{ status: "pending", generation_epoch: "1" }] })
+      .mockResolvedValueOnce({ rows: [] });
+    await expect(changeTenantStatus({
+      actorUserId: "operator-1", tenantId: "tenant-1", status: "active"
+    })).rejects.toThrow("active Tenant Admin");
+    expect(query).toHaveBeenCalledTimes(3);
   });
 
   it("keeps new Workspace mappings pending review", async () => {

@@ -743,6 +743,47 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
       await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBeNull();
 
+      const suspendedFence = await pg.query(
+        `SELECT t.generation_epoch, tm.scope_generation_epoch, tw.mapping_state
+           FROM saas_tenants t
+           JOIN saas_tenant_memberships tm ON tm.tenant_id = t.id AND tm.user_id = $2
+           JOIN saas_tenant_workspaces tw ON tw.tenant_id = t.id AND tw.workspace_id = $3
+          WHERE t.id = $1`,
+        [tenantId, adminId, ws.id]
+      );
+      expect(suspendedFence.rows[0]).toMatchObject({
+        generation_epoch: "3",
+        scope_generation_epoch: "2",
+        mapping_state: "pending_review"
+      });
+
+      await services.changeTenantStatus({ actorUserId: operatorId, tenantId, status: "active" });
+      const reactivatedFence = await pg.query(
+        `SELECT t.generation_epoch, tm.scope_generation_epoch, tw.mapping_state
+           FROM saas_tenants t
+           JOIN saas_tenant_memberships tm ON tm.tenant_id = t.id AND tm.user_id = $2
+           JOIN saas_tenant_workspaces tw ON tw.tenant_id = t.id AND tw.workspace_id = $3
+          WHERE t.id = $1`,
+        [tenantId, adminId, ws.id]
+      );
+      expect(reactivatedFence.rows[0]).toMatchObject({
+        generation_epoch: "4",
+        scope_generation_epoch: "4",
+        mapping_state: "pending_review"
+      });
+      await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
+      await services.approveWorkspaceMapping({
+        actorUserId: operatorId,
+        tenantId,
+        workspaceId: ws.id,
+        approvalReference: "W3-1-live-reactivation-remap"
+      });
+      await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toMatchObject({
+        tenantId,
+        tenantRole: "tenant_admin",
+        workspaceRole: "admin"
+      });
+
       const audit = await pg.query(
         "SELECT action FROM saas_control_plane_audit WHERE tenant_id = $1 ORDER BY occurred_at, action",
         [tenantId]

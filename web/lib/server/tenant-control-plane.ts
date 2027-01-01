@@ -123,22 +123,57 @@ export async function changeTenantStatus(input: {
 
   await controlPlaneStore().transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
+    const current = await client.query(
+      "SELECT status, generation_epoch FROM saas_tenants WHERE id = $1 FOR UPDATE",
+      [tenantId]
+    );
+    if (!current.rows.length || current.rows[0].status === "closed") {
+      throw new Error("Tenant not found or already closed");
+    }
+    const currentStatus = String(current.rows[0].status) as TenantStatus;
+    if (currentStatus === status) return;
+
+    const allowed =
+      (currentStatus === "pending" && ["active", "suspended", "closed"].includes(status)) ||
+      (currentStatus === "active" && ["suspended", "closed"].includes(status)) ||
+      (currentStatus === "suspended" && ["active", "closed"].includes(status));
+    if (!allowed) {
+      throw new Error(`Invalid Tenant lifecycle transition: ${currentStatus} -> ${status}`);
+    }
+
+    if (status === "active") {
+      const admins = await client.query(
+        "SELECT user_id FROM saas_tenant_memberships WHERE tenant_id = $1 AND role = 'tenant_admin' AND status = 'active' FOR UPDATE",
+        [tenantId]
+      );
+      if (!admins.rows.length) {
+        throw new Error("Tenant must retain at least one active Tenant Admin before activation");
+      }
+    }
+
     const updated = await client.query(
       `UPDATE saas_tenants
           SET status = $2,
-              generation_epoch = CASE
-                WHEN ($2 IN ('suspended', 'closed') OR (status = 'suspended' AND $2 = 'active'))
-                  AND status <> $2
-                THEN generation_epoch + 1
-                ELSE generation_epoch
-              END,
+              generation_epoch = generation_epoch + 1,
               updated_at = now(),
               closed_at = CASE WHEN $2 = 'closed' THEN COALESCE(closed_at, now()) ELSE NULL END
-        WHERE id = $1 AND status <> 'closed'
+        WHERE id = $1 AND status = $3
         RETURNING id, generation_epoch`,
-      [tenantId, status]
+      [tenantId, status, currentStatus]
     );
-    if (!updated.rows.length) throw new Error("Tenant not found or already closed");
+    if (!updated.rows.length) throw new Error("Tenant lifecycle state changed; retry after review");
+
+    if (status === "active") {
+      await client.query(
+        `UPDATE saas_tenant_memberships
+            SET scope_generation_epoch = $2,
+                version = version + 1,
+                updated_at = now()
+          WHERE tenant_id = $1 AND status = 'active'`,
+        [tenantId, String(updated.rows[0].generation_epoch)]
+      );
+    }
+
     await client.query(
       `UPDATE saas_tenant_workspaces
           SET mapping_state = 'pending_review',
@@ -150,11 +185,11 @@ export async function changeTenantStatus(input: {
       [tenantId, String(updated.rows[0].generation_epoch)]
     );
     await audit(client, actorUserId, tenantId, null, `tenant.status.${status}`, "tenant", tenantId, {
+      previousGenerationEpoch: String(current.rows[0].generation_epoch),
       generationEpoch: String(updated.rows[0].generation_epoch)
     });
   });
 }
-
 export async function registerWorkspaceMapping(input: {
   actorUserId: string;
   tenantId: string;
