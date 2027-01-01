@@ -360,3 +360,16 @@ Two-session live PG tests cover both lock winners: registration then membership 
 Exact-SHA CI [#53147243472](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472) is QUEUED at the latest poll. Its job list explicitly includes TXCORE PostgreSQL 16 and PostgreSQL 17; both are still QUEUED. No live test pass is claimed yet. Security drift-check #53147243504 is SUCCESS but does not substitute for the race acceptance. Status: **IMPLEMENTED / CI PENDING**; PROVISION-02 remains HIGH until both PG versions pass. Runtime remains disabled; dedicated actor provisioning and OX-aware runtime readiness remain open.
 
 Detailed report: [SECURITY OX-0002 service-actor membership race serialization](reports/SECURITY-OX0002-MEMBERSHIP-RACE-20270101.md), Coordination report commit [5acd9dc](https://github.com/avsuglobov/Var3-Qwen/commit/5acd9dc7c5c717ccb8df927a4b992d1a64f072f4).
+
+
+### SECURITY OX-0002 exact-SHA PG16/PG17 result — 2027-01-01
+
+The earlier CI-pending note above is superseded for the two TXCORE matrix jobs. On exact SECURITY HEAD `3836ce8c9c4a9777a91029beb8f8dd7b40ee42d2`, CI [#53147243472](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472) has both TXCORE jobs **SUCCESS**:
+
+- [PostgreSQL 16 job 164578163823](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472/job/164578163823): OX extension unit tests 4/4; OX-0002 apply/reapply/--list pass; TC PostgreSQL 15/15; outbox worker 9/9; OX-0002 race suite 2/2.
+- [PostgreSQL 17 job 164578163825](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472/job/164578163825): same suites and counts, all successful.
+- Both live race cases passed on both server versions: registration-first rejects membership; membership-first rejects service-actor registration.
+
+**PROVISION-02 registration/membership race: TESTED / PASS on PG16 and PG17.** Overall CI #53147243472 is still IN PROGRESS at this update because unrelated quality/security-E2E and isolated-suite jobs remain active; do not mark the entire workflow green yet. PR #180 remains OPEN/UNMERGED. Independent gates still open: dedicated least-privilege actor provisioning, OX-aware runtime readiness, worker process configuration and real route/adapters.
+
+Detailed report: [SECURITY OX-0002 service-actor membership race serialization](reports/SECURITY-OX0002-MEMBERSHIP-RACE-20270101.md), result update commit [cb7a670](https://github.com/avsuglobov/Var3-Qwen/commit/cb7a67070448f9f5b7c5778a2872cc395bee90a1).
