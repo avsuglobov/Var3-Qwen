@@ -11,6 +11,7 @@ import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/conte
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
 import { issueTacAssertion } from "@/lib/server/tac/issuer";
 import { executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
+import { readInboundWorkspaceWithPool } from "@/lib/server/tx/read-inbound";
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 
@@ -1103,6 +1104,18 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [workspaceId]
     );
     expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram", cursor_order: 100 }]);
+
+    const tcRead = await readInboundWorkspaceWithPool(app, webhookContext, KEY_ID, 100);
+    expect(tcRead.emails).toHaveLength(2);
+    expect(tcRead.telegram).toHaveLength(2);
+    expect(tcRead.messages).toHaveLength(4);
+    expect(tcRead.leads.some((lead) =>
+      (lead.data as Record<string, unknown>)?.external_id === "email:customer@example.test"
+    )).toBe(true);
+    expect(tcRead.leads.some((lead) =>
+      (lead.data as Record<string, unknown>)?.external_id === "telegram:chat-900"
+    )).toBe(true);
+    expect(tcRead.leads.some((lead) => lead.workspace_id === otherWorkspaceId)).toBe(false);
   });
 
 });
