@@ -1,0 +1,180 @@
+-- OX-0001: isolated, additive service-actor authorization for the TC outbox.
+-- Applied only by infra/txcore/extensions/outbox_worker/migrate.py after the
+-- exact TC-0101..TC-0108 baseline. Never edit the v1.5.1 reference artifacts.
+
+CREATE TABLE app.outbox_service_actors (
+  tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
+  actor_id uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  created_by text NOT NULL CHECK (length(btrim(created_by)) BETWEEN 1 AND 128),
+  revoked_at timestamptz,
+  revoked_by text,
+  PRIMARY KEY (tenant_id, actor_id),
+  CHECK (
+    (status = 'active' AND revoked_at IS NULL AND revoked_by IS NULL)
+    OR
+    (status = 'revoked' AND revoked_at IS NOT NULL AND revoked_by IS NOT NULL)
+  )
+);
+
+ALTER TABLE app.outbox_service_actors OWNER TO aiws_migrator;
+ALTER TABLE app.outbox_service_actors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.outbox_service_actors FORCE ROW LEVEL SECURITY;
+CREATE POLICY outbox_service_actors_migrator ON app.outbox_service_actors
+  FOR ALL TO aiws_migrator USING (true) WITH CHECK (true);
+REVOKE ALL ON app.outbox_service_actors FROM PUBLIC, aiws_app, aiws_operator,
+  aiws_readonly, aiws_grant_admin;
+GRANT SELECT ON app.outbox_service_actors TO aiws_rls_helper;
+
+-- Registry entries are permanent identities: revocation does not make an actor
+-- eligible for ordinary memberships again. Registration is allowed only for an
+-- active user who has never had either membership type.
+CREATE OR REPLACE FUNCTION app.fn_guard_outbox_service_actor()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+       OR NEW.actor_id IS DISTINCT FROM OLD.actor_id
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at
+       OR NEW.created_by IS DISTINCT FROM OLD.created_by
+       OR OLD.status <> 'active'
+       OR NEW.status <> 'revoked'
+       OR NEW.revoked_at IS NULL
+       OR NEW.revoked_by IS NULL THEN
+      RAISE EXCEPTION 'service actor identity is immutable; only active -> revoked is permitted'
+        USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM app.users u WHERE u.id = NEW.actor_id AND u.status = 'active') THEN
+    RAISE EXCEPTION 'service actor must reference an active app user' USING ERRCODE = '23514';
+  END IF;
+  IF EXISTS (SELECT 1 FROM app.tenant_memberships m WHERE m.user_id = NEW.actor_id)
+     OR EXISTS (SELECT 1 FROM app.workspace_memberships m WHERE m.user_id = NEW.actor_id) THEN
+    RAISE EXCEPTION 'service actor cannot have ordinary tenant/workspace memberships'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+ALTER FUNCTION app.fn_guard_outbox_service_actor() OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_guard_outbox_service_actor() FROM PUBLIC;
+
+CREATE TRIGGER outbox_service_actor_guard
+  BEFORE INSERT OR UPDATE ON app.outbox_service_actors
+  FOR EACH ROW EXECUTE FUNCTION app.fn_guard_outbox_service_actor();
+
+-- Membership checks are independent of actor status: a revoked service identity
+-- remains reserved and can never be converted into a human/member principal.
+CREATE OR REPLACE FUNCTION app.fn_reject_service_actor_membership()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app.outbox_service_actors a WHERE a.actor_id = NEW.user_id) THEN
+    RAISE EXCEPTION 'registered outbox service actors cannot receive ordinary memberships'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+ALTER FUNCTION app.fn_reject_service_actor_membership() OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_reject_service_actor_membership() FROM PUBLIC;
+
+CREATE TRIGGER tenant_memberships_reject_service_actor
+  BEFORE INSERT OR UPDATE OF user_id ON app.tenant_memberships
+  FOR EACH ROW EXECUTE FUNCTION app.fn_reject_service_actor_membership();
+CREATE TRIGGER workspace_memberships_reject_service_actor
+  BEFORE INSERT OR UPDATE OF user_id ON app.workspace_memberships
+  FOR EACH ROW EXECUTE FUNCTION app.fn_reject_service_actor_membership();
+
+-- SECURITY DEFINER predicate is the only bridge from a signed, backend-bound
+-- Tenant TAC to the service registry. It never trusts caller GUCs or payload IDs.
+CREATE OR REPLACE FUNCTION app.fn_outbox_service_actor_allows(p_tenant uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+  SELECT p_tenant IS NOT NULL AND EXISTS (
+    SELECT 1
+      FROM app.actor_sessions s
+      JOIN app.outbox_service_actors a
+        ON a.actor_id = s.actor_id AND a.tenant_id = s.tenant_id
+     WHERE s.backend_pid = pg_backend_pid()
+       AND s.server_start = pg_postmaster_start_time()
+       AND s.expires_at > clock_timestamp()
+       AND s.scope = 'tenant'
+       AND s.workspace_id IS NULL
+       AND s.tenant_id = p_tenant
+       AND a.status = 'active'
+       AND a.revoked_at IS NULL
+  )
+$$;
+ALTER FUNCTION app.fn_outbox_service_actor_allows(uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_outbox_service_actor_allows(uuid) FROM PUBLIC;
+GRANT SELECT ON app.actor_sessions, app.users, app.tenant_memberships,
+  app.workspace_memberships TO aiws_rls_helper;
+GRANT EXECUTE ON FUNCTION app.fn_outbox_service_actor_allows(uuid) TO aiws_app;
+
+-- Additional permissive policies are narrowly scoped to the outbox table only.
+-- The original tenant/workspace membership policies remain unchanged.
+DROP POLICY IF EXISTS outbox_service_actor_read ON app.transactional_outbox;
+CREATE POLICY outbox_service_actor_read ON app.transactional_outbox
+  FOR SELECT TO aiws_app
+  USING (app.fn_outbox_service_actor_allows(tenant_id));
+
+DROP POLICY IF EXISTS outbox_service_actor_update ON app.transactional_outbox;
+CREATE POLICY outbox_service_actor_update ON app.transactional_outbox
+  FOR UPDATE TO aiws_app
+  USING (app.fn_outbox_service_actor_allows(tenant_id))
+  WITH CHECK (app.fn_outbox_service_actor_allows(tenant_id));
+
+-- Keep event identity/payload immutable and expose only delivery-state columns
+-- for runtime UPDATE. INSERT remains available to TX-2 producers under the
+-- pre-existing tenant/workspace RLS policy; DELETE is never a worker operation.
+CREATE OR REPLACE FUNCTION app.fn_guard_outbox_event_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF ROW(NEW.id, NEW.tenant_id, NEW.workspace_id, NEW.event_type, NEW.payload,
+         NEW.max_attempts, NEW.created_in_operation, NEW.created_at)
+     IS DISTINCT FROM
+     ROW(OLD.id, OLD.tenant_id, OLD.workspace_id, OLD.event_type, OLD.payload,
+         OLD.max_attempts, OLD.created_in_operation, OLD.created_at) THEN
+    RAISE EXCEPTION 'outbox event identity and payload are immutable' USING ERRCODE = '55000';
+  END IF;
+  IF OLD.status IN ('delivered','dead') AND NEW.status IS DISTINCT FROM OLD.status THEN
+    RAISE EXCEPTION 'delivered/dead outbox rows are terminal' USING ERRCODE = '55000';
+  END IF;
+  IF NEW.status NOT IN ('pending','delivering','delivered','failed','dead') THEN
+    RAISE EXCEPTION 'invalid outbox delivery state' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+ALTER FUNCTION app.fn_guard_outbox_event_immutable() OWNER TO aiws_migrator;
+DROP TRIGGER IF EXISTS outbox_event_immutable ON app.transactional_outbox;
+CREATE TRIGGER outbox_event_immutable
+  BEFORE UPDATE ON app.transactional_outbox
+  FOR EACH ROW EXECUTE FUNCTION app.fn_guard_outbox_event_immutable();
+
+GRANT SELECT ON app.transactional_outbox TO aiws_app;
+REVOKE DELETE ON app.transactional_outbox FROM aiws_app;
+REVOKE UPDATE ON app.transactional_outbox FROM aiws_app;
+GRANT UPDATE (status, attempts, next_attempt_at, locked_by, claim_token,
+              lease_until, last_error, delivered_at)
+  ON app.transactional_outbox TO aiws_app;
+
+-- Do not expose registry helpers or trigger functions as a general API.
+REVOKE ALL ON FUNCTION app.fn_guard_outbox_service_actor() FROM aiws_app, aiws_operator,
+  aiws_readonly, aiws_grant_admin;
+REVOKE ALL ON FUNCTION app.fn_reject_service_actor_membership() FROM aiws_app, aiws_operator,
+  aiws_readonly, aiws_grant_admin;
