@@ -84,6 +84,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
     } finally {
       await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_control_plane_audit WHERE tenant_id=$1", [tenantId]);
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
       await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
     }
