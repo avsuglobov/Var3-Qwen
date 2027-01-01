@@ -457,10 +457,12 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     }]);
 
     const synchronizedMembership = await pool.query(
-      "SELECT scope_generation_epoch, version FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2",
+      "SELECT role, status, scope_generation_epoch, version FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2",
       [registered.tenantId, tenantAdminId]
     );
     expect(synchronizedMembership.rows).toEqual([{
+      role: "tenant_admin",
+      status: "active",
       scope_generation_epoch: "2",
       version: "2"
     }]);
@@ -502,7 +504,6 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     );
     expect(audit.rows.map((row) => row.action).sort()).toEqual([
       "tenant.activated",
-      "tenant.membership.revoked",
       "tenant.registration.pending",
       "workspace.provisioned"
     ].sort());
