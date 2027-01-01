@@ -1,0 +1,148 @@
+import { issueTacAssertion, issueWorkerTacAssertion, type VerifiedTacContext } from "../tac/issuer";
+import { releaseTacClient } from "../tac/pool-hygiene";
+import { getTransactionPool } from "./pool";
+import { resolveTransactionContextFromRequest } from "./context";
+
+export interface InboundWorkspaceReadModel {
+  leads: Record<string, unknown>[];
+  conversations: Record<string, unknown>[];
+  messages: Record<string, unknown>[];
+  emails: Record<string, unknown>[];
+  telegram: Record<string, unknown>[];
+}
+
+async function withReadContext<T>(
+  context: VerifiedTacContext,
+  keyId: string,
+  work: (client: Awaited<ReturnType<Awaited<ReturnType<typeof getTransactionPool>>["connect"]>>) => Promise<T>,
+  limit: number
+): Promise<T> {
+  const pool = await getTransactionPool();
+  const client = await pool.connect();
+  let transactionOpen = false;
+  try {
+    // TAC nonce/session establishment is a small write transaction. The actual
+    // domain read starts in a separate READ ONLY transaction on the same backend.
+    await client.query("BEGIN");
+    transactionOpen = true;
+    await client.query("SET LOCAL statement_timeout = '2s'");
+    const assertion = context.principal === "worker" || context.principal === "webhook"
+      ? issueWorkerTacAssertion(context, keyId)
+      : issueTacAssertion(context, keyId);
+    await client.query(
+      "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+      [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+       assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+    );
+    const actorType = await client.query("SELECT app.fn_session_actor_type() AS actor_type");
+    if (actorType.rows[0]?.actor_type !== (context.principal ?? "user")) {
+      throw new Error("TC read principal type does not match the provisioned identity");
+    }
+    if (context.principal === "worker" || context.principal === "webhook") {
+      await client.query(
+        "SELECT app.fn_worker_assert_active($1,$2,$3)",
+        [context.actorId, context.tenantId, context.workspaceId]
+      );
+    }
+    await client.query("COMMIT");
+    transactionOpen = false;
+
+    await client.query("BEGIN READ ONLY");
+    transactionOpen = true;
+    await client.query("SET LOCAL statement_timeout = '2s'");
+    const stillActive = await client.query("SELECT app.fn_session_actor_type() AS actor_type");
+    if (stillActive.rows[0]?.actor_type !== (context.principal ?? "user")) {
+      throw new Error("TC read principal was revoked or expired");
+    }
+    const result = await work(client, limit);
+    await client.query("COMMIT");
+    transactionOpen = false;
+    return result;
+  } catch (error) {
+    if (transactionOpen) await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    await releaseTacClient(client);
+  }
+}
+
+/**
+ * Read normalized inbound domain data from TC under a fresh TAC/RLS context.
+ * This adapter never reads or writes the legacy snapshot Store.
+ */
+export async function readInboundWorkspace(
+  context: VerifiedTacContext,
+  keyId: string,
+  requestedLimit = 100
+): Promise<InboundWorkspaceReadModel> {
+  if (!context.tenantId || !context.workspaceId || context.scope !== "workspace") {
+    throw new Error("TC inbound reads require a Tenant+Workspace TAC");
+  }
+  const limit = Number.isSafeInteger(requestedLimit)
+    ? Math.max(1, Math.min(requestedLimit, 500))
+    : 100;
+
+  return withReadContext(context, keyId, async (client, maxRows) => {
+    const [leads, conversations, messages, emails, telegram] = await Promise.all([
+      client.query(
+        `SELECT id, name, channel, stage, contact_id, funnel_id, agent_id, value,
+                data, created_at, updated_at
+           FROM app.leads
+          WHERE tenant_id=$1 AND workspace_id=$2
+          ORDER BY updated_at DESC LIMIT $3`,
+        [context.tenantId, context.workspaceId, maxRows]
+      ),
+      client.query(
+        `SELECT id, contact_id, lead_id, agent_id, channel, mode, status,
+                external_id, data, created_at, updated_at
+           FROM app.conversations
+          WHERE tenant_id=$1 AND workspace_id=$2
+          ORDER BY updated_at DESC LIMIT $3`,
+        [context.tenantId, context.workspaceId, maxRows]
+      ),
+      client.query(
+        `SELECT m.id, m.conversation_id, m.direction, m.author_user_id,
+                m.text, m.data, m.created_at
+           FROM app.messages m
+          WHERE m.tenant_id=$1 AND m.workspace_id=$2
+          ORDER BY m.created_at DESC LIMIT $3`,
+        [context.tenantId, context.workspaceId, maxRows]
+      ),
+      client.query(
+        `SELECT e.id, e.lead_id, e.account_id, e.folder, e.message_id,
+                e.uid, e.from_addr, e.to_addr, e.subject, e.body, e.status,
+                e.received_at, e.created_at
+           FROM app.email_messages e
+          WHERE e.tenant_id=$1 AND e.workspace_id=$2
+          ORDER BY e.received_at DESC LIMIT $3`,
+        [context.tenantId, context.workspaceId, maxRows]
+      ),
+      client.query(
+        `SELECT c.id, c.conversation_id, c.lead_id, c.channel, c.account_id,
+                c.external_chat_id, c.external_message_id, c.from_user,
+                c.text, c.status, c.occurred_at, c.created_at
+           FROM app.channel_messages c
+          WHERE c.tenant_id=$1 AND c.workspace_id=$2 AND c.channel='telegram'
+          ORDER BY c.occurred_at DESC LIMIT $3`,
+        [context.tenantId, context.workspaceId, maxRows]
+      )
+    ]);
+    return {
+      leads: leads.rows,
+      conversations: conversations.rows,
+      messages: messages.rows,
+      emails: emails.rows,
+      telegram: telegram.rows
+    };
+  }, limit);
+}
+
+/** User-facing variant: identity comes only from the already-authenticated W-3.1 request context. */
+export async function readInboundWorkspaceForRequest(
+  req: Request,
+  keyId: string,
+  limit = 100
+): Promise<InboundWorkspaceReadModel> {
+  const context = await resolveTransactionContextFromRequest(req);
+  return readInboundWorkspace(context, keyId, limit);
+}
