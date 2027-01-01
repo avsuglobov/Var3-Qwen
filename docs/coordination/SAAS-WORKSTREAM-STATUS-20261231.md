@@ -224,3 +224,12 @@ The CI TXCORE PG16/PG17 matrix applies the extension after the TC/W4 prerequisit
 Open limitations remain: legacy `emitEvent` producers are not migrated; concrete SMTP/webhook/workflow adapters and deployment scheduler/entrypoint are not enabled; delivery is at-least-once with receiver deduplication required. No production/staging action, customer data, secrets, payment or external dispatch. PR #180 remains open and unmerged.
 
 Detailed report: [SECURITY durable outbox hardening and PG matrix pending](reports/SECURITY-DURABLE-OUTBOX-HARDENING-PG-PENDING-20270101.md), Coordination commit [d605f0f](https://github.com/avsuglobov/Var3-Qwen/commit/d605f0f955d3567d41ff1b5621a0c883db25c04d).
+
+
+## CORE provider inbox migration repair — 2027-01-01
+
+CORE exact HEAD: `8942bbe27d379d92caa19cc91e5a2974b051beff` ([repair commit](https://github.com/avsuglobov/Var3-Qwen/commit/8942bbe27d379d92caa19cc91e5a2974b051beff)). Restored the complete provider inbox/cursor SQL section inside the single transaction-scoped DDL template in `migratePostgres()`; removed the malformed SQL fragment and duplicated post-function tail. Source read-back confirms one inbox table, one cursor table, one template terminator, and no trailing SQL outside the function.
+
+Exact-SHA checks are triggered but not complete: [CI #53114726738](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53114726738) **QUEUED** (quality/typecheck → lint → all unit tests, PostgreSQL integration harness, PG16/PG17 matrices, security R4/R4b/R5); [CORE hosted E2E #53114726767](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53114726767) **PENDING**. These are not passes; no TESTED/VERIFIED claim. Full evidence and remaining limits: [CORE provider inbox migration repair report](reports/S2-01B-CORE-INBOUND-MIGRATION-REPAIR-20270101.md).
+
+The commit repairs SQL syntax only. Store transaction-awareness, wiring of real IMAP/Telegram/webhook consumers, durable SMTP/Telegram/CalDAV adapters and provider-specific PG16/PG17 crash/replay/race tests remain open. Readiness remains NO-GO.
