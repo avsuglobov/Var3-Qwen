@@ -2,6 +2,8 @@ import { telegramPollTick } from "@/lib/server/telegram/ingest";
 import { readTelegramBlock } from "@/lib/server/secrets";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
+import { workspaceContext } from "@/lib/server/workspaces/context";
+import { claimWorkspaceInterval } from "@/lib/server/workspace-poller-state";
 
 /**
  * Планировщик фонового опроса Telegram (этап 22): тот же паттерн, что auto-sync этапа 13 и
@@ -14,7 +16,7 @@ import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-f
  * фиксирует в результате). Ограничение «1 инстанс» — как у авто-синка.
  */
 
-const globalTg = globalThis as unknown as { __aiwsTgTimer?: NodeJS.Timeout; __aiwsTgLastRun?: number };
+const globalTg = globalThis as unknown as { __aiwsTgTimer?: NodeJS.Timeout; __aiwsTgLastRunByWorkspace?: Map<string, number> };
 const GRID_MS = 5_000;
 
 /** Запускает планировщик; повторные вызовы второй таймер не создают. */
@@ -34,9 +36,9 @@ export async function telegramPollTickSafe(): Promise<void> {
     if (!block || block.bots.length === 0) return;
     const intervalSec = Math.max(5, block.pollIntervalSec || 10);
     const now = Date.now();
-    const last = globalTg.__aiwsTgLastRun ?? 0;
-    if (now - last < intervalSec * 1000) return;
-    globalTg.__aiwsTgLastRun = now;
+    const workspaceId = workspaceContext()?.workspaceId ?? "default";
+    const lastRuns = globalTg.__aiwsTgLastRunByWorkspace ??= new Map<string, number>();
+    if (!claimWorkspaceInterval(lastRuns, workspaceId, now, intervalSec * 1000)) return;
     await assertTenantSideEffectAllowed();
     await telegramPollTick();
   } catch (e) {

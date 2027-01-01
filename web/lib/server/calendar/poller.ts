@@ -2,6 +2,8 @@ import { syncAllAccounts } from "@/lib/server/calendar/sync";
 import { readCalendarBlock } from "@/lib/server/secrets";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
+import { workspaceContext } from "@/lib/server/workspaces/context";
+import { claimWorkspaceInterval } from "@/lib/server/workspace-poller-state";
 
 /**
  * Фоновый планировщик CalDAV-синхронизации (этап 24): тик раз в минуту, внутри тика синк
@@ -11,7 +13,7 @@ import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-f
  * второй таймер), таймер не держит процесс.
  */
 
-const globalCal = globalThis as unknown as { __aiwsCalendarTimer?: NodeJS.Timeout; __aiwsCalendarLast?: number };
+const globalCal = globalThis as unknown as { __aiwsCalendarTimer?: NodeJS.Timeout; __aiwsCalendarLastByWorkspace?: Map<string, number> };
 
 /** Запускает планировщик; повторные вызовы второй таймер не создают. */
 export function startCalendarPoller(): void {
@@ -29,9 +31,10 @@ async function tickSafe(): Promise<void> {
     const block = readCalendarBlock();
     if (!block || block.accounts.length === 0) return;
     const intervalMs = Math.max(block.syncIntervalSec, 300) * 1000;
-    const last = globalCal.__aiwsCalendarLast ?? 0;
-    if (Date.now() - last < intervalMs) return;
-    globalCal.__aiwsCalendarLast = Date.now();
+    const now = Date.now();
+    const workspaceId = workspaceContext()?.workspaceId ?? "default";
+    const lastRuns = globalCal.__aiwsCalendarLastByWorkspace ??= new Map<string, number>();
+    if (!claimWorkspaceInterval(lastRuns, workspaceId, now, intervalMs)) return;
     await assertTenantSideEffectAllowed();
     await syncAllAccounts();
   } catch (e) {
