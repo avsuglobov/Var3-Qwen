@@ -380,16 +380,60 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     });
   });
 
-  it("revocation immediately removes service actor outbox visibility and membership remains forbidden", async () => {
+  it("revocation invalidates in-flight claims, blocks delivery/ACK and remains audited", async () => {
+    const eventId = await insertOutbox("test.revoke-in-flight");
+    const claimant = await app.connect();
+    let token: string;
+    try {
+      await claimant.query("BEGIN");
+      await establish(claimant, workerContext);
+      const claimed = await claimant.query(
+        "SELECT * FROM app.fn_outbox_claim($1,$2,1,30)",
+        [tenantId, "worker-to-be-revoked"]
+      );
+      expect(claimed.rowCount).toBe(1);
+      expect(claimed.rows[0].id).toBe(eventId);
+      token = claimed.rows[0].claim_token;
+      await claimant.query("COMMIT");
+    } catch (error) {
+      await claimant.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(claimant);
+    }
+
     await admin.query(
       "UPDATE app.outbox_service_actors SET status='revoked',revoked_at=now(),revoked_by='disposable-pg-harness' WHERE tenant_id=$1 AND actor_id=$2",
       [tenantId, serviceActorId]
     );
+    const fenced = await admin.query(
+      "SELECT status,claim_token,lease_until,last_error FROM app.transactional_outbox WHERE id=$1",
+      [eventId]
+    );
+    expect(fenced.rows[0]).toMatchObject({
+      status: "failed", claim_token: null, lease_until: null, last_error: "service_actor_revoked"
+    });
+
     const client = await app.connect();
     try {
       await client.query("BEGIN");
       await establish(client, workerContext);
       expect((await client.query("SELECT id FROM app.transactional_outbox")).rowCount).toBe(0);
+      const authorized = await client.query(
+        "SELECT app.fn_outbox_authorize_delivery($1,$2,$3) AS authorized",
+        [tenantId, eventId, token]
+      );
+      expect(authorized.rows[0].authorized).toBe(false);
+      await client.query("SAVEPOINT revoked_claim_denied");
+      await expect(client.query(
+        "SELECT * FROM app.fn_outbox_claim($1,$2,1,30)", [tenantId, "revoked-worker"]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT revoked_claim_denied");
+      await client.query("SAVEPOINT revoked_ack_denied");
+      await expect(client.query(
+        "SELECT app.fn_outbox_ack($1,$2,$3)", [tenantId, eventId, token]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT revoked_ack_denied");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
