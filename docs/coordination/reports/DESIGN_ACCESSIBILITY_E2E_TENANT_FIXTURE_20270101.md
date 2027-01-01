@@ -46,3 +46,26 @@ After the report was first committed, the push triggered the full UI audit:
 - [CI #53095587099](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587099), same exact SHA; security E2E job `164416713900` had started, remaining matrix/quality jobs were queued.
 
 The rerun is active, not complete. The exact system E2E step and subsequent accessibility regressions still need log-level confirmation.
+
+
+## Second rerun failure — 2027-01-01
+
+The rerun [UI audit #53095587114](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587114) completed **FAIL** on both PostgreSQL versions:
+- PG16 job `164416713935`
+- PG17 job `164416714190`
+
+Both reached the final system E2E stage; the previous `/api/data/demo → 503` fixture failure is resolved. Both now fail identically at `web/e2e/system.check.mjs:772`: Playwright times out after 30 seconds waiting for `[data-testid=apikey-form]` to become visible. CI [#53095587099](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587099) completed **SUCCESS** across all 16 jobs, including security E2E, so this is isolated to the system browser scenario.
+
+## Second root cause
+
+The system test recreates the admin auth block and logs in, but login deliberately creates a session without an active Tenant Workspace. The test navigates straight to Settings → Channels and waits for the Open API form. The Open API settings call `GET /api/api-keys` is correctly protected by `guardTenantApi(req, "admin")` and also requires a non-default active Workspace; without switching, the API returns 403 and the component renders its error state rather than `[data-testid=apikey-form]`. The prior fixture setup created an approved Workspace, but the system test did not select it in this later, newly-created session. This is a test session-context omission, not a product authorization defect.
+
+## Second correction
+
+Commit [f28d636](https://github.com/avsuglobov/Var3-Qwen/commit/f28d63654fce21dd1b0147257cd83b680d159f4f) changes only `web/e2e/system.check.mjs`:
+1. After the stage-28 admin login, call `GET /api/workspaces`.
+2. Require an available approved Tenant Workspace and fail with an explicit diagnostic if absent.
+3. Call `POST /api/workspaces/switch` and assert the returned active Workspace ID before navigating to Settings / testing API-key UI.
+4. Keep `guardTenantApi`, API-key endpoints and UI behavior unchanged.
+
+A new exact-SHA UI audit and CI push run must be checked. Status remains **IN PROGRESS** until both PG jobs pass and artifacts are reviewed for touch-target, clipping and axe findings.
