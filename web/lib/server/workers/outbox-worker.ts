@@ -97,40 +97,9 @@ export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<
   const { pool, context, keyId, workerId, deliver } = options;
 
   const claimed = await workerTransaction(pool, context, keyId, async (client) => {
-    // Exhausted deliveries whose final lease expired are durably dead-lettered.
-    await client.query(
-      `UPDATE app.transactional_outbox
-          SET status='dead', locked_by=NULL, claim_token=NULL, lease_until=NULL,
-              last_error=COALESCE(last_error,'lease_expired_max_attempts')
-        WHERE tenant_id=$1 AND status='delivering'
-          AND lease_until <= now() AND attempts >= max_attempts`,
-      [context.tenantId]
-    );
-
     const result = await client.query(
-      `WITH picked AS (
-         SELECT id
-           FROM app.transactional_outbox
-          WHERE tenant_id=$1
-            AND attempts < max_attempts
-            AND (
-              (status IN ('pending','failed') AND next_attempt_at <= now())
-              OR (status='delivering' AND lease_until <= now())
-            )
-          ORDER BY next_attempt_at, created_at, id
-          FOR UPDATE SKIP LOCKED
-          LIMIT $2
-       )
-       UPDATE app.transactional_outbox AS o
-          SET status='delivering',
-              locked_by=$3,
-              claim_token=gen_random_uuid(),
-              lease_until=now() + make_interval(secs => $4),
-              attempts=o.attempts+1
-         FROM picked
-        WHERE o.id=picked.id
-       RETURNING o.id, o.event_type, o.payload, o.claim_token`,
-      [context.tenantId, limit, workerId, leaseSeconds]
+      "SELECT * FROM app.fn_outbox_claim($1,$2,$3,$4)",
+      [context.tenantId, workerId, limit, leaseSeconds]
     );
     return result.rows as unknown as ClaimedRow[];
   });
@@ -149,33 +118,22 @@ export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<
       });
       const acked = await workerTransaction(pool, context, keyId, async (client) =>
         client.query(
-          `UPDATE app.transactional_outbox
-              SET status='delivered', delivered_at=now(),
-                  locked_by=NULL, claim_token=NULL, lease_until=NULL, last_error=NULL
-            WHERE id=$1 AND tenant_id=$2 AND status='delivering' AND claim_token=$3`,
-          [row.id, context.tenantId, row.claim_token]
+          "SELECT app.fn_outbox_ack($1,$2,$3) AS acked",
+          [context.tenantId, row.id, row.claim_token]
         )
       );
-      if (acked.rowCount !== 1) result.stale += 1;
+      if (acked.rows[0]?.acked !== true) result.stale += 1;
       else result.delivered += 1;
     } catch (error) {
       const failed = await workerTransaction(pool, context, keyId, async (client) =>
         client.query(
-          `UPDATE app.transactional_outbox
-              SET status=CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'failed' END,
-                  next_attempt_at=CASE
-                    WHEN attempts >= max_attempts THEN next_attempt_at
-                    ELSE now() + make_interval(secs => LEAST(900, 30 * power(2, GREATEST(0, attempts-1)))::integer)
-                  END,
-                  last_error=$4,
-                  locked_by=NULL, claim_token=NULL, lease_until=NULL
-            WHERE id=$1 AND tenant_id=$2 AND status='delivering' AND claim_token=$3
-          RETURNING status`,
-          [row.id, context.tenantId, row.claim_token, safeErrorCode(error)]
+          "SELECT app.fn_outbox_fail($1,$2,$3,$4) AS status",
+          [context.tenantId, row.id, row.claim_token, safeErrorCode(error)]
         )
       );
-      if (failed.rowCount !== 1) result.stale += 1;
-      else if (failed.rows[0]?.status === "dead") result.dead += 1;
+      const status = failed.rows[0]?.status;
+      if (status !== "dead" && status !== "failed") result.stale += 1;
+      else if (status === "dead") result.dead += 1;
       else result.failed += 1;
     }
   }
