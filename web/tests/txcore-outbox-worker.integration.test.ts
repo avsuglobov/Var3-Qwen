@@ -29,6 +29,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   const producerActorId = randomUUID();
   const serviceActorId = randomUUID();
   const foreignActorId = randomUUID();
+  const existingMemberActorId = randomUUID();
   const workspaceId = randomUUID();
 
   const producerContext: VerifiedTacContext = {
@@ -93,8 +94,9 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       `INSERT INTO app.users (id,login,pass_hash,pass_salt,status)
        VALUES ($1,'outbox-producer','synthetic','synthetic','active'),
               ($2,'outbox-service','synthetic','synthetic','active'),
-              ($3,'outbox-foreign','synthetic','synthetic','active')`,
-      [producerActorId, serviceActorId, foreignActorId]
+              ($3,'outbox-foreign','synthetic','synthetic','active'),
+              ($4,'outbox-existing-member','synthetic','synthetic','active')`,
+      [producerActorId, serviceActorId, foreignActorId, existingMemberActorId]
     );
     await admin.query(
       `INSERT INTO app.tenants (id,slug,name,status)
@@ -125,6 +127,14 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'disposable-pg-harness')",
       [tenantId, serviceActorId]
     );
+    await admin.query(
+      "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
+      [foreignTenantId, existingMemberActorId]
+    );
+    await expect(admin.query(
+      "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'negative-test')",
+      [foreignTenantId, existingMemberActorId]
+    )).rejects.toMatchObject({ code: "23514" });
     const registrationAudit = await admin.query(
       "SELECT count(*)::int AS count FROM app.audit_events WHERE entity_type='outbox_service_actor' AND entity_id=$1 AND action='outbox_service_actor.registered'",
       [serviceActorId]
