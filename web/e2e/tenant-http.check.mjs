@@ -427,7 +427,7 @@ try {
   /* DESIGN PR #137 stage 34: целевой контракт публичного вебхука — не только отказы.
      Верный секрет (выдан один раз при создании) → 200 {ok:true}; событие hook.received
      публикуется строго в колокольщик Workspace A и не видно Tenant B. */
-  const hookOk = await json("POST", `/api/hook/${hook.id}`, { hello: "core-w1", from: "real-http-acceptance" }, { "x-webhook-secret": hook.secret });
+  const hookOk = await json("POST", `/api/hook/${hook.id}`, { hello: "core-w1", from: "real-http-acceptance", tenantId: tenantB, workspaceId: wsB, tenant_id: tenantB, workspace_id: wsB }, { "x-webhook-secret": hook.secret });
   const hookOkBody = (await hookOk.clone().json()) || {};
   check("публичный приём вебхука с верным секретом — 200 {ok:true} (stage 34)", hookOk.status === 200 && hookOkBody.ok === true,
     `status=${hookOk.status}, body=${JSON.stringify(hookOkBody).slice(0, 120)}`);
@@ -436,7 +436,7 @@ try {
   const eventsABody = (await eventsA.clone().json()) || {};
   const hookSeenInA = Array.isArray(eventsABody.notifications) &&
     eventsABody.notifications.some((n) => n.type === "hook.received" && String(n.text ?? "").includes(hook.name));
-  check("событие hook.received опубликовано в колокольчике Workspace A (stage 34)", eventsA.status === 200 && hookSeenInA,
+  check("callback A с поддельными Tenant/Workspace полями payload остаётся в Workspace A (stage 34)", eventsA.status === 200 && hookSeenInA,
     `status=${eventsA.status}`);
   const eventsB = await json("GET", "/api/events", undefined, { cookie: cookieB });
   const eventsBBody = (await eventsB.clone().json()) || {};
