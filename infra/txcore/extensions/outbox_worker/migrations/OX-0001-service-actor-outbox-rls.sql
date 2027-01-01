@@ -36,6 +36,10 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
 AS $$
 BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'service actor registry is retained; revoke instead of delete'
+      USING ERRCODE = '55000';
+  END IF;
   IF TG_OP = 'UPDATE' THEN
     IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
        OR NEW.actor_id IS DISTINCT FROM OLD.actor_id
@@ -66,7 +70,7 @@ ALTER FUNCTION app.fn_guard_outbox_service_actor() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_guard_outbox_service_actor() FROM PUBLIC;
 
 CREATE TRIGGER outbox_service_actor_guard
-  BEFORE INSERT OR UPDATE ON app.outbox_service_actors
+  BEFORE INSERT OR UPDATE OR DELETE ON app.outbox_service_actors
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_outbox_service_actor();
 
 -- Membership checks are independent of actor status: a revoked service identity
@@ -108,7 +112,7 @@ AS $$
         ON a.actor_id = s.actor_id AND a.tenant_id = s.tenant_id
      WHERE s.backend_pid = pg_backend_pid()
        AND s.server_start = pg_postmaster_start_time()
-       AND s.expires_at > clock_timestamp()
+       AND s.expires_at > now()
        AND s.scope = 'tenant'
        AND s.workspace_id IS NULL
        AND s.tenant_id = p_tenant
