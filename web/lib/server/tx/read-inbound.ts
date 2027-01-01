@@ -1,7 +1,7 @@
 import { issueTacAssertion, issueWorkerTacAssertion, type VerifiedTacContext } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
 import { getTransactionPool } from "./pool";
-import type { TxClient } from "./tm";
+import type { TxClient, TxPool } from "./tm";
 import { resolveTransactionContextFromRequest } from "./context";
 
 export interface InboundWorkspaceReadModel {
@@ -13,12 +13,12 @@ export interface InboundWorkspaceReadModel {
 }
 
 async function withReadContext<T>(
+  pool: TxPool,
   context: VerifiedTacContext,
   keyId: string,
   work: (client: TxClient, limit: number) => Promise<T>,
   limit: number
 ): Promise<T> {
-  const pool = await getTransactionPool();
   const client = await pool.connect();
   let transactionOpen = false;
   try {
@@ -71,7 +71,8 @@ async function withReadContext<T>(
  * Read normalized inbound domain data from TC under a fresh TAC/RLS context.
  * This adapter never reads or writes the legacy snapshot Store.
  */
-export async function readInboundWorkspace(
+export async function readInboundWorkspaceWithPool(
+  pool: TxPool,
   context: VerifiedTacContext,
   keyId: string,
   requestedLimit = 100
@@ -83,7 +84,7 @@ export async function readInboundWorkspace(
     ? Math.max(1, Math.min(requestedLimit, 500))
     : 100;
 
-  return withReadContext(context, keyId, async (client, maxRows) => {
+  return withReadContext(pool, context, keyId, async (client, maxRows) => {
     const [leads, conversations, messages, emails, telegram] = await Promise.all([
       client.query(
         `SELECT id, name, channel, stage, contact_id, funnel_id, agent_id, value,
@@ -136,6 +137,15 @@ export async function readInboundWorkspace(
       telegram: telegram.rows
     };
   }, limit);
+}
+
+/** Production adapter: obtains the dedicated fail-closed TXCORE pool. */
+export async function readInboundWorkspace(
+  context: VerifiedTacContext,
+  keyId: string,
+  limit = 100
+): Promise<InboundWorkspaceReadModel> {
+  return readInboundWorkspaceWithPool(await getTransactionPool(), context, keyId, limit);
 }
 
 /** User-facing variant: identity comes only from the already-authenticated W-3.1 request context. */
