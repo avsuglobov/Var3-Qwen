@@ -701,6 +701,24 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
         payload: { tenantId: "different", generation: 1 },
         handle
       })).rejects.toThrow("Lifecycle event identity was reused with different content");
+
+      await expect(consumeTenantLifecycleEvent({
+        consumer: "integration-test",
+        eventId: "lifecycle-invalid-" + randomUUID(),
+        eventType: "tenant.lifecycle.invalid-payload",
+        payload: { generation: undefined },
+        handle
+      })).rejects.toThrow("Lifecycle event payload must not contain undefined values");
+
+      const cyclic: Record<string, unknown> = {};
+      cyclic.self = cyclic;
+      await expect(consumeTenantLifecycleEvent({
+        consumer: "integration-test",
+        eventId: "lifecycle-cyclic-" + randomUUID(),
+        eventType: "tenant.lifecycle.cyclic-payload",
+        payload: cyclic,
+        handle
+      })).rejects.toThrow("Lifecycle event payload must not contain cycles");
     } finally {
       await pool.query("DELETE FROM saas_support_status_components WHERE component_key=$1", [componentKey]);
       await pool.query(
