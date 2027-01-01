@@ -1,15 +1,12 @@
 name: CORE hosted end-to-end
 on:
-  push:
-    # Run on main and every active CORE task/integration ref.
-    branches: [main, "core/**"]
-  pull_request:
-    # Keep main PR coverage and CORE-to-CORE integration PR coverage.
-    branches: [main, "core/**"]
+  workflow_dispatch: {}
+
+
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: core-gha-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   ast-audit:

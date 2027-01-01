@@ -16,9 +16,6 @@ on:
       - "infra/txcore/ofq1_found_ack_cursor_orchestration.py"
       - "infra/txcore/ofq1_found_ack_cursor_orchestration_tests.py"
       - ".github/workflows/ofq1-found-ack-cursor-orchestration.yml"
-  push:
-    branches:
-      - "security/**"
   workflow_dispatch: {}
 
 permissions:

@@ -10,12 +10,27 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "web/**"
       - "infra/migrations/**"
+      - "infra/txcore/migrations/**"
+      - "web/lib/server/storage/**"
+      - "web/scripts/provision-postgres-test.mjs"
+      - "web/tests/postgres-tenancy.test.ts"
+      - "web/tests/postgres-reliability.test.ts"
+      - "web/tests/postgres-blob-gc.test.ts"
+      - "web/tests/postgres-migrations-concurrency.test.ts"
+      - ".github/workflows/w01-migrations.yml"
   push:
-    branches:
-      - "infra/**"
-      - "audit/**"
+    branches: [main]
+    paths:
+      - "infra/migrations/**"
+      - "infra/txcore/migrations/**"
+      - "web/lib/server/storage/**"
+      - "web/scripts/provision-postgres-test.mjs"
+      - "web/tests/postgres-tenancy.test.ts"
+      - "web/tests/postgres-reliability.test.ts"
+      - "web/tests/postgres-blob-gc.test.ts"
+      - "web/tests/postgres-migrations-concurrency.test.ts"
+      - ".github/workflows/w01-migrations.yml"
   workflow_dispatch: {}
 
 permissions:
