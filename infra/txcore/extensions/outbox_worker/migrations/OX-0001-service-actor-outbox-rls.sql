@@ -187,11 +187,117 @@ CREATE POLICY outbox_service_actor_read ON app.transactional_outbox
   FOR SELECT TO aiws_app
   USING (app.fn_outbox_service_actor_allows(tenant_id));
 
+-- No direct UPDATE policy is granted to the runtime. State transitions are
+-- exposed only through token-fenced SECURITY DEFINER functions below.
 DROP POLICY IF EXISTS outbox_service_actor_update ON app.transactional_outbox;
-CREATE POLICY outbox_service_actor_update ON app.transactional_outbox
-  FOR UPDATE TO aiws_app
-  USING (app.fn_outbox_service_actor_allows(tenant_id))
-  WITH CHECK (app.fn_outbox_service_actor_allows(tenant_id));
+
+-- The helper role is the sole DML principal behind the narrowly checked worker API.
+GRANT SELECT ON app.transactional_outbox TO aiws_rls_helper;
+GRANT UPDATE (status, attempts, next_attempt_at, locked_by, claim_token,
+              lease_until, last_error, delivered_at)
+  ON app.transactional_outbox TO aiws_rls_helper;
+
+CREATE OR REPLACE FUNCTION app.fn_outbox_claim(
+  p_tenant uuid, p_worker text, p_limit integer, p_lease_seconds integer
+)
+RETURNS TABLE(id uuid, event_type text, payload jsonb, claim_token uuid)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF p_tenant IS NULL OR p_worker IS NULL OR length(btrim(p_worker)) NOT BETWEEN 1 AND 128
+     OR p_limit NOT BETWEEN 1 AND 100 OR p_lease_seconds NOT BETWEEN 5 AND 300 THEN
+    RAISE EXCEPTION 'invalid outbox claim parameters' USING ERRCODE = '22023';
+  END IF;
+  IF NOT app.fn_outbox_service_actor_allows(p_tenant) THEN
+    RAISE EXCEPTION 'outbox service actor is not authorized for Tenant' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE app.transactional_outbox
+     SET status='dead', locked_by=NULL, claim_token=NULL, lease_until=NULL,
+         last_error=COALESCE(last_error,'lease_expired_max_attempts')
+   WHERE tenant_id=p_tenant AND status='delivering'
+     AND lease_until <= now() AND attempts >= max_attempts;
+
+  RETURN QUERY
+    WITH picked AS (
+      SELECT o.id
+        FROM app.transactional_outbox o
+       WHERE o.tenant_id=p_tenant
+         AND o.attempts < o.max_attempts
+         AND (
+           (o.status IN ('pending','failed') AND o.next_attempt_at <= now())
+           OR (o.status='delivering' AND o.lease_until <= now())
+         )
+       ORDER BY o.next_attempt_at, o.created_at, o.id
+       LIMIT p_limit
+       FOR UPDATE SKIP LOCKED
+    )
+    UPDATE app.transactional_outbox AS o
+       SET status='delivering', locked_by=p_worker,
+           claim_token=gen_random_uuid(),
+           lease_until=now() + make_interval(secs => p_lease_seconds),
+           attempts=o.attempts+1
+      FROM picked
+     WHERE o.id=picked.id
+    RETURNING o.id, o.event_type, o.payload, o.claim_token;
+END;
+$$;
+ALTER FUNCTION app.fn_outbox_claim(uuid,text,integer,integer) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_outbox_claim(uuid,text,integer,integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_outbox_claim(uuid,text,integer,integer) TO aiws_app;
+
+CREATE OR REPLACE FUNCTION app.fn_outbox_ack(p_tenant uuid, p_event uuid, p_token uuid)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF NOT app.fn_outbox_service_actor_allows(p_tenant) THEN
+    RAISE EXCEPTION 'outbox service actor is not authorized for Tenant' USING ERRCODE = '42501';
+  END IF;
+  UPDATE app.transactional_outbox
+     SET status='delivered', delivered_at=now(),
+         locked_by=NULL, claim_token=NULL, lease_until=NULL, last_error=NULL
+   WHERE id=p_event AND tenant_id=p_tenant
+     AND status='delivering' AND claim_token=p_token;
+  RETURN FOUND;
+END;
+$$;
+ALTER FUNCTION app.fn_outbox_ack(uuid,uuid,uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_outbox_ack(uuid,uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_outbox_ack(uuid,uuid,uuid) TO aiws_app;
+
+CREATE OR REPLACE FUNCTION app.fn_outbox_fail(
+  p_tenant uuid, p_event uuid, p_token uuid, p_error_code text
+)
+RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+DECLARE v_status text;
+BEGIN
+  IF NOT app.fn_outbox_service_actor_allows(p_tenant) THEN
+    RAISE EXCEPTION 'outbox service actor is not authorized for Tenant' USING ERRCODE = '42501';
+  END IF;
+  UPDATE app.transactional_outbox
+     SET status=CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'failed' END,
+         next_attempt_at=CASE
+           WHEN attempts >= max_attempts THEN next_attempt_at
+           ELSE now() + make_interval(secs => LEAST(900, 30 * power(2, GREATEST(0, attempts-1)))::integer)
+         END,
+         last_error=CASE WHEN p_error_code ~ '^[A-Za-z][A-Za-z0-9_]{0,63}$'
+                         THEN p_error_code ELSE 'delivery_error' END,
+         locked_by=NULL, claim_token=NULL, lease_until=NULL
+   WHERE id=p_event AND tenant_id=p_tenant
+     AND status='delivering' AND claim_token=p_token
+  RETURNING status INTO v_status;
+  RETURN v_status;
+END;
+$$;
+ALTER FUNCTION app.fn_outbox_fail(uuid,uuid,uuid,text) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_outbox_fail(uuid,uuid,uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_outbox_fail(uuid,uuid,uuid,text) TO aiws_app;
 
 -- Keep event identity/payload immutable and expose only delivery-state columns
 -- for runtime UPDATE. INSERT remains available to TX-2 producers under the
@@ -227,11 +333,7 @@ CREATE TRIGGER outbox_event_immutable
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_outbox_event_immutable();
 
 GRANT SELECT ON app.transactional_outbox TO aiws_app;
-REVOKE DELETE ON app.transactional_outbox FROM aiws_app;
-REVOKE UPDATE ON app.transactional_outbox FROM aiws_app;
-GRANT UPDATE (status, attempts, next_attempt_at, locked_by, claim_token,
-              lease_until, last_error, delivered_at)
-  ON app.transactional_outbox TO aiws_app;
+REVOKE DELETE, UPDATE ON app.transactional_outbox FROM aiws_app;
 
 -- Do not expose registry helpers or trigger functions as a general API.
 REVOKE ALL ON FUNCTION app.fn_guard_outbox_service_actor() FROM aiws_app, aiws_operator,
