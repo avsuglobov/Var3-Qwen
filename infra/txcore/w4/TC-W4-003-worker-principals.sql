@@ -16,7 +16,7 @@ CREATE TABLE app.worker_principals (
   tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
   workspace_id uuid NOT NULL,
   principal_type text NOT NULL CHECK (principal_type IN ('worker', 'webhook')),
-  tac_key_id text NOT NULL REFERENCES app.actor_context_keys(key_id) ON DELETE RESTRICT,
+  tac_key_id text NOT NULL UNIQUE REFERENCES app.actor_context_keys(key_id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
   generation bigint NOT NULL DEFAULT 1 CHECK (generation > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -264,18 +264,25 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF NOT EXISTS (
+  -- A key ID registered to a service principal is reserved permanently for
+  -- that principal. It can never authenticate a human/user actor.
+  IF EXISTS (SELECT 1 FROM app.worker_principals wp WHERE wp.tac_key_id = p_key_id) THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM app.worker_principals wp
+       WHERE wp.principal_id = p_actor
+         AND wp.tenant_id = p_tenant
+         AND wp.workspace_id = p_workspace
+         AND wp.tac_key_id = p_key_id
+         AND wp.status = 'active'
+         AND wp.revoked_at IS NULL
+         AND wp.expires_at > now()
+         AND p_scope = 'workspace'
+    ) THEN
+      RAISE EXCEPTION 'fn_actor_establish: worker TAC key is not authorized for this exact service principal'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF NOT EXISTS (
     SELECT 1 FROM app.users u WHERE u.id = p_actor AND u.status = 'active'
-  ) AND NOT EXISTS (
-    SELECT 1 FROM app.worker_principals wp
-     WHERE wp.principal_id = p_actor
-       AND wp.tenant_id = p_tenant
-       AND wp.workspace_id = p_workspace
-       AND wp.tac_key_id = p_key_id
-       AND wp.status = 'active'
-       AND wp.revoked_at IS NULL
-       AND wp.expires_at > now()
-       AND p_scope = 'workspace'
   ) THEN
     RAISE EXCEPTION 'fn_actor_establish: actor is not an active user or scoped service principal'
       USING ERRCODE = '42501';
@@ -392,7 +399,7 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
   IF p_type NOT IN ('worker', 'webhook')
-     OR p_key_id IS NULL
+     OR p_key_id IS NULL OR p_key_id NOT LIKE p_type || ':%'
      OR NOT EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL)
      OR p_expires_at <= now()
      OR p_expires_at > now() + interval '90 days'
