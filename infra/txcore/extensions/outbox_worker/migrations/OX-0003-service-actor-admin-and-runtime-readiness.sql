@@ -88,6 +88,7 @@ DECLARE
   v_functions_ok boolean;
 BEGIN
   IF p_tenant IS NULL OR p_actor IS NULL OR jsonb_typeof(p_manifest) <> 'object'
+     OR NOT (p_manifest ?& ARRAY['OX-0001','OX-0002','OX-0003'])
      OR (SELECT count(*) FROM jsonb_object_keys(p_manifest)) <> 3
      OR EXISTS (
        SELECT 1 FROM jsonb_each_text(v_manifest) e
