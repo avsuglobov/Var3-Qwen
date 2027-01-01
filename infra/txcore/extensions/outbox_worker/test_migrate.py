@@ -28,6 +28,8 @@ class ExtensionRegistryTests(unittest.TestCase):
         self.assertIn("fn_register_outbox_service_actor", items[2]["sql"])
         self.assertIn("fn_revoke_outbox_service_actor", items[2]["sql"])
         self.assertIn("fn_outbox_worker_readiness", items[2]["sql"])
+        self.assertIn("CREATE UNIQUE INDEX outbox_service_actors_actor_id_unique", items[2]["sql"])
+        self.assertIn("fn_lock_outbox_service_actor_identity", items[2]["sql"])
 
     def test_rejects_migration_gap(self):
         with tempfile.TemporaryDirectory() as directory:
