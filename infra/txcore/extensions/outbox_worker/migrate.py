@@ -81,7 +81,11 @@ def verify_tc_baseline(conn):
         to_regprocedure('app.fn_actor_establish(text,text,timestamptz,uuid,uuid,uuid,text,text)') IS NOT NULL,
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname='aiws_app'),
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname='aiws_rls_helper'),
-        EXISTS (SELECT 1 FROM pg_roles WHERE rolname='aiws_migrator')
+        EXISTS (SELECT 1 FROM pg_roles WHERE rolname='aiws_migrator'),
+        (SELECT count(*) = 14 FROM pg_roles WHERE rolname = ANY(ARRAY[
+          'aiws_migrator','aiws_app','aiws_readonly','aiws_operator','aiws_rls_helper','aiws_grant_admin',
+          'app_login','op_login','op2_login','op3_login','ro_login','bi_login','ga_login','ga2_login'
+        ]))
     """).fetchone()
     if not all(required):
         raise ExtensionError("TC schema/security prerequisites are incomplete")
