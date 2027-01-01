@@ -9,12 +9,18 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "infra/txcore/**"
+      - "infra/txcore/provision_tac_key.py"
+      - "infra/txcore/provision_tac_key_tests.py"
+      - "infra/txcore/provision_guard_tests.py"
+      - "infra/txcore/provisioning/**"
       - ".github/workflows/w2-1-1b-provision-tool-matrix.yml"
   push:
-    branches: [main, "implementation/**", "architecture/**"]
+    branches: [main]
     paths:
-      - "infra/txcore/**"
+      - "infra/txcore/provision_tac_key.py"
+      - "infra/txcore/provision_tac_key_tests.py"
+      - "infra/txcore/provision_guard_tests.py"
+      - "infra/txcore/provisioning/**"
       - ".github/workflows/w2-1-1b-provision-tool-matrix.yml"
   workflow_dispatch: {}
 

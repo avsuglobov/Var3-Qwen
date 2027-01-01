@@ -9,17 +9,6 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "infra/txcore/run-l1-matrix.sh"
-      - "infra/txcore/l1/**"
-      - "infra/txcore/reference/**"
-      - "docs/waves/w-0-1/**"
-  push:
-    branches:
-      - "infra/**"
-      - "audit/**"
   workflow_dispatch: {}
 
 permissions:

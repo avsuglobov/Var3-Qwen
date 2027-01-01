@@ -5,8 +5,6 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches: [saas/w4-product-foundation]
   pull_request:
     branches: [main]
     paths:
@@ -44,8 +42,47 @@ on:
       - "web/tests/saas-product-blocks-support-route.test.ts"
       - "web/tests/saas-product-blocks-contract.test.ts"
       - "web/tests/saas-commercial-runtime-postgres.integration.test.ts"
-      - ".github/workflows/w4-txcore-postgres.yml"
       - "infra/saas/w4/W4-004-ai-settlement-idempotency.sql"
+      - ".github/workflows/w4-txcore-postgres.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/txcore/migrations/**"
+      - "infra/txcore/migrate.py"
+      - "infra/txcore/w4/**"
+      - "infra/txcore/contracts/tc0201_0205_v1/**"
+      - "web/lib/server/tac/**"
+      - "web/scripts/grant-platform-operator.mjs"
+      - "web/scripts/issue-commercial-owner-approval.mjs"
+      - "web/scripts/provision-postgres-test.mjs"
+      - "web/tests/tac-expiry-clock-skew.test.ts"
+      - "web/tests/platform-operator-grants.test.ts"
+      - "web/tests/helpers/platform-operator-grants.ts"
+      - "web/lib/server/tx/**"
+      - "web/lib/server/tenant-context.ts"
+      - "web/lib/server/storage/pg-migrations.ts"
+      - "web/lib/server/storage/pg-safe-harness.ts"
+      - "web/tests/txcore-postgres.integration.test.ts"
+      - "web/tests/tenant-lifecycle-postgres.integration.test.ts"
+      - "web/lib/server/saas/**"
+      - "web/lib/server/ai/gateway.ts"
+      - "web/lib/server/ai/reply.ts"
+      - "web/lib/server/ai/web-search.ts"
+      - "web/app/api/ai/transcribe/route.ts"
+      - "web/tests/saas-foundation-contracts.test.ts"
+      - "web/tests/saas-foundation-postgres.integration.test.ts"
+      - "web/tests/saas-ai-credit-runtime.test.ts"
+      - "web/tests/saas-ai-credit-runtime-postgres.integration.test.ts"
+      - "web/tests/saas-ai-provider-usage-runtime.test.ts"
+      - "web/app/api/saas/product-blocks/[block]/route.ts"
+      - "web/tests/saas-product-blocks-commercial-route.test.ts"
+      - "web/tests/saas-product-blocks-ai-route.test.ts"
+      - "web/tests/saas-product-blocks-onboarding-route.test.ts"
+      - "web/tests/saas-product-blocks-support-route.test.ts"
+      - "web/tests/saas-product-blocks-contract.test.ts"
+      - "web/tests/saas-commercial-runtime-postgres.integration.test.ts"
+      - "infra/saas/w4/W4-004-ai-settlement-idempotency.sql"
+      - ".github/workflows/w4-txcore-postgres.yml"
   workflow_dispatch: {}
 
 permissions:

@@ -28,10 +28,18 @@ on:
       - "infra/txcore/run-w1-matrix.sh"
       - "infra/txcore/migrate.py"
       - "infra/txcore/migrations/**"
+      - "infra/txcore/reference/**"
       - "docs/waves/w-1-database-foundation/**"
+      - ".github/workflows/w1-database-foundation.yml"
   push:
-    branches:
-      - "implementation/**"
+    branches: [main]
+    paths:
+      - "infra/txcore/run-w1-matrix.sh"
+      - "infra/txcore/migrate.py"
+      - "infra/txcore/migrations/**"
+      - "infra/txcore/reference/**"
+      - "docs/waves/w-1-database-foundation/**"
+      - ".github/workflows/w1-database-foundation.yml"
   workflow_dispatch: {}
 
 permissions:

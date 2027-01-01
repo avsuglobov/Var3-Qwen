@@ -1,16 +1,5 @@
 name: AI Visual Audit
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
-
 on:
-  push:
-    branches:
-      - design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230
-    paths:
-      - "web/scripts/visual-audit.py"
-      - "web/tests/visual-audit.test.*"
-      - ".github/workflows/ai-visual-audit.yml"
   workflow_dispatch:
     inputs:
       run_id:
@@ -27,6 +16,7 @@ on:
         required: true
         default: false
         type: boolean
+
 permissions:
   actions: read
   contents: read
