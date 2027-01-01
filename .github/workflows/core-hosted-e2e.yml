@@ -2,10 +2,10 @@ name: CORE hosted end-to-end
 on:
   push:
     # Run on main and every active CORE task/integration ref.
-    branches: [main, "core/**"]
+    branches: [main, "core/**", "security/**"]
   pull_request:
     # Keep main PR coverage and CORE-to-CORE integration PR coverage.
-    branches: [main, "core/**"]
+    branches: [main, "core/**", "security/**"]
 permissions:
   contents: read
 concurrency:
@@ -251,7 +251,7 @@ jobs:
        (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) ||
       (github.event_name == 'pull_request' &&
        (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) &&
-       startsWith(github.head_ref, 'core/') &&
+       (startsWith(github.head_ref, 'core/') || startsWith(github.head_ref, 'security/')) &&
        github.event.pull_request.head.repo.full_name == github.repository)
     name: Real-HTTP Tenant acceptance PostgreSQL ${{ matrix.pg }}
     runs-on: ubuntu-latest
@@ -334,7 +334,7 @@ jobs:
           TXCORE_RESULT: ${{ needs.txcore-cluster.result }}
           QUALITY_RESULT: ${{ needs.full-quality.result }}
           HTTP_TENANT_RESULT: ${{ needs.http-tenant-acceptance.result }}
-          HTTP_REQUIRED: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) || (github.event_name == 'pull_request' && (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) && startsWith(github.head_ref, 'core/') && github.event.pull_request.head.repo.full_name == github.repository) }}
+          HTTP_REQUIRED: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) || (github.event_name == 'pull_request' && (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) && (startsWith(github.head_ref, 'core/') || startsWith(github.head_ref, 'security/')) && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'AST=%s\\nTenant PostgreSQL matrix=%s\\nQuality=%s\\nHTTP Tenant acceptance=%s\\n' "$AST_RESULT" "$TENANT_PG_RESULT" "$QUALITY_RESULT" "$HTTP_TENANT_RESULT"
           test "$AST_RESULT" = success
