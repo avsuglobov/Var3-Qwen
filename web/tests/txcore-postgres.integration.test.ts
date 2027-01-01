@@ -1031,17 +1031,17 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(mail.kind).toBe("committed");
     if (mail.kind !== "committed") throw new Error("Expected IMAP command to commit");
     expect(mail.result.duplicate).toBe(false);
-    const mailReplay = await executeInboundMailCommand(app, webhookContext, KEY_ID, mailEvent);
+    const mailReplay = await executeInboundMailCommand(app, webhookGrant, KEY_ID, mailEvent);
     expect(mailReplay.kind).toBe("replay");
 
-    const conflictingMail = await executeInboundMailCommand(app, webhookContext, KEY_ID, {
+    const conflictingMail = await executeInboundMailCommand(app, webhookGrant, KEY_ID, {
       ...mailEvent, subject: "Different payload under the same provider identity"
     });
     expect(conflictingMail.kind).toBe("conflict");
 
     // A provider move can produce a new UID/folder for the same Message-ID.
     // It gets its own Inbox receipt but cannot create a second email/message/lead.
-    const movedMail = await executeInboundMailCommand(app, webhookContext, KEY_ID, {
+    const movedMail = await executeInboundMailCommand(app, webhookGrant, KEY_ID, {
       ...mailEvent, folder: "Archive", uid: 2
     });
     expect(movedMail.kind).toBe("committed");
@@ -1049,11 +1049,11 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(movedMail.result.duplicate).toBe(true);
 
     // A lower UID is accepted as an event but must not regress the same folder cursor.
-    const olderMail = await executeInboundMailCommand(app, webhookContext, KEY_ID, {
+    const olderMail = await executeInboundMailCommand(app, webhookGrant, KEY_ID, {
       ...mailEvent, uid: 9, messageId: "<mail-9@example.test>", subject: "Older request"
     });
     expect(olderMail.kind).toBe("committed");
-    await expect(executeInboundMailCommand(app, webhookContext, KEY_ID, {
+    await expect(executeInboundMailCommand(app, webhookGrant, KEY_ID, {
       ...mailEvent, uidValidity: "78", uid: 1, messageId: "<mail-new-epoch@example.test>"
     })).rejects.toThrow("Transaction execution failed");
 
@@ -1086,9 +1086,9 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(telegram.kind).toBe("committed");
     if (telegram.kind !== "committed") throw new Error("Expected Telegram command to commit");
     expect(telegram.result.duplicate).toBe(false);
-    expect((await executeInboundTelegramCommand(app, webhookContext, KEY_ID, telegramEvent)).kind).toBe("replay");
+    expect((await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, telegramEvent)).kind).toBe("replay");
 
-    const olderTelegram = await executeInboundTelegramCommand(app, webhookContext, KEY_ID, {
+    const olderTelegram = await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, {
       ...telegramEvent, messageId: "2", updateId: 90, text: "Older update"
     });
     expect(olderTelegram.kind).toBe("committed");
