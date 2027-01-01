@@ -206,7 +206,8 @@ SET search_path = app, pg_temp
 AS $$
 BEGIN
   IF p_tenant IS NULL OR p_worker IS NULL OR length(btrim(p_worker)) NOT BETWEEN 1 AND 128
-     OR p_limit NOT BETWEEN 1 AND 100 OR p_lease_seconds NOT BETWEEN 5 AND 300 THEN
+     OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
+     OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 5 AND 300 THEN
     RAISE EXCEPTION 'invalid outbox claim parameters' USING ERRCODE = '22023';
   END IF;
   IF NOT app.fn_outbox_service_actor_allows(p_tenant) THEN
