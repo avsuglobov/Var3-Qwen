@@ -191,7 +191,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     const manifest = {
       "OX-0001": "9ba51ac28c1e33f62a1dcabee8b30c6196efc36d67a32655306a98ccb069b3f3",
       "OX-0002": "4202a86b7af5dd10a037f5354e0f6abb1570cbd6653cfc8a0d2f61be160d316e",
-      "OX-0003": "880ba650c9203536761c37acf0e232c25006de92de0441c3c98d107addee6ec0"
+      "OX-0003": "010cdd2d8cf859303227aec019ed917253179961f8112faea484585dbbb6d4a0"
     };
     try {
       await client.query("BEGIN");
