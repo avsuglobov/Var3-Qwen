@@ -66,6 +66,9 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   beforeAll(async () => {
     admin = new Pool({ connectionString: adminUrl, max: 5 });
     await assertPgSafeHarness(admin, adminUrl!, "txcore-postgres", "cluster-admin");
+    await admin.query(`CREATE TABLE public.txcore_outbox_receiver_dedup_test (
+      event_id uuid PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
 
     const extension = await admin.query(
       "SELECT to_regclass('app.outbox_service_actors') AS actors, to_regclass('txcore_extension.schema_migrations') AS journal"
@@ -149,6 +152,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
 
   afterAll(async () => {
     await app?.end();
+    await admin?.query("DROP TABLE IF EXISTS public.txcore_outbox_receiver_dedup_test");
     // Registry rows are retained by design; this is a disposable database.
     await admin?.end();
     secret.fill(0);
@@ -418,7 +422,6 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
 
   it("fences stale ACK after lease expiry and receiver dedupes replay by event UUID", async () => {
     const eventId = await insertOutbox("test.stale-ack");
-    const receiverEffects = new Set<string>();
     let sideEffectCount = 0;
     let entered!: () => void;
     let finish!: () => void;
@@ -428,11 +431,14 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-old",
       limit: 1, leaseSeconds: 5,
       deliver: async (event) => {
-        if (!receiverEffects.has(event.idempotencyKey)) {
-          receiverEffects.add(event.idempotencyKey);
+        const applied = await admin.query(
+          "INSERT INTO public.txcore_outbox_receiver_dedup_test (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id",
+          [event.idempotencyKey]
+        );
+        if (applied.rowCount === 1) {
           sideEffectCount += 1;
           entered();
-          await wait; // crash window: side effect completed, ACK not yet sent
+          await wait; // crash window: durable receiver effect committed, ACK not sent
         }
       }
     });
@@ -455,17 +461,22 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-new",
       limit: 1,
       deliver: async (event) => {
-        if (!receiverEffects.has(event.idempotencyKey)) {
-          receiverEffects.add(event.idempotencyKey);
-          sideEffectCount += 1;
-        }
+        const applied = await admin.query(
+          "INSERT INTO public.txcore_outbox_receiver_dedup_test (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id",
+          [event.idempotencyKey]
+        );
+        if (applied.rowCount === 1) sideEffectCount += 1;
       }
     });
     finish();
     const old = await first;
     expect(second.delivered).toBe(1);
     expect(old.stale).toBe(1);
-    expect(receiverEffects.has(eventId)).toBe(true);
+    const receiverReceipt = await admin.query(
+      "SELECT count(*)::int AS count FROM public.txcore_outbox_receiver_dedup_test WHERE event_id=$1",
+      [eventId]
+    );
+    expect(receiverReceipt.rows[0].count).toBe(1);
     expect(sideEffectCount).toBe(1);
   });
 
