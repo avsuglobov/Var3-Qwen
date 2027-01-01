@@ -33,6 +33,8 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   let foreignActorId = "";
   let foreignTenantId = "";
   let foreignWorkspaceId = "";
+  let workerActorId = "";
+  let webhookActorId = "";
   let context: ReturnType<typeof transactionContextFromTenantAuthorization>;
 
   beforeAll(async () => {
@@ -46,6 +48,8 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     foreignActorId = randomUUID();
     foreignTenantId = randomUUID();
     foreignWorkspaceId = randomUUID();
+    workerActorId = randomUUID();
+    webhookActorId = randomUUID();
 
     await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-test-app-login-only'");
     const databaseName = new URL(adminUrl!).pathname.slice(1).replace(/\"/g, '\"\"');
@@ -97,6 +101,21 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     await admin.query(
       "INSERT INTO app.workspace_memberships (workspace_id, tenant_id, user_id, role, status) VALUES ($1, $2, $3, 'admin', 'active'), ($4, $5, $6, 'admin', 'active')",
       [workspaceId, tenantId, actorId, foreignWorkspaceId, foreignTenantId, foreignActorId]
+    );
+
+    // Service identities are separate from app.users and provisioned only
+    // through the DBA-only function in this disposable integration cluster.
+    await admin.query(
+      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', now() + interval '30 days')",
+      [workerActorId, tenantId, workspaceId]
+    );
+    await admin.query(
+      "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', now() + interval '30 days')",
+      [webhookActorId, tenantId, workspaceId]
+    );
+    await admin.query(
+      "INSERT INTO app.leads (tenant_id, workspace_id, name, channel) VALUES ($1, $2, 'Foreign fixture', 'manual')",
+      [foreignTenantId, foreignWorkspaceId]
     );
 
     // W-3 legacy/control-plane schema uses TEXT IDs. This fixture uses UUID
@@ -881,6 +900,88 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [reservationId, reservationId]
     );
     expect(evidence.rows[0]).toEqual({ audit_count: 2, outbox_count: 2 });
+  });
+
+  it("authenticates scoped worker/webhook principals, audits their true type, and serializes revocation", async () => {
+    const workerContext = {
+      actorId: workerActorId, tenantId, workspaceId,
+      scope: "workspace" as const, principal: "worker" as const
+    };
+    let enter!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => { enter = resolve; });
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const workerCommand: CommandSpec<{ value: string }, { leadId: string }> = {
+      namespace: "w4.integration.worker_ingest",
+      context: workerContext,
+      keyId: KEY_ID,
+      idempotencyKey: "worker-revocation-fence",
+      payload: { value: "trusted" },
+      execute: async (tx) => {
+        const created = await tx.client.query(
+          "INSERT INTO app.leads (tenant_id, workspace_id, name, channel, data) VALUES ($1,$2,'Worker lead','email',$3::jsonb) RETURNING id",
+          [tenantId, workspaceId, "{}"]
+        );
+        const leadId = String(created.rows[0].id);
+        const foreign = await tx.client.query(
+          "SELECT count(*)::int AS count FROM app.leads WHERE tenant_id = $1",
+          [foreignTenantId]
+        );
+        const serviceAsUser = await tx.client.query(
+          "SELECT count(*)::int AS count FROM app.users WHERE id = $1",
+          [workerActorId]
+        );
+        expect(foreign.rows[0].count).toBe(0);
+        expect(serviceAsUser.rows[0].count).toBe(0);
+        await tx.audit({ action: "worker.integration.applied", entityType: "lead", entityId: leadId });
+        await tx.outbox({ eventType: "worker.integration.applied", payload: { leadId } });
+        enter();
+        await blocked;
+        return { leadId };
+      }
+    };
+
+    const executing = executeCommand(app, workerCommand);
+    await entered;
+    let revokeFinished = false;
+    const revoking = admin.query("SELECT app.fn_worker_principal_revoke($1)", [workerActorId])
+      .then(() => { revokeFinished = true; });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(revokeFinished).toBe(false);
+    release();
+    const committed = await executing;
+    expect(committed.kind).toBe("committed");
+    await revoking;
+
+    const workerEvidence = await admin.query(
+      "SELECT actor_type, action FROM app.audit_events WHERE action='worker.integration.applied' AND entity_id=$1",
+      [committed.kind === "committed" ? committed.result.leadId : null]
+    );
+    expect(workerEvidence.rows).toEqual([{ actor_type: "worker", action: "worker.integration.applied" }]);
+    await expect(executeCommand(app, {
+      ...workerCommand, idempotencyKey: "worker-after-revoke",
+      payload: { value: "after revoke" }, execute: async () => ({ leadId: randomUUID() })
+    })).rejects.toMatchObject({ classification: "security" });
+
+    const webhookResult = await executeCommand(app, {
+      namespace: "w4.integration.webhook",
+      context: {
+        actorId: webhookActorId, tenantId, workspaceId,
+        scope: "workspace" as const, principal: "webhook" as const
+      },
+      keyId: KEY_ID,
+      idempotencyKey: "webhook-audit-type",
+      payload: { event: "accepted" },
+      execute: async (tx) => {
+        await tx.audit({ action: "webhook.integration.accepted", entityType: "webhook_delivery" });
+        return { accepted: true };
+      }
+    });
+    expect(webhookResult.kind).toBe("committed");
+    const webhookEvidence = await admin.query(
+      "SELECT actor_type FROM app.audit_events WHERE action='webhook.integration.accepted'"
+    );
+    expect(webhookEvidence.rows).toEqual([{ actor_type: "webhook" }]);
   });
 
 });
