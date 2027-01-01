@@ -30,7 +30,8 @@ BEGIN
     RAISE EXCEPTION 'service actor administrative principal required' USING ERRCODE = '42501';
   END IF;
   IF p_tenant IS NULL OR p_actor IS NULL OR p_created_by IS NULL
-     OR length(btrim(p_created_by)) NOT BETWEEN 1 AND 128 THEN
+     OR length(btrim(p_created_by)) NOT BETWEEN 1 AND 128
+     OR length(session_user || ':' || btrim(p_created_by)) > 128 THEN
     RAISE EXCEPTION 'invalid service actor registration parameters' USING ERRCODE = '22023';
   END IF;
 
@@ -46,7 +47,7 @@ BEGIN
   END IF;
 
   INSERT INTO app.outbox_service_actors(tenant_id,actor_id,created_by)
-  VALUES (p_tenant,p_actor,p_created_by);
+  VALUES (p_tenant,p_actor,session_user || ':' || btrim(p_created_by));
   RETURN true;
 END;
 $ox3_register$;
@@ -69,13 +70,14 @@ BEGIN
     RAISE EXCEPTION 'service actor administrative principal required' USING ERRCODE = '42501';
   END IF;
   IF p_tenant IS NULL OR p_actor IS NULL OR p_revoked_by IS NULL
-     OR length(btrim(p_revoked_by)) NOT BETWEEN 1 AND 128 THEN
+     OR length(btrim(p_revoked_by)) NOT BETWEEN 1 AND 128
+     OR length(session_user || ':' || btrim(p_revoked_by)) > 128 THEN
     RAISE EXCEPTION 'invalid service actor revocation parameters' USING ERRCODE = '22023';
   END IF;
   UPDATE app.outbox_service_actors
      SET status='revoked',
          revoked_at=GREATEST(clock_timestamp(),created_at),
-         revoked_by=btrim(p_revoked_by)
+         revoked_by=session_user || ':' || btrim(p_revoked_by)
    WHERE tenant_id=p_tenant AND actor_id=p_actor AND status='active';
   RETURN FOUND;
 END;
