@@ -372,7 +372,7 @@ CREATE FUNCTION app.fn_worker_principal_create(
 RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $$
 DECLARE v_mapping uuid;
 BEGIN
   IF session_user <> 'postgres' THEN
