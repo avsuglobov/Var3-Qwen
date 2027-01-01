@@ -325,28 +325,50 @@ GRANT EXECUTE ON FUNCTION app.fn_actor_establish(text, text, timestamptz, uuid, 
 DO $worker_policies$
 DECLARE r record;
 BEGIN
+  -- Read surface: only the operation protocol and inbound domain tables.
   FOR r IN
-    SELECT c.table_name
-      FROM information_schema.columns c
-     WHERE c.table_schema = 'app' AND c.column_name = 'workspace_id'
-       AND EXISTS (
-         SELECT 1 FROM information_schema.columns c2
-          WHERE c2.table_schema = 'app' AND c2.table_name = c.table_name
-            AND c2.column_name = 'tenant_id'
-       )
-       -- Least-privilege allowlist: worker command protocol and inbound domain
-       -- records only. Never grant service actors broad access to all Workspace
-       -- tables (agents, tasks, documents, settings, workflows, etc.).
-       AND c.table_name = ANY (ARRAY[
-         'operations', 'operation_receipts', 'transactional_inbox',
-         'transactional_outbox', 'audit_events', 'contacts', 'leads',
-         'conversations', 'messages', 'email_messages', 'channel_messages'
-       ])
-     GROUP BY c.table_name
+    SELECT unnest(ARRAY[
+      'operations', 'operation_receipts', 'transactional_inbox',
+      'contacts', 'leads', 'conversations', 'messages',
+      'email_messages', 'channel_messages'
+    ]) AS table_name
   LOOP
     EXECUTE format(
-      'DROP POLICY IF EXISTS worker_workspace_app ON app.%I;
-       CREATE POLICY worker_workspace_app ON app.%I FOR ALL TO aiws_app
+      'DROP POLICY IF EXISTS worker_workspace_select ON app.%I;
+       CREATE POLICY worker_workspace_select ON app.%I FOR SELECT TO aiws_app
+         USING (app.fn_worker_scope_allows(tenant_id, workspace_id))',
+      r.table_name, r.table_name
+    );
+  END LOOP;
+
+  -- Insert surface: transactional protocol, inbound domain and append-only
+  -- audit/outbox records. No direct delivery/read/update of the Outbox.
+  FOR r IN
+    SELECT unnest(ARRAY[
+      'operations', 'operation_receipts', 'transactional_inbox',
+      'transactional_outbox', 'audit_events', 'contacts', 'leads',
+      'conversations', 'messages', 'email_messages', 'channel_messages'
+    ]) AS table_name
+  LOOP
+    EXECUTE format(
+      'DROP POLICY IF EXISTS worker_workspace_insert ON app.%I;
+       CREATE POLICY worker_workspace_insert ON app.%I FOR INSERT TO aiws_app
+         WITH CHECK (app.fn_worker_scope_allows(tenant_id, workspace_id))',
+      r.table_name, r.table_name
+    );
+  END LOOP;
+
+  -- Update surface: operation lifecycle, inbox apply state, idempotent
+  -- contact/lead/conversation upserts and provider-record foreign-key links.
+  FOR r IN
+    SELECT unnest(ARRAY[
+      'operations', 'transactional_inbox', 'contacts', 'leads',
+      'conversations', 'email_messages', 'channel_messages'
+    ]) AS table_name
+  LOOP
+    EXECUTE format(
+      'DROP POLICY IF EXISTS worker_workspace_update ON app.%I;
+       CREATE POLICY worker_workspace_update ON app.%I FOR UPDATE TO aiws_app
          USING (app.fn_worker_scope_allows(tenant_id, workspace_id))
          WITH CHECK (app.fn_worker_scope_allows(tenant_id, workspace_id))',
       r.table_name, r.table_name
@@ -355,9 +377,19 @@ BEGIN
 END
 $worker_policies$;
 
-DROP POLICY IF EXISTS worker_source_cursor_app ON app.worker_source_cursors;
-CREATE POLICY worker_source_cursor_app ON app.worker_source_cursors
-  FOR ALL TO aiws_app
+-- Polling cursors are not visible or writable to webhooks. No DELETE policy
+-- exists for any worker-owned table.
+DROP POLICY IF EXISTS worker_source_cursor_select ON app.worker_source_cursors;
+CREATE POLICY worker_source_cursor_select ON app.worker_source_cursors
+  FOR SELECT TO aiws_app
+  USING (app.fn_worker_poll_scope_allows(tenant_id, workspace_id));
+DROP POLICY IF EXISTS worker_source_cursor_insert ON app.worker_source_cursors;
+CREATE POLICY worker_source_cursor_insert ON app.worker_source_cursors
+  FOR INSERT TO aiws_app
+  WITH CHECK (app.fn_worker_poll_scope_allows(tenant_id, workspace_id));
+DROP POLICY IF EXISTS worker_source_cursor_update ON app.worker_source_cursors;
+CREATE POLICY worker_source_cursor_update ON app.worker_source_cursors
+  FOR UPDATE TO aiws_app
   USING (app.fn_worker_poll_scope_allows(tenant_id, workspace_id))
   WITH CHECK (app.fn_worker_poll_scope_allows(tenant_id, workspace_id));
 
