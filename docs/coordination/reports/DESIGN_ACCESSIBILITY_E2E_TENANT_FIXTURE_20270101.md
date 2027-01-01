@@ -78,3 +78,31 @@ The push for exact SHA `f28d63654fce21dd1b0147257cd83b680d159f4f` triggered:
 - [CI #53098317845](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098317845) — queued at verification time.
 
 These runs are not yet evidence of a pass. Inspect both PostgreSQL system browser jobs in the UI audit and exact-SHA CI before changing status.
+
+
+## Third rerun failure and correction — 2027-01-01
+
+The exact-SHA UI audit [#53098317810](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098317810), tested at `f28d63654fce21dd1b0147257cd83b680d159f4f`, failed on both PostgreSQL matrix jobs:
+- PG16 job `164425277702`
+- PG17 job `164425278000`
+
+Both failed identically at stage 28 in `web/e2e/system.check.mjs:778`: admin login succeeded, but `GET /api/workspaces` returned no available Workspace, so the API-key E2E stopped with `нет доступного Tenant Workspace`. The visual audit phases P1a–P5 and post-processing completed on both PG versions. The separate exact-SHA CI [#53098317845](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098317845) completed successfully; all 16 jobs passed, including quality, security E2E and PostgreSQL integration suites.
+
+### Third root cause
+
+The previous correction selected a Workspace after stage-28 login, but assumed the Workspace provisioned at suite startup still existed. Stage 18 deliberately calls `POST /api/data/reset` to test first-admin bootstrap and the no-tenant/no-workspace privilege boundary. That destructive test reset removes the disposable Workspace/Tenant control-plane rows. Restarting Next.js clears the process-local login limiter but does not restore those database rows. Thus the stage-28 workspace discovery correctly found no Workspace. The test fixture lifecycle was wrong: it provisioned once before a later destructive reset and did not provision again afterward.
+
+### Third correction
+
+Commit [62730fe](https://github.com/avsuglobov/Var3-Qwen/commit/62730fe09de57bb6c09f27f4627b23f6f8ab3d5a) on the existing DESIGN branch changes only `web/e2e/system.check.mjs`:
+1. Immediately after stage 18 verifies the restarted server is back in open mode, call the existing guarded `provisionA11yTenant(BASE)` helper again.
+2. This recreates the disposable default Workspace and approved Tenant mapping after the destructive reset, and seeds demo data through the real bootstrap/session flow.
+3. Remove the helper-created auth file afterward so subsequent legacy scenarios remain in the intended open mode; stage 28 then recreates auth and explicitly switches the fresh admin session to the approved Workspace.
+4. No production authorization guard, API route, or tenant boundary is weakened.
+
+### Verification state
+
+- Exact new DESIGN commit: `62730fe09de57bb6c09f27f4627b23f6f8ab3d5a`.
+- A commit-specific Actions lookup immediately after the commit returned no workflow runs. The available GitHub connection does not expose a workflow-dispatch action, so this correction has **not yet been tested** on Actions. Do not retry the old failed run: it would test the old SHA.
+- The UI-audit workflow file supports manual `workflow_dispatch` with `mode=full`; the next verification must dispatch full mode on the exact new branch head, then inspect PG16 and PG17 system E2E logs and fresh artifacts. CI also needs an exact-SHA run.
+- Status remains **IN PROGRESS — correction committed, exact-SHA rerun pending**. No PASS claim.
