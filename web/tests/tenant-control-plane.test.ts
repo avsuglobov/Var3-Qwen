@@ -97,7 +97,7 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
   it("versions membership changes and audits the result", async () => {
     query
       .mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] })
-      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", status: "active" }] })
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", status: "active", generation_epoch: "4" }] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ version: 2 }] });
     await setTenantMembership({
@@ -108,9 +108,11 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
       status: "revoked"
     });
     expect(query.mock.calls[0][0]).toContain("saas_platform_operator_grants");
-    expect(query.mock.calls[1][0]).toContain("FROM saas_tenants");
+    expect(query.mock.calls[1][0]).toContain("generation_epoch");
     expect(query.mock.calls[2][0]).toContain("FOR UPDATE");
     expect(query.mock.calls[3][0]).toContain("version = saas_tenant_memberships.version + 1");
+    expect(query.mock.calls[3][0]).toContain("scope_generation_epoch");
+    expect(query.mock.calls[3][1]).toEqual(["tenant-1", "user-2", "member", "revoked", "4"]);
     expect(query.mock.calls[4][0]).toContain("saas_control_plane_audit");
   });
 
@@ -161,12 +163,24 @@ describe("W-4.2 atomic Tenant Workspace provisioning", () => {
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(query).toHaveBeenCalledTimes(5);
     expect(query.mock.calls[0][0]).toContain("tm.role = 'tenant_admin'");
+    expect(query.mock.calls[0][0]).toContain("tm.scope_generation_epoch = t.generation_epoch");
     expect(query.mock.calls[0][0]).toContain("FOR UPDATE OF t, tm");
     expect(query.mock.calls[1][0]).toContain("INSERT INTO workspaces");
     expect(query.mock.calls[2][0]).toContain("INSERT INTO workspace_members");
     expect(query.mock.calls[3][0]).toContain("'approved'");
     expect(query.mock.calls[4][0]).toContain("saas_control_plane_audit");
     expect(query.mock.calls[4][1]?.[4]).toBe("workspace.provisioned");
+  });
+
+  it("rejects stale Tenant Admin epochs before provisioning any Workspace", async () => {
+    query.mockResolvedValueOnce({ rows: [] });
+    await expect(provisionTenantWorkspace({
+      actorUserId: "stale-admin",
+      tenantId: "tenant-1",
+      name: "Must not be created"
+    })).rejects.toThrow("Active Tenant Admin membership required");
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0]).toContain("tm.scope_generation_epoch = t.generation_epoch");
   });
 
   it("denies provisioning without active Tenant Admin authority before any writes", async () => {
