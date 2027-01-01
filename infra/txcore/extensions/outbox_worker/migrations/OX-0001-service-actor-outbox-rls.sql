@@ -14,7 +14,7 @@ CREATE TABLE app.outbox_service_actors (
   CHECK (
     (status = 'active' AND revoked_at IS NULL AND revoked_by IS NULL)
     OR
-    (status = 'revoked' AND revoked_at IS NOT NULL
+    (status = 'revoked' AND revoked_at IS NOT NULL AND revoked_by IS NOT NULL
       AND length(btrim(revoked_by)) BETWEEN 1 AND 128
       AND revoked_at >= created_at)
   )
@@ -50,7 +50,9 @@ BEGIN
        OR OLD.status <> 'active'
        OR NEW.status <> 'revoked'
        OR NEW.revoked_at IS NULL
-       OR NEW.revoked_by IS NULL THEN
+       OR NEW.revoked_by IS NULL
+       OR length(btrim(NEW.revoked_by)) NOT BETWEEN 1 AND 128
+       OR NEW.revoked_at < NEW.created_at THEN
       RAISE EXCEPTION 'service actor identity is immutable; only active -> revoked is permitted'
         USING ERRCODE = '55000';
     END IF;
