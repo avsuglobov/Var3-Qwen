@@ -328,7 +328,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       [registered.tenantId, memberId]
     );
     expect(revoked.rows).toHaveLength(1);
-    expect(revoked.rows[0]).toMatchObject({ status: "revoked", version: 2, scope_generation_epoch: "2" });
+    expect(revoked.rows[0]).toMatchObject({ status: "revoked", version: "2", scope_generation_epoch: "2" });
   });
 
   it("keeps activation denied when no independent Platform Operator grant exists", async () => {
