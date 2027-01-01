@@ -25,6 +25,8 @@ on:
       - "web/lib/server/storage/pg-migrations.ts"
       - "web/lib/server/storage/pg-safe-harness.ts"
       - "web/tests/txcore-postgres.integration.test.ts"
+      - "web/tests/tenant-context.test.ts"
+      - "web/tests/tx-context.test.ts"
       - "web/tests/tenant-lifecycle-postgres.integration.test.ts"
       - "web/lib/server/saas/**"
       - "web/lib/server/ai/gateway.ts"
