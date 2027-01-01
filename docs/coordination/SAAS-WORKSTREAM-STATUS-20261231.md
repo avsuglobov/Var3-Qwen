@@ -372,4 +372,4 @@ The earlier CI-pending note above is superseded for the two TXCORE matrix jobs. 
 
 **PROVISION-02 registration/membership race: TESTED / PASS on PG16 and PG17.** Overall CI #53147243472 is still IN PROGRESS at this update because unrelated quality/security-E2E and isolated-suite jobs remain active; do not mark the entire workflow green yet. PR #180 remains OPEN/UNMERGED. Independent gates still open: dedicated least-privilege actor provisioning, OX-aware runtime readiness, worker process configuration and real route/adapters.
 
-Detailed report: [SECURITY OX-0002 service-actor membership race serialization](reports/SECURITY-OX0002-MEMBERSHIP-RACE-20270101.md), result update commit [cb7a670](https://github.com/avsuglobov/Var3-Qwen/commit/cb7a67070448f9f5b7c5778a2872cc395bee90a1).
+Detailed report: [SECURITY OX-0002 service-actor membership race serialization](reports/SECURITY-OX0002-MEMBERSHIP-RACE-20270101.md), final report update commit [55c64c3](https://github.com/avsuglobov/Var3-Qwen/commit/55c64c39d3ae2959469b64dce0b8b79a41aaf4d7).
