@@ -103,11 +103,15 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
 /** Read one immutable grant injected by the deployment secret/configuration manager. */
 export function trustedWorkerGrantFromEnvironment(): TrustedWorkerGrant {
   const principalType = process.env.AIWS_WORKER_PRINCIPAL_TYPE;
+  if (principalType !== "worker" && principalType !== "webhook") {
+    throw new Error("AIWS_WORKER_PRINCIPAL_TYPE must be worker or webhook");
+  }
   const grant: TrustedWorkerGrant = {
     principalId: process.env.AIWS_WORKER_PRINCIPAL_ID ?? "",
     tenantId: process.env.AIWS_WORKER_TENANT_ID ?? "",
     workspaceId: process.env.AIWS_WORKER_WORKSPACE_ID ?? "",
-    principalType: principalType === "webhook" ? "webhook" : principalType === "worker" ? "worker" : ("" as never)
+    principalType
   };
-  return workerTransactionContextFromTrustedGrant(grant) && grant;
+  workerTransactionContextFromTrustedGrant(grant);
+  return grant;
 }
