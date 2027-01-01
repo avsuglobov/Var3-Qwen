@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool, type PoolClient } from "pg";
 import { randomBytes, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +25,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   let app: Pool;
   let provisioner: Pool;
   let provisionerRole = "";
+  let provisionerDsn = "";
   let keyDir = "";
   let secret = Buffer.alloc(0);
   const tenantId = randomUUID();
@@ -98,7 +100,8 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     const provisionerUrl = new URL(adminUrl!);
     provisionerUrl.username = provisionerRole;
     provisionerUrl.password = provisionerPassword;
-    provisioner = new Pool({ connectionString: provisionerUrl.toString(), max: 2 });
+    provisionerDsn = provisionerUrl.toString();
+    provisioner = new Pool({ connectionString: provisionerDsn, max: 2 });
 
     secret = randomBytes(32);
     keyDir = mkdtempSync(join(tmpdir(), "txcore-outbox-tac-"));
@@ -278,6 +281,37 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     expect(audit.rows.map((row) => row.action)).toEqual([
       "outbox_service_actor.registered", "outbox_service_actor.revoked"
     ]);
+  });
+
+
+  it("runs the standalone service actor admin CLI with a dedicated provisioner principal", async () => {
+    const actorId = randomUUID();
+    await admin.query(
+      "INSERT INTO app.users (id,login,pass_hash,pass_salt,status) VALUES ($1,$2,'synthetic','synthetic','active')",
+      [actorId, "ox-cli-"+actorId.slice(0,8)]
+    );
+    const cliPath = "../infra/txcore/extensions/outbox_worker/service_actor_admin.py";
+    const registerOutput = execFileSync("python", [
+      cliPath, "register", "--tenant", tenantId, "--actor", actorId, "--created-by", "ci-cli-provisioner"
+    ], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      env: { ...process.env, TXCORE_SERVICE_ACTOR_ADMIN_URL: provisionerDsn }
+    });
+    expect(registerOutput).toContain("registered service actor");
+    const revokeOutput = execFileSync("python", [
+      cliPath, "revoke", "--tenant", tenantId, "--actor", actorId, "--revoked-by", "ci-cli-revocation"
+    ], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      env: { ...process.env, TXCORE_SERVICE_ACTOR_ADMIN_URL: provisionerDsn }
+    });
+    expect(revokeOutput).toContain("revoked service actor");
+    const state = await admin.query(
+      "SELECT status,revoked_by FROM app.outbox_service_actors WHERE tenant_id=$1 AND actor_id=$2",
+      [tenantId, actorId]
+    );
+    expect(state.rows[0]).toEqual({ status: "revoked", revoked_by: "ci-cli-revocation" });
   });
 
   it("uses the service registry for outbox-only tenant visibility and blocks memberships", async () => {
