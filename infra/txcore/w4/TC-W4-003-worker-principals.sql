@@ -16,7 +16,7 @@ CREATE TABLE app.worker_principals (
   tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
   workspace_id uuid NOT NULL,
   principal_type text NOT NULL CHECK (principal_type IN ('worker', 'webhook')),
-  tac_key_id text NOT NULL UNIQUE REFERENCES app.actor_context_keys(key_id) ON DELETE RESTRICT,
+  tac_key_id text NOT NULL REFERENCES app.actor_context_keys(key_id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
   generation bigint NOT NULL DEFAULT 1 CHECK (generation > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -399,7 +399,7 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
   IF p_type NOT IN ('worker', 'webhook')
-     OR p_key_id IS NULL OR p_key_id NOT LIKE p_type || ':%'
+     OR p_key_id IS NULL
      OR NOT EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL)
      OR p_expires_at <= now()
      OR p_expires_at > now() + interval '90 days'
