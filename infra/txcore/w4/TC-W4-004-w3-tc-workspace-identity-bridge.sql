@@ -51,6 +51,8 @@ LANGUAGE plpgsql
 SET search_path = app, pg_temp
 AS $$
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.source_tenant_id::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.target_tenant_id::text, 1));
   IF EXISTS (
     SELECT 1 FROM app.w3_tc_workspace_mappings m
      WHERE (m.source_tenant_id = NEW.source_tenant_id AND m.target_tenant_id <> NEW.target_tenant_id)
