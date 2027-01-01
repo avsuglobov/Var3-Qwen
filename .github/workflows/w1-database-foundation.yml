@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: [16, 17]
+        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
     env:
       TX_W1_PGHOST: /tmp/w1-pgrun
       TX_PGDATA: /tmp/w1-pgdata
@@ -71,6 +71,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/*.yml
 
       - name: psycopg (python-драйвер harness и раннера)
         run: pip install "psycopg[binary]"
@@ -133,7 +135,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: [16, 17]
+        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
     env:
       # Локальный PGDG-кластер (шаг ниже) вместо сервис-контейнера:
       # TC-0108 fail-closed допускает только документированное исключение
@@ -149,6 +151,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/*.yml
 
       - uses: actions/setup-node@v5
         with:
