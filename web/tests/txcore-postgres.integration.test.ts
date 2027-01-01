@@ -325,7 +325,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     expect(legacy.rows[0].user_type).toBe("text");
     expect(() => transactionContextFromTenantAuthorization({
       userId: "legacy-user-42", tenantId, workspaceId,
-      tenantRole: "tenant_admin", workspaceRole: "admin"
+      tenantRole: "tenant_admin", workspaceRole: "admin", scopeGenerationEpoch: 1
     })).toThrow(/owner-approved identity mapping/);
   });
 
