@@ -110,6 +110,9 @@ AS $$
       FROM app.actor_sessions s
       JOIN app.outbox_service_actors a
         ON a.actor_id = s.actor_id AND a.tenant_id = s.tenant_id
+      JOIN app.users u ON u.id = s.actor_id AND u.status = 'active'
+      JOIN app.tenants t ON t.id = s.tenant_id AND t.status = 'active'
+      JOIN app.tenant_control tc ON tc.tenant_id = s.tenant_id AND tc.status = 'active'
      WHERE s.backend_pid = pg_backend_pid()
        AND s.server_start = pg_postmaster_start_time()
        AND s.expires_at > now()
@@ -122,8 +125,8 @@ AS $$
 $$;
 ALTER FUNCTION app.fn_outbox_service_actor_allows(uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_outbox_service_actor_allows(uuid) FROM PUBLIC;
-GRANT SELECT ON app.actor_sessions, app.users, app.tenant_memberships,
-  app.workspace_memberships TO aiws_rls_helper;
+GRANT SELECT ON app.actor_sessions, app.users, app.tenants, app.tenant_control,
+  app.tenant_memberships, app.workspace_memberships TO aiws_rls_helper;
 GRANT EXECUTE ON FUNCTION app.fn_outbox_service_actor_allows(uuid) TO aiws_app;
 
 -- Replace the generic FOR ALL policy on this one table. Ordinary application
@@ -184,6 +187,8 @@ BEGIN
 END;
 $$;
 ALTER FUNCTION app.fn_guard_outbox_event_immutable() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_guard_outbox_event_immutable() FROM PUBLIC, aiws_app,
+  aiws_operator, aiws_readonly, aiws_grant_admin;
 DROP TRIGGER IF EXISTS outbox_event_immutable ON app.transactional_outbox;
 CREATE TRIGGER outbox_event_immutable
   BEFORE UPDATE ON app.transactional_outbox
