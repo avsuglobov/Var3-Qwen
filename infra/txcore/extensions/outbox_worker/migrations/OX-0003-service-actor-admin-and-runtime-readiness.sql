@@ -11,6 +11,10 @@ GRANT USAGE ON SCHEMA app TO aiws_service_actor_admin;
 GRANT USAGE ON SCHEMA txcore_extension TO aiws_rls_helper;
 GRANT SELECT ON txcore_extension.schema_migrations TO aiws_rls_helper;
 
+-- A service identity is bound to exactly one Tenant for its entire lifetime.
+CREATE UNIQUE INDEX outbox_service_actors_actor_id_unique
+  ON app.outbox_service_actors(actor_id);
+
 CREATE OR REPLACE FUNCTION app.fn_register_outbox_service_actor(
   p_tenant uuid, p_actor uuid, p_created_by text
 )
