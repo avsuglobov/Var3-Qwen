@@ -142,7 +142,7 @@ AS $$
              WHERE k.key_id = wp.tac_key_id AND k.enabled AND k.retired_at IS NULL
           )
      )
-$;
+$$;
 ALTER FUNCTION app.fn_worker_scope_allows(uuid, uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_worker_scope_allows(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_worker_scope_allows(uuid, uuid) TO aiws_app;
