@@ -5,6 +5,10 @@
 #    в $GITHUB_STEP_SUMMARY. Фазы full — отдельные шаги с таймаутами и checkpoint-манифестами.
 name: UI-аудит
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: ["design/DESIGN-FINDING2-WS-PAY-20261229"]
