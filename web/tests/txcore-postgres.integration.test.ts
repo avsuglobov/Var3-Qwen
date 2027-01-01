@@ -1185,6 +1185,50 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
       (lead.data as Record<string, unknown>)?.external_id === "telegram:chat-900"
     )).toBe(true);
     expect(tcRead.leads.some((lead) => lead.workspace_id === otherWorkspaceId)).toBe(false);
+
+    let entered!: () => void;
+    let release!: () => void;
+    const enteredTx = new Promise<void>((resolve) => { entered = resolve; });
+    const releaseTx = new Promise<void>((resolve) => { release = resolve; });
+    const revokeFence: CommandSpec<{ value: string }, { committed: boolean }> = {
+      namespace: "w4.integration.worker_revoke_fence",
+      context: inboundWorkerContext,
+      keyId: WORKER_KEY_ID,
+      idempotencyKey: "worker-revoke-after-domain-read",
+      payload: { value: "in-flight" },
+      execute: async (tx) => {
+        await tx.audit({ action: "worker.integration.before_revoke", entityType: "test" });
+        entered();
+        await releaseTx;
+        return { committed: true };
+      }
+    };
+    const executing = executeCommand(app, revokeFence);
+    await enteredTx;
+    let revokeFinished = false;
+    const revoking = admin.query("SELECT app.fn_worker_principal_revoke($1)", [workerActorId])
+      .then(() => { revokeFinished = true; });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(revokeFinished).toBe(false);
+    release();
+    const inFlight = await executing;
+    expect(inFlight.kind).toBe("committed");
+    await revoking;
+
+    const revokedState = await admin.query(
+      `SELECT wp.status, wp.generation, k.enabled, k.retired_at
+         FROM app.worker_principals wp
+         JOIN app.actor_context_keys k ON k.key_id=wp.tac_key_id
+        WHERE wp.principal_id=$1`,
+      [workerActorId]
+    );
+    expect(revokedState.rows).toEqual([
+      { status: "revoked", generation: 2, enabled: false, retired_at: expect.anything() }
+    ]);
+    await expect(executeCommand(app, {
+      ...revokeFence, idempotencyKey: "worker-command-after-key-revocation",
+      payload: { value: "denied" }, execute: async () => ({ committed: true })
+    })).rejects.toMatchObject({ classification: "security" });
   });
 
 });
