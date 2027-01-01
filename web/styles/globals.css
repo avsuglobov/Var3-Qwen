@@ -347,17 +347,11 @@ code, pre, [data-key] { font-family: var(--font-data); }
 
 /* UI Audit #70: расширенная область нажатия ссылки интеграций. */
 [data-testid="settings-channels-integrations-link"] {
-  display: inline-block;
-  min-height: 24px;
-  padding-block: 4px;
-  margin-block: -4px;
-}
-@media (width < 40rem) {
-  [data-testid="settings-channels-integrations-link"] {
-    min-height: var(--control-touch-target);
-    padding-block: 14px;
-    margin-block: -14px;
-  }
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-touch-target);
+  padding-block: 8px;
+  margin-block: -8px;
 }
 
 
