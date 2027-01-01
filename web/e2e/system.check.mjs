@@ -837,7 +837,7 @@ async function main() {
     check("этап 28: журнал аудита показывает префикс ключа, маршруты и статусы 200/201/401", auditText.includes(secret.slice(0, 9)) && auditText.includes("/api/v1/leads") && auditText.includes("201") && auditText.includes("401"), auditText.slice(0, 300));
     // Отключение: ключ перестаёт работать; удаление: строка исчезает
     await keyRow.locator("[data-testid=apikey-enabled]").click();
-    await page.waitForFunction((on) => document.querySelectorAll("[data-testid=apikey-row] [aria-checked=false]").length === on, false, { timeout: 5000 });
+    await page.waitForFunction((on) => document.querySelector("[data-testid=apikey-row]")?.getAttribute("data-enabled") === (on ? "on" : "off"), false, { timeout: 5000 });
     await page.waitForTimeout(400);
     const disabledRead = await page.request.get(BASE + "/api/v1/leads", { headers: { "x-api-key": secret } });
     check("этап 28: отключённый ключ — 401 на /api/v1", disabledRead.status() === 401);
