@@ -22,6 +22,8 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   const KEY_ID = "tac-202701-test-7";
   let admin: Pool;
   let app: Pool;
+  let provisioner: Pool;
+  let provisionerRole = "";
   let keyDir = "";
   let secret = Buffer.alloc(0);
   const tenantId = randomUUID();
@@ -85,6 +87,18 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     appUrl.username = "app_login";
     appUrl.password = "txcore-outbox-test-app-login";
     app = new Pool({ connectionString: appUrl.toString(), max: 8 });
+
+    provisionerRole = "ox_admin_" + randomUUID().replace(/-/g, "").slice(0, 12);
+    const provisionerPassword = randomBytes(24).toString("hex");
+    await admin.query(
+      `CREATE ROLE "${provisionerRole}" LOGIN PASSWORD '${provisionerPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`
+    );
+    await admin.query(`GRANT aiws_service_actor_admin TO "${provisionerRole}"`);
+    await admin.query(`GRANT CONNECT ON DATABASE "${databaseName}" TO "${provisionerRole}"`);
+    const provisionerUrl = new URL(adminUrl!);
+    provisionerUrl.username = provisionerRole;
+    provisionerUrl.password = provisionerPassword;
+    provisioner = new Pool({ connectionString: provisionerUrl.toString(), max: 2 });
 
     secret = randomBytes(32);
     keyDir = mkdtempSync(join(tmpdir(), "txcore-outbox-tac-"));
@@ -152,11 +166,115 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
 
   afterAll(async () => {
     await app?.end();
+    await provisioner?.end();
+    if (provisionerRole) await admin?.query(`DROP ROLE IF EXISTS ${JSON.stringify(provisionerRole)}`).catch(() => undefined);
     await admin?.query("DROP TABLE IF EXISTS public.txcore_outbox_receiver_dedup_test");
     // Registry rows are retained by design; this is a disposable database.
     await admin?.end();
     secret.fill(0);
     if (keyDir) rmSync(keyDir, { recursive: true, force: true });
+  });
+
+
+  it("uses the OX-0003 exact journal manifest and fails closed on actor/Tenant mismatch", async () => {
+    const client = await app.connect();
+    const manifest = {
+      "OX-0001": "9ba51ac28c1e33f62a1dcabee8b30c6196efc36d67a32655306a98ccb069b3f3",
+      "OX-0002": "4202a86b7af5dd10a037f5354e0f6abb1570cbd6653cfc8a0d2f61be160d316e",
+      "OX-0003": "a628a158eb597075778ce8ce67c08f37750b7b6ceb25f5743c4d94d18ebf8660"
+    };
+    try {
+      await client.query("BEGIN");
+      await establish(client, workerContext);
+      const ready = await client.query(
+        "SELECT app.fn_outbox_worker_readiness($1,$2,$3::jsonb) AS ready",
+        [tenantId, serviceActorId, JSON.stringify(manifest)]
+      );
+      expect(ready.rows[0].ready).toBe(true);
+      const wrongActor = await client.query(
+        "SELECT app.fn_outbox_worker_readiness($1,$2,$3::jsonb) AS ready",
+        [tenantId, producerActorId, JSON.stringify(manifest)]
+      );
+      expect(wrongActor.rows[0].ready).toBe(false);
+      const driftedManifest = { ...manifest, "OX-0002": "0".repeat(64) };
+      const drifted = await client.query(
+        "SELECT app.fn_outbox_worker_readiness($1,$2,$3::jsonb) AS ready",
+        [tenantId, serviceActorId, JSON.stringify(driftedManifest)]
+      );
+      expect(drifted.rows[0].ready).toBe(false);
+      await client.query("SAVEPOINT journal_read_denied");
+      await expect(client.query("SELECT * FROM txcore_extension.schema_migrations"))
+        .rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT journal_read_denied");
+      await client.query("SAVEPOINT registry_read_denied");
+      await expect(client.query("SELECT * FROM app.outbox_service_actors"))
+        .rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT registry_read_denied");
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
+  });
+
+  it("provisions and revokes through the narrow admin API without granting direct registry DML", async () => {
+    const actorId = randomUUID();
+    await admin.query(
+      "INSERT INTO app.users (id,login,pass_hash,pass_salt,status) VALUES ($1,$2,'synthetic','synthetic','active')",
+      [actorId, "ox-admin-"+actorId.slice(0,8)]
+    );
+
+    await expect(provisioner.query("SELECT * FROM app.outbox_service_actors"))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(provisioner.query(
+      "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'direct-write')",
+      [tenantId, actorId]
+    )).rejects.toMatchObject({ code: "42501" });
+    await expect(app.query(
+      "SELECT app.fn_register_outbox_service_actor($1,$2,'app-role')",
+      [tenantId, actorId]
+    )).rejects.toMatchObject({ code: "42501" });
+
+    const client = await provisioner.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE aiws_service_actor_admin");
+      const registered = await client.query(
+        "SELECT app.fn_register_outbox_service_actor($1,$2,'ci-provisioner') AS changed",
+        [tenantId, actorId]
+      );
+      expect(registered.rows[0].changed).toBe(true);
+      await client.query("COMMIT");
+
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE aiws_service_actor_admin");
+      const revoked = await client.query(
+        "SELECT app.fn_revoke_outbox_service_actor($1,$2,'ci-revocation') AS changed",
+        [tenantId, actorId]
+      );
+      expect(revoked.rows[0].changed).toBe(true);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    const state = await admin.query(
+      "SELECT status,revoked_by FROM app.outbox_service_actors WHERE tenant_id=$1 AND actor_id=$2",
+      [tenantId, actorId]
+    );
+    expect(state.rows[0]).toEqual({ status: "revoked", revoked_by: "ci-revocation" });
+    const audit = await admin.query(
+      "SELECT action FROM app.audit_events WHERE entity_type='outbox_service_actor' AND entity_id=$1 ORDER BY occurred_at",
+      [actorId]
+    );
+    expect(audit.rows.map((row) => row.action)).toEqual([
+      "outbox_service_actor.registered", "outbox_service_actor.revoked"
+    ]);
   });
 
   it("uses the service registry for outbox-only tenant visibility and blocks memberships", async () => {
