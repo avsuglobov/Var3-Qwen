@@ -140,6 +140,32 @@ the receipt without a second contact or event. An abort rolls back contact,
 audit and outbox together. This does not migrate legacy emitEvent call sites;
 they remain explicitly legacy until each is moved into its own TX-2 boundary.
 
+## Disposable worker process and crash/replay acceptance
+
+`web/scripts/outbox-worker-disposable.mjs` is a separate process entrypoint
+for isolated PostgreSQL integration tests only. It fails closed unless both
+`AIWS_OUTBOX_DISPOSABLE=1` and `AIWS_TAC_ENV=test` are set, loads one
+owner-only 0600 TAC keyring file, and establishes a fresh Tenant TAC for each
+database transaction. It accepts only `contact.created` and writes the
+receiver receipt to the fixed disposable table
+`public.txcore_outbox_receiver_dedup_test`. It contains no SMTP, webhook,
+Telegram, workflow, or production adapter.
+
+The process test starts the executable as a child process, commits the receiver
+dedup row, and terminates with exit code 86 before Outbox ACK. It then expires
+the lease, starts a new process, and verifies that the second delivery is
+deduplicated by event UUID and ACKs the event. The final assertion requires
+two Outbox attempts but exactly one receiver-side row and a delivered event.
+This exercises a real process boundary and crash-before-ACK window, not merely
+an in-process callback pause.
+
+Run the PostgreSQL-backed test through the existing CI matrix. For a manually
+provisioned disposable test harness, the integration suite sets the required
+environment and invokes the executable directly; do not point this runner at
+staging or production. The npm command `npm run outbox:disposable` is exposed
+for controlled test invocation and remains guarded by the two mandatory
+environment flags.
+
 ## Acceptance
 
 The CI TXCORE cluster matrix runs this extension on disposable PostgreSQL 16
