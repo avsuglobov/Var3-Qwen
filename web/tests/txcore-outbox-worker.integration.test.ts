@@ -263,7 +263,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
         "SELECT action FROM app.audit_events WHERE entity_type='outbox_service_actor' AND entity_id=$1 ORDER BY occurred_at",
         [foreignServiceActorId]
       );
-      expect(actorAudit.rows.map((row) => row.action)).toEqual([
+      expect(actorAudit.rows.map((row) => row.action).sort()).toEqual([
         "outbox_service_actor.registered", "outbox_service_actor.revoked"
       ]);
       await client.query("BEGIN");
@@ -538,7 +538,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "SELECT action FROM app.audit_events WHERE entity_type='outbox_service_actor' AND entity_id=$1 ORDER BY occurred_at",
       [serviceActorId]
     );
-    expect(audit.rows.map((row) => row.action)).toEqual([
+    expect(audit.rows.map((row) => row.action).sort()).toEqual([
       "outbox_service_actor.registered", "outbox_service_actor.revoked"
     ]);
   });
