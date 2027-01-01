@@ -84,3 +84,26 @@ The final implementation HEAD `f5ebacd58c40a0fc87b97281ed62463afaf9a238` automat
 4. Proceed to one bounded real domain route and a dedicated disposable worker process; verify commit/replay/rollback, receiver dedup after crash-before-ACK, lease fencing, retry/dead-letter, shutdown and Tenant isolation on PG16/PG17. Keep production runtime disabled until those gates and separate deployment approval.
 
 No merge or production/staging action is authorized by this milestone.
+
+
+## OX-0003 permission correction and exact-SHA PG16/PG17 acceptance — 2027-01-01
+
+The initial CI on `f5ebacd58c40a0fc87b97281ed62463afaf9a238` exposed `permission denied for schema txcore_extension` inside the readiness manifest query. The readiness check was changed to delegate journal comparison to `app.fn_outbox_journal_manifest_matches(jsonb)`, a narrow `SECURITY DEFINER` function owned by `aiws_migrator`. Only `aiws_rls_helper` receives EXECUTE; neither `aiws_app` nor the helper receives direct schema/table access through this path. The app-facing readiness function still returns only a boolean. The OX-0003 checksum manifest was refreshed to the exact migration bytes.
+
+The integration setup now re-runs the extension migration bootstrap before the runtime checks, exercising the re-entrant journal/grant path. The expected `permission denied for schema txcore_extension` log entries from direct app-role attempts remain negative-test evidence; they are not readiness failures.
+
+Exact current SECURITY branch HEAD: `a538691e4fa175bc9f67997ea5dd1a75d7d92064`.
+PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) remains OPEN / UNMERGED.
+
+Exact-SHA CI run [#53156870255](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53156870255), event `pull_request`:
+- PostgreSQL 16 TXCORE cluster isolation job [164608347246](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53156870255/job/164608347246): **SUCCESS**. Outbox worker integration 12/12; OX-0002 actor/membership race 2/2.
+- PostgreSQL 17 TXCORE cluster isolation job [164608347008](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53156870255/job/164608347008): **SUCCESS**. Outbox worker integration 12/12; OX-0002 actor/membership race 2/2.
+- Both logs include the intended direct-access denial for the runtime role; the OX-0003 manifest/readiness test and all outbox scenarios pass on both versions.
+- Overall CI run was still IN_PROGRESS at the time of this report update; only the two task-specific PostgreSQL acceptance jobs are marked PASS. Other unrelated workflow gates remain pending.
+
+Changed implementation commits:
+- Migration permission/readiness correction: [5480f42](https://github.com/avsuglobov/Var3-Qwen/commit/5480f4247c7dfe8fb4abf30f3b612aabd2c7b005).
+- Runtime/test manifest update: [f6a54c5](https://github.com/avsuglobov/Var3-Qwen/commit/f6a54c580a670ca262df1b37e4ec27537524699d), [1394f87](https://github.com/avsuglobov/Var3-Qwen/commit/1394f878be460504f7b1fdaaef8b2c28abdaa6dd).
+- Follow-up re-bootstrap regression coverage and runner adjustment: current HEAD [a538691](https://github.com/avsuglobov/Var3-Qwen/commit/a538691e4fa175bc9f67997ea5dd1a75d7d92064).
+
+**Acceptance:** OX-0003 provisioning/readiness integration scope is **PASS on PostgreSQL 16 and PostgreSQL 17** at exact HEAD `a538691e4fa175bc9f67997ea5dd1a75d7d92064`. This does not authorize runtime activation, production provisioning, external delivery, or PR merge. Runtime remains disabled; PR #180 remains open/unmerged.
