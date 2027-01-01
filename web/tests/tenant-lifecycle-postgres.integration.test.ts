@@ -19,6 +19,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
   let dataDir = "";
   let registerTenant: typeof import("@/lib/server/tenant-registration").registerGreenfieldTenant;
   let activateTenant: typeof import("@/lib/server/tenant-activation").activatePendingTenant;
+  let setMembership: typeof import("@/lib/server/tenant-control-plane").setTenantMembership;
   let provisionFirstWorkspace: typeof import("@/lib/server/tenant-first-workspace").provisionFirstTenantWorkspace;
   let resolveTenantContext: typeof import("@/lib/server/tenant-context-store").resolveRuntimeTenantRequestContext;
   let listTenantWorkspaces: typeof import("@/lib/server/tenant-context-store").listRuntimeTenantWorkspaces;
@@ -46,6 +47,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
 
     ({ registerGreenfieldTenant: registerTenant } = await import("@/lib/server/tenant-registration"));
     ({ activatePendingTenant: activateTenant } = await import("@/lib/server/tenant-activation"));
+    ({ setTenantMembership: setMembership } = await import("@/lib/server/tenant-control-plane"));
     ({ provisionFirstTenantWorkspace: provisionFirstWorkspace } = await import("@/lib/server/tenant-first-workspace"));
     ({ resolveRuntimeTenantRequestContext: resolveTenantContext, listRuntimeTenantWorkspaces: listTenantWorkspaces } =
       await import("@/lib/server/tenant-context-store"));
@@ -249,6 +251,45 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       workspaceId: workspaceBody.workspace.id,
       tenantRole: "tenant_admin"
     });
+  });
+
+  it("revokes a Tenant member on the next request and prevents further Workspace provisioning", async () => {
+    const tenantAdminId = "w4-revoke-admin-" + randomUUID();
+    const memberId = "w4-revoke-member-" + randomUUID();
+    const operatorId = "w4-revoke-operator-" + randomUUID();
+    const registered = await registerTenant({ actorUserId: tenantAdminId, name: "Synthetic revocation Tenant" });
+    await pool.query(
+      "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $2)",
+      [operatorId, "w4-ci-revocation-approval"]
+    );
+    await activateTenant({ actorUserId: operatorId, tenantId: registered.tenantId });
+    const workspace = await provisionFirstWorkspace({ actorUserId: tenantAdminId, name: "Revocation Workspace" });
+
+    await setMembership({
+      actorUserId: operatorId, tenantId: registered.tenantId, userId: memberId, role: "member", status: "active"
+    });
+    await pool.query(
+      "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'viewer')",
+      [workspace.workspaceId, memberId]
+    );
+    await expect(resolveTenantContext(memberId, workspace.workspaceId)).resolves.toMatchObject({
+      tenantId: registered.tenantId, workspaceId: workspace.workspaceId, tenantRole: "member"
+    });
+
+    await setMembership({
+      actorUserId: operatorId, tenantId: registered.tenantId, userId: memberId, role: "member", status: "revoked"
+    });
+    await expect(resolveTenantContext(memberId, workspace.workspaceId)).resolves.toBeNull();
+    await expect(listTenantWorkspaces(memberId)).resolves.toEqual([]);
+    await expect(provisionFirstWorkspace({ actorUserId: memberId, name: "Must remain denied" }))
+      .rejects.toThrow("Active Tenant Admin membership required");
+
+    const revoked = await pool.query(
+      "SELECT status, version, scope_generation_epoch FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2",
+      [registered.tenantId, memberId]
+    );
+    expect(revoked.rows).toHaveLength(1);
+    expect(revoked.rows[0]).toMatchObject({ status: "revoked", version: 2, scope_generation_epoch: "2" });
   });
 
   it("keeps activation denied when no independent Platform Operator grant exists", async () => {
