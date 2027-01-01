@@ -73,15 +73,35 @@ async function audit(
 }
 
 
-function canonicalEventJson(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    const encoded = JSON.stringify(value);
-    if (typeof encoded !== "string") throw new Error("Lifecycle event payload must be JSON serializable");
-    return encoded;
+function canonicalEventJson(value: unknown, ancestors = new Set<object>()): string {
+  if (value === null) return "null";
+  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("Lifecycle event payload must be JSON serializable");
+    return JSON.stringify(value);
   }
-  if (Array.isArray(value)) return `[${value.map(canonicalEventJson).join(",")}]`;
-  const record = value as Record<string, unknown>;
-  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalEventJson(record[key])}`).join(",")}}`;
+  if (typeof value !== "object") {
+    throw new Error("Lifecycle event payload must be JSON serializable");
+  }
+  if (ancestors.has(value)) throw new Error("Lifecycle event payload must not contain cycles");
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return `[${value.map((item) => canonicalEventJson(item, ancestors)).join(",")}]`;
+    }
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error("Lifecycle event payload must contain only plain JSON objects");
+    }
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) => {
+      const item = record[key];
+      if (item === undefined) throw new Error("Lifecycle event payload must not contain undefined values");
+      return `${JSON.stringify(key)}:${canonicalEventJson(item, ancestors)}`;
+    }).join(",")}}`;
+  } finally {
+    ancestors.delete(value);
+  }
 }
 
 /**
