@@ -42,7 +42,7 @@ CREATE OR REPLACE FUNCTION app.fn_guard_worker_principal_identity()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = app, pg_temp
-AS $
+AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'worker principal records are retained; revoke instead of delete'
@@ -63,7 +63,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 ALTER FUNCTION app.fn_guard_worker_principal_identity() OWNER TO aiws_migrator;
 REVOKE ALL ON FUNCTION app.fn_guard_worker_principal_identity() FROM PUBLIC;
 CREATE TRIGGER worker_principal_identity_immutable
@@ -239,10 +239,10 @@ CREATE OR REPLACE FUNCTION app.fn_worker_poll_scope_allows(p_tenant uuid, p_work
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $$
   SELECT app.fn_worker_scope_allows(p_tenant, p_workspace)
      AND app.fn_session_actor_type() = 'worker'
-$;
+$$;
 ALTER FUNCTION app.fn_worker_poll_scope_allows(uuid, uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_worker_poll_scope_allows(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_worker_poll_scope_allows(uuid, uuid) TO aiws_app;
