@@ -309,6 +309,9 @@ BEGIN
       RAISE EXCEPTION 'fn_actor_establish: worker TAC key is not authorized for this exact service principal'
         USING ERRCODE = '42501';
     END IF;
+  ELSIF p_key_id ~ '^tac-20[0-9]{4}-(dev|test|staging|production)-(2[0-9]{3}|3[0-9]{3})$' THEN
+    RAISE EXCEPTION 'fn_actor_establish: reserved service TAC key range cannot authenticate a user actor'
+      USING ERRCODE = '42501';
   ELSIF NOT EXISTS (
     SELECT 1 FROM app.users u WHERE u.id = p_actor AND u.status = 'active'
   ) THEN
