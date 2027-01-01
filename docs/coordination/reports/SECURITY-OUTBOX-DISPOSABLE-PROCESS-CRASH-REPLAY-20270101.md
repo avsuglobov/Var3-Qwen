@@ -50,3 +50,13 @@ Do not mark crash/replay PG16/PG17 PASS until both exact-current-HEAD TXCORE job
 The disposable process has no production adapters and requires both `AIWS_OUTBOX_DISPOSABLE=1` and `AIWS_TAC_ENV=test`. Its receiver write is restricted to the fixed disposable integration table. No production/staging database, customer data, real service actor, production key, or external delivery was used. Production worker remains disabled. PR #180 remains open and unmerged.
 
 Remaining action: inspect exact-SHA CI PG16/PG17 job logs and complete the report with their final conclusions; diagnose/fix only on the existing SECURITY branch if either job fails.
+
+## First live PG16/PG17 result and diagnostic follow-up
+
+The first live OX integration run on SHA `0a04a70d431f5d9f417241f4228f167050f54459` exposed one failure in the new child-process test on both PostgreSQL versions:
+- PG17 job [164619665571](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665571)
+- PG16 job [164619665620](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665620)
+
+In each job, the preceding 12 Outbox integration tests passed; the new process test failed because the child exited with status 1 instead of the injected crash exit code 86. This is a real test failure, not a PASS. The child stderr had been captured by `execFileSync` but the assertion omitted it from the test output. Follow-up [71547fb](https://github.com/avsuglobov/Var3-Qwen/commit/71547fb6b58f297a39a7edecbac71607f92651d7) now emits the child status and stderr when the crash point is not reached.
+
+Latest SECURITY HEAD: `71547fb6b58f297a39a7edecbac71607f92651d7`. Exact-SHA CI [#53160711762](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160711762) is running; PG17 job [164620413153](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160711762/job/164620413153) and PG16 job [164620413261](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160711762/job/164620413261) are in progress. Root cause is not yet confirmed; inspect the emitted child diagnostic before changing worker behavior.
