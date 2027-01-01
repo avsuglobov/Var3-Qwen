@@ -25,8 +25,8 @@ if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !enabled) {
 // TC-W4-001 is applied by the workflow only to its disposable PG16/PG17 cluster.
 describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   const KEY_ID = "tac-202612-test-1";
-const WORKER_KEY_ID = "tac-202701-inbound-worker-2";
-const WEBHOOK_KEY_ID = "tac-202701-inbound-webhook-3";
+const WORKER_KEY_ID = "tac-202701-test-2002";
+const WEBHOOK_KEY_ID = "tac-202701-test-3003";
   let admin: Pool;
   let app: Pool;
   let hygiene: Pool;
