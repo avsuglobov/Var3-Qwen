@@ -72,10 +72,12 @@ export async function createContactWithOutbox(
         entityId: contactId,
         payload: { name: payload.name }
       });
+      const eventId = randomUUID();
       await tx.outbox({
+        id: eventId,
         eventType: "contact.created.v1",
         payload: {
-          eventId: randomUUID(),
+          eventId,
           contactId,
           tenantId: context.tenantId,
           workspaceId: context.workspaceId,
