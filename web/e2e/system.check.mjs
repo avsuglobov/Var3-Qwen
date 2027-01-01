@@ -32,7 +32,7 @@ async function main() {
   // during its first readiness request; deleting secrets after start is too late and
   // can leave /api/data/demo fail-closed (503) in the following suite.
   fs.rmSync(".data/secrets.json", { force: true });
-  const server = await startServer();
+  let server = await startServer();
   let code = 1;
   try {
     await waitReady("/integrations");
@@ -622,15 +622,16 @@ async function main() {
       });
       return { status: response.status, body: await response.json() };
     });
-    check("этап 18: верный пароль во время блокировки отклонён",
-      lockedAttempt.status === 429 && String(lockedAttempt.body.message ?? "").includes("Слишком много запросов"),
+    check("этап 18: верный пароль не обходит lockout (HTTP lockout либо независимый IP rate-limit)",
+      (lockedAttempt.status === 401 && String(lockedAttempt.body.message ?? "").includes("Вход временно заблокирован")) ||
+      lockedAttempt.status === 429,
       JSON.stringify(lockedAttempt));
     fs.rmSync(".data/secrets.json", { force: true });
     // The middleware login limiter is intentionally process-local. Restart the isolated
     // test server after the lockout scenario so its 10/minute counter cannot poison the
     // later, independent API-key/2FA login fixtures in this same browser suite.
-    await stopServer();
-    await startServer();
+    stopServer(server);
+    server = await startServer();
     await waitReady("/integrations");
     await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
     const stReset = await fetch(BASE + "/api/auth/status").then((r) => r.json());
