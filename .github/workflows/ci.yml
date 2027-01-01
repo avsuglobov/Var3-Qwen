@@ -189,8 +189,13 @@ jobs:
                   conn.execute(Path(path).read_text())
               print(f"applied {path} to job-local ephemeral PostgreSQL")
           PY
-      - name: Apply separately journaled outbox worker extension (PG16/PG17 disposable cluster)
-        run: python infra/txcore/extensions/outbox_worker/migrate.py
+      - name: Validate and apply separately journaled outbox worker extension (PG16/PG17 disposable cluster)
+        run: |
+          python -m py_compile infra/txcore/extensions/outbox_worker/migrate.py
+          python -m unittest discover -s infra/txcore/extensions/outbox_worker -p 'test_*.py' -v
+          python infra/txcore/extensions/outbox_worker/migrate.py
+          python infra/txcore/extensions/outbox_worker/migrate.py
+          python infra/txcore/extensions/outbox_worker/migrate.py --list
 
       - name: TXCORE PostgreSQL integration
         working-directory: web
