@@ -335,10 +335,11 @@ BEGIN
     ]) AS table_name
   LOOP
     EXECUTE format(
-      'DROP POLICY IF EXISTS worker_workspace_select ON app.%I;
+      'DROP POLICY IF EXISTS worker_workspace_app ON app.%I;
+       DROP POLICY IF EXISTS worker_workspace_select ON app.%I;
        CREATE POLICY worker_workspace_select ON app.%I FOR SELECT TO aiws_app
          USING (app.fn_worker_scope_allows(tenant_id, workspace_id))',
-      r.table_name, r.table_name
+      r.table_name, r.table_name, r.table_name
     );
   END LOOP;
 
@@ -352,10 +353,11 @@ BEGIN
     ]) AS table_name
   LOOP
     EXECUTE format(
-      'DROP POLICY IF EXISTS worker_workspace_insert ON app.%I;
+      'DROP POLICY IF EXISTS worker_workspace_app ON app.%I;
+       DROP POLICY IF EXISTS worker_workspace_insert ON app.%I;
        CREATE POLICY worker_workspace_insert ON app.%I FOR INSERT TO aiws_app
          WITH CHECK (app.fn_worker_scope_allows(tenant_id, workspace_id))',
-      r.table_name, r.table_name
+      r.table_name, r.table_name, r.table_name
     );
   END LOOP;
 
@@ -368,11 +370,12 @@ BEGIN
     ]) AS table_name
   LOOP
     EXECUTE format(
-      'DROP POLICY IF EXISTS worker_workspace_update ON app.%I;
+      'DROP POLICY IF EXISTS worker_workspace_app ON app.%I;
+       DROP POLICY IF EXISTS worker_workspace_update ON app.%I;
        CREATE POLICY worker_workspace_update ON app.%I FOR UPDATE TO aiws_app
          USING (app.fn_worker_scope_allows(tenant_id, workspace_id))
          WITH CHECK (app.fn_worker_scope_allows(tenant_id, workspace_id))',
-      r.table_name, r.table_name
+      r.table_name, r.table_name, r.table_name
     );
   END LOOP;
 END
@@ -380,6 +383,7 @@ $worker_policies$;
 
 -- Polling cursors are not visible or writable to webhooks. No DELETE policy
 -- exists for any worker-owned table.
+DROP POLICY IF EXISTS worker_source_cursor_app ON app.worker_source_cursors;
 DROP POLICY IF EXISTS worker_source_cursor_select ON app.worker_source_cursors;
 CREATE POLICY worker_source_cursor_select ON app.worker_source_cursors
   FOR SELECT TO aiws_app
