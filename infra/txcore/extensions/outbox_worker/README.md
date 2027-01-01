@@ -65,10 +65,16 @@ BYPASSRLS role, manager membership, or broad business-table grant is introduced.
   backend-bound TAC is Tenant-scoped, has NULL Workspace, matches the exact
   Tenant and active registry row, and both Tenant and Tenant control fence are
   active. A disabled user or revoked actor is denied.
-- Runtime UPDATE is revoked. Claim, ACK and failure are exposed only as
-  fn_outbox_claim, fn_outbox_ack, and fn_outbox_fail; their SECURITY DEFINER
-  owner is the existing aiws_rls_helper, with column-limited table grants and
-  an explicit active service-actor predicate.
+- Runtime UPDATE is revoked. Claim, pre-delivery authorization, ACK and failure
+  are exposed only as fn_outbox_claim, fn_outbox_authorize_delivery,
+  fn_outbox_ack, and fn_outbox_fail; their SECURITY DEFINER owner is the
+  existing aiws_rls_helper, with column-limited table grants and an explicit
+  active service-actor predicate.
+- Revocation atomically invalidates all outstanding claims for that Tenant,
+  clears their tokens and returns them to failed/dead state. The worker checks
+  the claim token and actor status again immediately before invoking a handler.
+  An external side effect already in progress cannot be retroactively cancelled;
+  its stable event UUID is therefore still required for receiver deduplication.
 - Claims use FOR UPDATE SKIP LOCKED, increment attempts once, and issue a
   fresh claim token and lease. ACK/fail require the exact current token. Expired
   leases can be reclaimed; stale ACK/fail returns no state change.
