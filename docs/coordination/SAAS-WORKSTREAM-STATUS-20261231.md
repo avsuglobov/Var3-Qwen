@@ -490,3 +490,25 @@ Both jobs passed typecheck, canonical package/CLI/unit validation, Tenant lifecy
 Detailed evidence: [CORE W-3 → TC identity bridge and TXCORE PG16/PG17 acceptance](reports/CORE-W3-TC-PG16-PG17-ACCEPTANCE-20270101.md).
 
 **Disposition:** the requested PG16/PG17 acceptance gate is **PASS**. This does not mean production is activated: no real customer W-3/TC crosswalks or Workspace principals were provisioned, no production TAC keys were created, no runtime feature flag was enabled, no shared/staging/production migration was run, and no live IMAP/Telegram consumer was switched. Production/customer-data admission remains **NO-GO** pending evidence-backed real Workspace provisioning, deployment-managed key material, TC read-path cutover without dual-write, and separate production rollout/rollback acceptance.
+
+
+## CORE W-3 → TC identity crosswalk and Workspace principal provisioning — exact-SHA PG16/PG17 acceptance (2027-01-01)
+
+This section supersedes the earlier CORE snapshot that listed HEAD `3716c44cddfd05d5177779072391ae9bd575d613` and W-4 run `53156090478` as in progress.
+
+**Current CORE HEAD:** `fd4e50c3c4cfff4848c1862f978bd811125dfdde`  
+**Exact-HEAD W-4 TC/TX acceptance:** [run 53157631242](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242) — **SUCCESS**.
+- PostgreSQL 16 [job 164610800372](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242/job/164610800372): **SUCCESS**.
+- PostgreSQL 17 [job 164610800658](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242/job/164610800658): **SUCCESS**.
+
+CORE now contains additive `TC-W4-004`: explicit W-3 Tenant/Workspace generation crosswalk, explicit W-3 user → TC user crosswalk, evidence-backed approval/revocation, active TC membership checks, one-to-one Tenant mapping enforcement, global identity audit, and revocation serialization. The provisioning utility verifies live W-3 source records using a read-only control-plane DSN and target TC records/keys using an approved DBA DSN. Per-Workspace runtime grant resolution uses `AIWS_WORKER_GRANTS_JSON` descriptors and resolves target UUIDs from the approved TC crosswalk. Canonical TAC v1 signing is unchanged; dedicated worker/webhook key ranges are reserved within the canonical keyring format.
+
+Both PG16 and PG17 passed Python manifest tests, TypeScript typecheck, Tenant lifecycle integration, TC-W4-004 migration, TAC/TX-1/TX-2/RLS and W-3 identity bridge integration, inbound command/read adapter tests, mapping generation/revocation tests, and the W-4.11..W-4.17 contract suite.
+
+**Important boundary:** no approved W-3→TC manifest or sanitized source/target identifiers were present. No real mapping rows, user maps, service principals, TAC secrets or deployment descriptors were provisioned. IMAP and Telegram consumers and existing UI/API reads remain on the legacy Store; they have not been switched. No dual-write, runtime activation or shared/staging/production migration was performed. Readiness remains **NO-GO** for real-route activation and production use.
+
+Detailed report: [CORE W-3 → TC identity crosswalk, Workspace principal provisioning and PG16/PG17 acceptance](reports/CORE-W3-TC-IDENTITY-CROSSWALK-WORKER-PROVISIONING-20270101.md), Coordination report commit [b34314f](https://github.com/avsuglobov/Var3-Qwen/commit/b34314f74b301288462a52ac3b221b6f21d48cee).
+
+### Next required input
+
+Provide the owner-approved manifest (IDs and approval/evidence references only; no secrets or DSNs). It must include W-3 Tenant/Workspace IDs and generation, TC target IDs, source User → TC User mappings, and per-Workspace worker/webhook grants. Then run provisioning in the approved environment, switch IMAP/Telegram and corresponding UI/API reads as one-way TC paths, and repeat PG16/PG17 acceptance after cutover.
