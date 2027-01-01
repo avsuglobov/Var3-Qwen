@@ -101,7 +101,7 @@ def bootstrap_journal(conn):
           )
         """)
         conn.execute("ALTER TABLE txcore_extension.schema_migrations OWNER TO aiws_migrator")
-        conn.execute("REVOKE ALL ON SCHEMA txcore_extension FROM PUBLIC")
+        conn.execute("REVOKE ALL ON SCHEMA txcore_extension FROM PUBLIC, aiws_app, aiws_operator, aiws_readonly, aiws_grant_admin")
         conn.execute("GRANT USAGE ON SCHEMA txcore_extension TO aiws_migrator")
         conn.execute("REVOKE ALL ON txcore_extension.schema_migrations FROM PUBLIC, aiws_app, aiws_operator, aiws_readonly, aiws_grant_admin")
 
