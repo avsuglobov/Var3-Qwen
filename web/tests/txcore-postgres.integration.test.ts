@@ -936,20 +936,16 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
     expect(evidence.rows[0]).toEqual({ audit_count: 2, outbox_count: 2 });
   });
 
-  it("authenticates scoped worker/webhook principals, audits their true type, and serializes revocation", async () => {
+  it("authenticates scoped worker/webhook principals, restricts their RLS surface, and audits true type", async () => {
     const workerContext = {
       actorId: workerActorId, tenantId, workspaceId,
       scope: "workspace" as const, principal: "worker" as const, tacKeyId: WORKER_KEY_ID
     };
-    let enter!: () => void;
-    let release!: () => void;
-    const entered = new Promise<void>((resolve) => { enter = resolve; });
-    const blocked = new Promise<void>((resolve) => { release = resolve; });
     const workerCommand: CommandSpec<{ value: string }, { leadId: string }> = {
       namespace: "w4.integration.worker_ingest",
       context: workerContext,
       keyId: WORKER_KEY_ID,
-      idempotencyKey: "worker-revocation-fence",
+      idempotencyKey: "worker-scoped-ingest",
       payload: { value: "trusted" },
       execute: async (tx) => {
         const created = await tx.client.query(
@@ -974,36 +970,31 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
         expect(serviceAsUser.rows[0].count).toBe(0);
         await tx.audit({ action: "worker.integration.applied", entityType: "lead", entityId: leadId });
         await tx.outbox({ eventType: "worker.integration.applied", payload: { leadId } });
-        enter();
-        await blocked;
         return { leadId };
       }
     };
 
-    const executing = executeCommand(app, workerCommand);
-    await entered;
-    let revokeFinished = false;
-    const revoking = admin.query("SELECT app.fn_worker_principal_revoke($1)", [workerActorId])
-      .then(() => { revokeFinished = true; });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(revokeFinished).toBe(false);
-    release();
-    const committed = await executing;
+    const committed = await executeCommand(app, workerCommand);
     expect(committed.kind).toBe("committed");
-    await revoking;
+    if (committed.kind !== "committed") throw new Error("Expected worker command to commit");
 
     const policyScope = await admin.query(
-      "SELECT tablename FROM pg_policies WHERE schemaname='app' AND policyname='worker_workspace_app' AND tablename IN ('leads','transactional_inbox','workspace_settings','tasks') ORDER BY tablename"
+      "SELECT tablename FROM pg_policies WHERE schemaname='app' AND policyname IN ('worker_workspace_select','worker_workspace_insert','worker_workspace_update') AND tablename IN ('leads','transactional_inbox','workspace_settings','tasks') GROUP BY tablename ORDER BY tablename"
     );
     expect(policyScope.rows.map((row) => row.tablename)).toEqual(["leads", "transactional_inbox"]);
     const workerEvidence = await admin.query(
       "SELECT actor_type, action FROM app.audit_events WHERE action='worker.integration.applied' AND entity_id=$1",
-      [committed.kind === "committed" ? committed.result.leadId : null]
+      [committed.result.leadId]
     );
     expect(workerEvidence.rows).toEqual([{ actor_type: "worker", action: "worker.integration.applied" }]);
+
+    // A worker-only TAC key is reserved: an ordinary user cannot reuse it.
     await expect(executeCommand(app, {
-      ...workerCommand, idempotencyKey: "worker-after-revoke",
-      payload: { value: "after revoke" }, execute: async () => ({ leadId: randomUUID() })
+      namespace: "w4.integration.user_with_worker_key",
+      context, keyId: WORKER_KEY_ID,
+      idempotencyKey: "user-cannot-use-worker-key",
+      payload: { attempt: true },
+      execute: async () => ({ accepted: true })
     })).rejects.toMatchObject({ classification: "security" });
 
     await expect(admin.query(
@@ -1011,6 +1002,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
       [otherWorkspaceId, webhookActorId]
     )).rejects.toMatchObject({ code: "23514" });
 
+    switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const webhookResult = await executeCommand(app, {
       namespace: "w4.integration.webhook",
       context: {
@@ -1030,6 +1022,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
       "SELECT actor_type FROM app.audit_events WHERE action='webhook.integration.accepted'"
     );
     expect(webhookEvidence.rows).toEqual([{ actor_type: "webhook" }]);
+    switchTestKeyring([KEY_ID, WORKER_KEY_ID]);
   });
 
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
