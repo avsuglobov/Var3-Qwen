@@ -170,7 +170,7 @@ async function upsertLead(
   if (linked.rows[0]) return String(linked.rows[0].id);
   const result = await tx.client.query(
     `INSERT INTO app.leads (tenant_id, workspace_id, contact_id, name, channel, data)
-     VALUES ($1, $2, $3, $4, $5, jsonb_build_object('external_id', $6))
+     VALUES ($1, $2, $3, $4, $5, jsonb_build_object('external_id', $6::text))
      ON CONFLICT (workspace_id, channel, (data->>'external_id'))
        WHERE data->>'external_id' IS NOT NULL
      DO UPDATE SET updated_at = now()
@@ -383,7 +383,7 @@ export async function executeInboundTelegramCommand(
       const contact = await tx.client.query(
         `INSERT INTO app.contacts
            (tenant_id, workspace_id, name, telegram_username, data)
-         VALUES ($1,$2,$3,$4,jsonb_build_object('telegram_chat_id',$5))
+         VALUES ($1,$2,$3,$4,jsonb_build_object('telegram_chat_id',$5::text))
          ON CONFLICT (workspace_id, (data->>'telegram_chat_id'))
            WHERE data->>'telegram_chat_id' IS NOT NULL
          DO UPDATE SET telegram_username = COALESCE(EXCLUDED.telegram_username, app.contacts.telegram_username),
