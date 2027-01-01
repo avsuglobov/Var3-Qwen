@@ -108,6 +108,7 @@ ALTER TABLE app.worker_principals FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.worker_principals OWNER TO aiws_migrator;
 REVOKE ALL ON app.worker_principals FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
 GRANT SELECT, INSERT, UPDATE ON app.worker_principals TO aiws_rls_helper;
+GRANT UPDATE (enabled, retired_at) ON app.actor_context_keys TO aiws_rls_helper;
 GRANT INSERT ON app.audit_events TO aiws_rls_helper;
 
 -- RLS predicate: a service actor sees/writes only rows belonging to its exact
@@ -469,16 +470,22 @@ BEGIN
   UPDATE app.worker_principals
      SET status = 'revoked', revoked_at = now(), generation = generation + 1
    WHERE principal_id = p_principal AND status = 'active' AND revoked_at IS NULL
-  RETURNING tenant_id, workspace_id, principal_type INTO v_row;
+  RETURNING tenant_id, workspace_id, principal_type, tac_key_id INTO v_row;
   IF NOT FOUND THEN
     RETURN false;
   END IF;
+  -- Retire the dedicated signing key atomically with the grant. A running
+  -- process holding the keyring cannot authenticate after this transaction.
+  UPDATE app.actor_context_keys
+     SET enabled = false, retired_at = COALESCE(retired_at, now())
+   WHERE key_id = v_row.tac_key_id;
+
   INSERT INTO app.audit_events
     (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
   VALUES
     (v_row.tenant_id, v_row.workspace_id, 'system', NULL, 'worker_principal.revoked',
      'worker_principal', p_principal,
-     jsonb_build_object('principal_type', v_row.principal_type));
+     jsonb_build_object('principal_type', v_row.principal_type, 'tac_key_id', v_row.tac_key_id));
   RETURN true;
 END;
 $$;
