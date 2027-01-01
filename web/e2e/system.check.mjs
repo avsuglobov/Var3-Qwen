@@ -645,6 +645,11 @@ async function main() {
     await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
     const stReset = await fetch(BASE + "/api/auth/status").then((r) => r.json());
     check("этап 18: reset + isolated server restart restores open mode and clears login limiter", stReset.mode === "open" && stReset.unlocked === true);
+    // The stage-18 /api/data/reset intentionally removes Workspace/Tenant control-plane rows.
+    // Recreate the isolated approved Tenant mapping after that destructive scenario so the
+    // later API-key E2E starts from a valid Workspace, while returning the legacy suite to open mode.
+    await provisionA11yTenant(BASE);
+    fs.rmSync(".data/secrets.json", { force: true });
 
     // этап 20: SMTP уведомлений — форма сохраняется, пароль в браузере только маской, тест-отправка честно отказывает без сервера
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
