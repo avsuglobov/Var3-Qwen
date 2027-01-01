@@ -19,9 +19,9 @@ W-3 authorization continues through the legacy application store pool. TC comman
 
 | Identity | W-3.1 / legacy storage | TC target | Rule |
 |---|---|---|---|
-| User | `saas_tenant_memberships.user_id TEXT`, `workspace_members.user_id TEXT`; auth user IDs are generated as UUID strings for newly created users | `app.users.id UUID` | Accept only canonical UUID-compatible IDs; legacy IDs such as `pending-pin` are rejected |
-| Tenant | `saas_tenants.id UUID` | `app.tenants.id UUID` | Same UUID only after approved mapping |
-| Workspace | `saas_tenant_workspaces.workspace_id TEXT`, `workspaces.id TEXT` | `app.workspaces.id UUID` | Newly provisioned UUID strings are representable; arbitrary legacy TEXT IDs require explicit TC-0201 mapping |
+| User | `saas_tenant_memberships.user_id TEXT`, `workspace_members.user_id TEXT`; auth user IDs are generated as UUID strings for newly created users | `app.users.id UUID` | Require an approved source-user → TC-user crosswalk; the target user must be active and have active TC memberships |
+| Tenant | `saas_tenants.id UUID` | `app.tenants.id UUID` | Require an approved source-Tenant → TC-Tenant crosswalk; identical UUIDs are accepted only when explicitly evidenced |
+| Workspace | `saas_tenant_workspaces.workspace_id TEXT`, `workspaces.id TEXT` | `app.workspaces.id UUID` | Require an approved source-Tenant + exact source Workspace TEXT + generation → TC Tenant/Workspace crosswalk |
 | Membership | W-3.1 durable Tenant + Workspace membership rows | `app.tenant_memberships` + `app.workspace_memberships` | Must be separately seeded from owner-approved TC-0202/0203 data; no implicit synchronization |
 
 UUID-shaped text is not itself proof that the corresponding TC row exists. TC RLS remains the final database authorization boundary.
@@ -52,6 +52,7 @@ This demonstrates the technical shape of a valid mapping only. It does not certi
 
 Before any route is wired:
 - owner-approved TC-0201/0202/0203 source maps and reconciliations exist;
+- `TC-W4-004` has provisioned approved `app.w3_tc_workspace_mappings` and `app.w3_tc_user_mappings` with evidence and approval references;
 - all referenced target UUID rows and memberships are provisioned in the TC schema;
 - the dedicated TC runtime DB login is a non-superuser, non-BYPASSRLS member of `aiws_app`, and its connection pool is configured separately from the legacy W-3 pool;
 - the application's pool and legacy schema privilege model are reviewed together; current legacy storage uses TEXT-keyed public tables while TC uses UUID-keyed `app` tables;
