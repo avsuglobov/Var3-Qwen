@@ -176,7 +176,7 @@ BEGIN
     -- Disabling the identity permanently revokes its service registration;
     -- registry triggers audit the revocation and invalidate all live claims.
     UPDATE app.outbox_service_actors
-       SET status='revoked', revoked_at=statement_timestamp(), revoked_by='user_disabled'
+       SET status='revoked', revoked_at=GREATEST(clock_timestamp(),created_at), revoked_by='user_disabled'
      WHERE actor_id=NEW.id AND status='active';
   END IF;
   RETURN NEW;
