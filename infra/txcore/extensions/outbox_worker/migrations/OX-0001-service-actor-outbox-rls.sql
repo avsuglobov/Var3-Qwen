@@ -27,7 +27,8 @@ CREATE POLICY outbox_service_actors_migrator ON app.outbox_service_actors
   FOR ALL TO aiws_migrator USING (true) WITH CHECK (true);
 REVOKE ALL ON app.outbox_service_actors FROM PUBLIC, aiws_app, aiws_operator,
   aiws_readonly, aiws_grant_admin;
-GRANT SELECT ON app.outbox_service_actors TO aiws_rls_helper;
+GRANT SELECT (tenant_id, actor_id, status, revoked_at)
+  ON app.outbox_service_actors TO aiws_rls_helper;
 
 -- Registry entries are permanent identities: revocation does not make an actor
 -- eligible for ordinary memberships again. Registration is allowed only for an
@@ -164,8 +165,10 @@ AS $$
 $$;
 ALTER FUNCTION app.fn_outbox_service_actor_allows(uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_outbox_service_actor_allows(uuid) FROM PUBLIC;
-GRANT SELECT ON app.actor_sessions, app.users, app.tenants, app.tenant_control,
-  app.tenant_memberships, app.workspace_memberships TO aiws_rls_helper;
+-- Extend the existing helper grants only with columns required by this predicate.
+-- In particular, do not broaden the helper's existing column-limited users grant.
+GRANT SELECT (id, status) ON app.tenants TO aiws_rls_helper;
+GRANT SELECT (tenant_id, status) ON app.tenant_control TO aiws_rls_helper;
 GRANT EXECUTE ON FUNCTION app.fn_outbox_service_actor_allows(uuid) TO aiws_app;
 
 -- Replace the generic FOR ALL policy on this one table. Ordinary application
@@ -199,7 +202,10 @@ CREATE POLICY outbox_service_actor_read ON app.transactional_outbox
 DROP POLICY IF EXISTS outbox_service_actor_update ON app.transactional_outbox;
 
 -- The helper role is the sole DML principal behind the narrowly checked worker API.
-GRANT SELECT ON app.transactional_outbox TO aiws_rls_helper;
+GRANT SELECT (id, tenant_id, event_type, payload, status, attempts,
+               max_attempts, next_attempt_at, created_at, lease_until,
+               last_error, claim_token)
+  ON app.transactional_outbox TO aiws_rls_helper;
 GRANT UPDATE (status, attempts, next_attempt_at, locked_by, claim_token,
               lease_until, last_error, delivered_at)
   ON app.transactional_outbox TO aiws_rls_helper;
