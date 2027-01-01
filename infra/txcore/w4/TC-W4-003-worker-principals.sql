@@ -129,6 +129,8 @@ AS $$
   SELECT p_tenant IS NOT NULL AND p_workspace IS NOT NULL
      AND p_tenant = app.fn_session_tenant_id()
      AND p_workspace = app.fn_session_workspace_id()
+     AND EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
+     AND EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active')
      AND EXISTS (
        SELECT 1 FROM app.worker_principals wp
         WHERE wp.principal_id = app.fn_session_actor_id()
@@ -163,6 +165,11 @@ BEGIN
      OR p_workspace IS DISTINCT FROM app.fn_session_workspace_id()
      OR app.fn_session_scope() IS DISTINCT FROM 'workspace' THEN
     RAISE EXCEPTION 'worker TAC scope does not match the established session'
+      USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
+     OR NOT EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active') THEN
+    RAISE EXCEPTION 'worker Tenant or Workspace is not active'
       USING ERRCODE = '42501';
   END IF;
   SELECT wp.generation INTO v_generation
