@@ -433,3 +433,16 @@ No tests or workflows were started by this status check. Branch HEADs and existi
 - OPS / AI PLATFORM / COMMERCIAL: publish a substantive branch-specific first commit and corresponding Coordination evidence; no task execution is currently verifiable.
 
 No production, payment, customer-data or infrastructure changes were made. No tests or workflows were triggered during this refresh.
+
+
+## SECURITY OX-0003 permission correction — exact-SHA acceptance (2027-01-01)
+
+Current SECURITY HEAD: `a538691e4fa175bc9f67997ea5dd1a75d7d92064`; PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) remains OPEN/UNMERGED. The readiness query now delegates exact OX journal validation to a narrowly scoped `SECURITY DEFINER` verifier owned by `aiws_migrator`; only `aiws_rls_helper` can execute it. Runtime still receives a boolean and has no direct journal or registry read. The OX-0003 checksum manifest was refreshed. The integration harness now re-runs extension bootstrap to cover grant re-establishment.
+
+Exact-SHA CI [#53156870255](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53156870255):
+- PG16 TXCORE cluster isolation [job 164608347246](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53156870255/job/164608347246): **SUCCESS** — outbox worker 12/12; actor/membership race 2/2.
+- PG17 TXCORE cluster isolation [job 164608347008](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53156870255/job/164608347008): **SUCCESS** — outbox worker 12/12; actor/membership race 2/2.
+- Direct runtime access to `txcore_extension` remains denied as intended. The matching log entries are negative-test evidence, not readiness errors.
+- Overall CI remained IN_PROGRESS at update time; only the OX/TXCORE PG16/PG17 acceptance scope is marked PASS.
+
+**Status: OX-0003 provisioning/readiness integration — PASS (PG16 + PG17); full PR CI pending.** Runtime remains disabled, no production/staging DB or real service actor was touched, and PR #180 remains unmerged. Detailed report: [SECURITY OX-0003 permission correction and PG16/PG17 acceptance](reports/SECURITY-OX0003-SERVICE-ACTOR-PROVISIONING-READINESS-20270101.md).
