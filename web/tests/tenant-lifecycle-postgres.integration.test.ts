@@ -933,6 +933,8 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       }
       await pool.query("DELETE FROM saas_platform_operator_grants WHERE user_id=$1", [operatorId]);
       await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_memberships WHERE tenant_id=$1", [tenantId]);
+      await pool.query("DELETE FROM saas_control_plane_audit WHERE tenant_id=$1", [tenantId]);
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
       await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
     }
@@ -991,6 +993,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
         ["audit-backed-integration-test", eventId]
       );
       await pool.query("DELETE FROM saas_control_plane_audit WHERE tenant_id=$1", [registered.tenantId]);
+      await pool.query("DELETE FROM saas_tenant_memberships WHERE tenant_id=$1", [registered.tenantId]);
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [registered.tenantId]);
     }
   });
