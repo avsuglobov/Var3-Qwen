@@ -21,7 +21,10 @@ CREATE OR REPLACE FUNCTION app.fn_register_outbox_service_actor(
 RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, txcore_extension, pg_temp
-AS $$
+AS $
+DECLARE
+  v_tenant uuid;
+  v_status text;
 BEGIN
   IF NOT pg_has_role(session_user, 'aiws_service_actor_admin', 'member') THEN
     RAISE EXCEPTION 'service actor administrative principal required' USING ERRCODE = '42501';
@@ -30,11 +33,23 @@ BEGIN
      OR length(btrim(p_created_by)) NOT BETWEEN 1 AND 128 THEN
     RAISE EXCEPTION 'invalid service actor registration parameters' USING ERRCODE = '22023';
   END IF;
+
+  PERFORM app.fn_lock_outbox_service_actor_identity(p_actor);
+  SELECT tenant_id,status INTO v_tenant,v_status
+    FROM app.outbox_service_actors WHERE actor_id=p_actor;
+  IF FOUND THEN
+    IF v_tenant=p_tenant AND v_status='active' THEN
+      RETURN false;
+    END IF;
+    RAISE EXCEPTION 'service actor identity is permanently bound to another or revoked Tenant registration'
+      USING ERRCODE = '23505';
+  END IF;
+
   INSERT INTO app.outbox_service_actors(tenant_id,actor_id,created_by)
   VALUES (p_tenant,p_actor,p_created_by);
   RETURN true;
 END;
-$$;
+$;
 ALTER FUNCTION app.fn_register_outbox_service_actor(uuid,uuid,text) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_register_outbox_service_actor(uuid,uuid,text)
   FROM PUBLIC, aiws_app, aiws_operator, aiws_readonly, aiws_grant_admin,
