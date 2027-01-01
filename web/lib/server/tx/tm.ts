@@ -197,6 +197,12 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
         );
       },
       outbox: async (event) => {
+        if (event.id !== undefined && !UUID_RE.test(event.id)) {
+          throw new Error("Outbox event id must be a UUID");
+        }
+        if (!event.eventType || event.eventType.length > 128) {
+          throw new Error("Outbox event type must contain 1..128 characters");
+        }
         await client.query(
           `INSERT INTO app.transactional_outbox
              (id, tenant_id, workspace_id, event_type, payload, created_in_operation)
