@@ -73,6 +73,24 @@ ALTER TABLE app.w3_tc_user_mappings OWNER TO aiws_migrator;
 REVOKE ALL ON app.w3_tc_user_mappings FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
 GRANT SELECT ON app.w3_tc_user_mappings TO aiws_rls_helper;
 
+-- User identity mappings are global, while app.audit_events requires a
+-- non-null Tenant. Keep their approval/revocation evidence in a dedicated
+-- append-only platform identity audit relation rather than inventing a Tenant.
+CREATE TABLE app.w3_tc_identity_audit (
+  audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_type text NOT NULL DEFAULT 'system' CHECK (actor_type = 'system'),
+  actor_id uuid,
+  action text NOT NULL CHECK (char_length(action) BETWEEN 1 AND 128),
+  entity_type text NOT NULL,
+  entity_id uuid NOT NULL,
+  payload jsonb NOT NULL,
+  occurred_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE app.w3_tc_identity_audit ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.w3_tc_identity_audit FORCE ROW LEVEL SECURITY;
+ALTER TABLE app.w3_tc_identity_audit OWNER TO aiws_migrator;
+REVOKE ALL ON app.w3_tc_identity_audit FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper;
+
 CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_user_mapping()
 RETURNS trigger
 LANGUAGE plpgsql
