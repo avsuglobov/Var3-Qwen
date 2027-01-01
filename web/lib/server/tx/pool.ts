@@ -54,7 +54,7 @@ export async function getTransactionPool(): Promise<TxPool> {
       "to_regclass('app.worker_principals') AS worker_principals_table, " +
       "to_regclass('app.worker_source_cursors') AS worker_cursor_table, " +
       "to_regclass('app.contacts_telegram_chat_id_uk') AS telegram_contact_index, " +
-      "to_regprocedure('app.fn_worker_principal_create(uuid,uuid,uuid,text,timestamptz)') AS worker_create_fn, " +
+      "to_regprocedure('app.fn_worker_principal_create(uuid,uuid,uuid,text,text,timestamptz)') AS worker_create_fn, " +
       "to_regprocedure('app.fn_worker_principal_revoke(uuid)') AS worker_revoke_fn, " +
       "to_regprocedure('app.fn_worker_assert_active(uuid,uuid,uuid)') AS worker_assert_fn, " +
       "to_regprocedure('app.fn_worker_poll_scope_allows(uuid,uuid)') AS worker_poll_scope_fn, " +
