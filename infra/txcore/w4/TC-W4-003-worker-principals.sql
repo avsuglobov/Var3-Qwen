@@ -461,8 +461,13 @@ BEGIN
   IF p_principal IS NULL OR p_tenant IS NULL OR p_workspace IS NULL
      OR p_type NOT IN ('worker', 'webhook')
      OR p_key_id IS NULL
-     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+
-     OR p_expires_at > now() + interval '90 days'
+     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+$')
+     OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
+     OR NOT EXISTS (
+       SELECT 1 FROM app.actor_context_keys k
+        WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL
+     )
+     OR p_expires_at <= now()
      OR NOT EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
      OR NOT EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active')
      OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
