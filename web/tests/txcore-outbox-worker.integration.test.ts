@@ -9,6 +9,7 @@ import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { issueTacAssertion, type VerifiedTacContext } from "@/lib/server/tac/issuer";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 import { createContactWithOutbox } from "@/lib/server/tx/commands/create-contact";
+import { executeCommand } from "@/lib/server/tx/tm";
 import { deliverOutboxBatch } from "@/lib/server/workers/outbox-worker";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
@@ -167,6 +168,10 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
       [tenantId, serviceActorId]
     )).rejects.toMatchObject({ code: "42501" });
+    await deliverOutboxBatch({
+      pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-cleanup",
+      deliver: async () => undefined
+    });
   });
 
   it("commits the first producer's domain row, audit and stable outbox UUID in one TX-2 and replays once", async () => {
@@ -193,39 +198,51 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     expect(rows.rows[0].event_id).toBe(rows.rows[0].payload_event_id);
     expect(rows.rows[0].action).toBe("contact.created");
     expect(rows.rows[0].created_in_operation).not.toBeNull();
+    const delivered = await deliverOutboxBatch({
+      pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-contact-event",
+      deliver: async (event) => {
+        expect(event.idempotencyKey).toBe(event.id);
+        expect(event.eventType).toBe("contact.created.v1");
+      }
+    });
+    expect(delivered.delivered).toBe(1);
   });
 
   it("rolls back contact, audit and outbox together when TX-2 aborts", async () => {
     const key = "outbox-rollback-" + randomUUID();
-    const client = await app.connect();
     const contactId = randomUUID();
-    try {
-      await client.query("BEGIN");
-      await establish(client, producerContext);
-      await client.query(
-        "INSERT INTO app.contacts (id,tenant_id,workspace_id,name,email) VALUES ($1,$2,$3,'rollback contact','rollback@example.test')",
-        [contactId, tenantId, workspaceId]
-      );
-      await client.query(
-        "INSERT INTO app.transactional_outbox (tenant_id,workspace_id,event_type,payload) VALUES ($1,$2,'contact.created.v1',$3::jsonb)",
-        [tenantId, workspaceId, JSON.stringify({ contactId })]
-      );
-      await client.query(
-        "INSERT INTO app.audit_events (tenant_id,workspace_id,actor_type,actor_id,action,entity_type,entity_id) VALUES ($1,$2,'user',$3,'contact.created','contact',$4)",
-        [tenantId, workspaceId, producerActorId, contactId]
-      );
-      await client.query("ROLLBACK");
-    } finally {
-      await releaseTacClient(client);
-    }
+    await expect(executeCommand(app, {
+      namespace: "contacts.create.rollback",
+      context: producerContext,
+      keyId: KEY_ID,
+      idempotencyKey: key,
+      payload: { contactId, email: "rollback-"+randomUUID()+"@example.test" },
+      execute: async (tx) => {
+        await tx.client.query(
+          "INSERT INTO app.contacts (id,tenant_id,workspace_id,name,email) VALUES ($1,$2,$3,'rollback contact',$4)",
+          [contactId, tenantId, workspaceId, "rollback-"+randomUUID()+"@example.test"]
+        );
+        await tx.audit({ action: "contact.created", entityType: "contact", entityId: contactId });
+        await tx.outbox({
+          id: randomUUID(),
+          eventType: "contact.created.v1",
+          payload: { contactId }
+        });
+        throw new Error("synthetic TX-2 failure");
+      }
+    })).rejects.toThrow("Transaction execution failed");
+
     const counts = await admin.query(
       `SELECT
         (SELECT count(*)::int FROM app.contacts WHERE id=$1) AS contacts,
         (SELECT count(*)::int FROM app.transactional_outbox WHERE payload->>'contactId'=$1::text) AS outbox,
-        (SELECT count(*)::int FROM app.audit_events WHERE entity_id=$1) AS audits`,
-      [contactId]
+        (SELECT count(*)::int FROM app.audit_events WHERE entity_id=$1) AS audits,
+        (SELECT status FROM app.operations WHERE idempotency_key=$2) AS operation_status`,
+      [contactId, key]
     );
-    expect(counts.rows[0]).toEqual({ contacts: 0, outbox: 0, audits: 0 });
+    expect(counts.rows[0]).toEqual({
+      contacts: 0, outbox: 0, audits: 0, operation_status: "registered"
+    });
   });
 
   it("claims concurrently with SKIP LOCKED and gives distinct live claim tokens", async () => {
