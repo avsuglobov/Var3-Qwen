@@ -25,11 +25,13 @@ if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !enabled) {
 // TC-W4-001 is applied by the workflow only to its disposable PG16/PG17 cluster.
 describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   const KEY_ID = "tac-202612-test-1";
+const SERVICE_KEY_ID = "tac-202701-test-2";
   let admin: Pool;
   let app: Pool;
   let hygiene: Pool;
   let keyFileDir = "";
   let secret = Buffer.alloc(0);
+  let serviceSecret = Buffer.alloc(0);
   let actorId = "";
   let tenantId = "";
   let workspaceId = "";
@@ -68,20 +70,20 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     hygiene = new Pool({ connectionString: appUrl.toString(), max: 1 });
 
     secret = randomBytes(32);
+    serviceSecret = randomBytes(32);
     keyFileDir = mkdtempSync(join(tmpdir(), "aiws-tac-test-"));
     const keyFile = join(keyFileDir, "keyring.json");
-    writeFileSync(keyFile, JSON.stringify([{
-      key_id: KEY_ID,
-      max_ttl_seconds: 120,
-      secret: secret.toString("hex")
-    }]), { mode: 0o600 });
+    writeFileSync(keyFile, JSON.stringify([
+      { key_id: KEY_ID, max_ttl_seconds: 120, secret: secret.toString("hex") },
+      { key_id: SERVICE_KEY_ID, max_ttl_seconds: 120, secret: serviceSecret.toString("hex") }
+    ]), { mode: 0o600 });
     loadTacKeyring(keyFile, "test");
 
     // The test key exists only in this ephemeral cluster and this process-local
     // 0600 keyring file. It is never a GitHub secret or a production credential.
     await admin.query(
-      "INSERT INTO app.actor_context_keys (key_id, secret, max_ttl_seconds, enabled) VALUES ($1, $2, 120, true)",
-      [KEY_ID, secret]
+      "INSERT INTO app.actor_context_keys (key_id, secret, max_ttl_seconds, enabled) VALUES ($1, $2, 120, true), ($3, $4, 120, true)",
+      [KEY_ID, secret, SERVICE_KEY_ID, serviceSecret]
     );
 
     await admin.query(
@@ -122,15 +124,15 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     // through the DBA-only function in this disposable integration cluster.
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days')",
-      [workerActorId, tenantId, workspaceId, KEY_ID]
+      [workerActorId, tenantId, workspaceId, SERVICE_KEY_ID]
     );
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', $4, now() + interval '30 days')",
-      [webhookActorId, tenantId, workspaceId, KEY_ID]
+      [webhookActorId, tenantId, workspaceId, SERVICE_KEY_ID]
     );
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days')",
-      [inboundWorkerActorId, tenantId, workspaceId, KEY_ID]
+      [inboundWorkerActorId, tenantId, workspaceId, SERVICE_KEY_ID]
     );
     await admin.query(
       "INSERT INTO app.leads (tenant_id, workspace_id, name, channel) VALUES ($1, $2, 'Foreign fixture', 'manual')",
@@ -928,7 +930,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   it("authenticates scoped worker/webhook principals, audits their true type, and serializes revocation", async () => {
     const workerContext = {
       actorId: workerActorId, tenantId, workspaceId,
-      scope: "workspace" as const, principal: "worker" as const, tacKeyId: KEY_ID
+      scope: "workspace" as const, principal: "worker" as const, tacKeyId: SERVICE_KEY_ID
     };
     let enter!: () => void;
     let release!: () => void;
@@ -937,7 +939,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     const workerCommand: CommandSpec<{ value: string }, { leadId: string }> = {
       namespace: "w4.integration.worker_ingest",
       context: workerContext,
-      keyId: KEY_ID,
+      keyId: SERVICE_KEY_ID,
       idempotencyKey: "worker-revocation-fence",
       payload: { value: "trusted" },
       execute: async (tx) => {
@@ -1004,9 +1006,9 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       namespace: "w4.integration.webhook",
       context: {
         actorId: webhookActorId, tenantId, workspaceId,
-        scope: "workspace" as const, principal: "webhook" as const, tacKeyId: KEY_ID
+        scope: "workspace" as const, principal: "webhook" as const, tacKeyId: SERVICE_KEY_ID
       },
-      keyId: KEY_ID,
+      keyId: SERVICE_KEY_ID,
       idempotencyKey: "webhook-audit-type",
       payload: { event: "accepted" },
       execute: async (tx) => {
@@ -1024,7 +1026,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
     const inboundWorkerGrant = {
       principalId: inboundWorkerActorId, tenantId, workspaceId,
-      principalType: "worker" as const, tacKeyId: KEY_ID
+      principalType: "worker" as const, tacKeyId: SERVICE_KEY_ID
     };
     const inboundWorkerContext = workerTransactionContextFromTrustedGrant(inboundWorkerGrant);
     const mailEvent = {
@@ -1033,7 +1035,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       fromName: "Mail Customer", toAddress: "sales@example.test",
       subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z"
     };
-    const mail = await executeInboundMailCommand(app, inboundWorkerGrant, KEY_ID, mailEvent);
+    const mail = await executeInboundMailCommand(app, inboundWorkerGrant, SERVICE_KEY_ID, mailEvent);
     expect(mail.kind).toBe("committed");
     if (mail.kind !== "committed") throw new Error("Expected IMAP command to commit");
     expect(mail.result.duplicate).toBe(false);
@@ -1088,7 +1090,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       updateId: 100, fromUser: "Telegram Customer", username: "tg_customer",
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z"
     };
-    const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, KEY_ID, telegramEvent);
+    const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, SERVICE_KEY_ID, telegramEvent);
     expect(telegram.kind).toBe("committed");
     if (telegram.kind !== "committed") throw new Error("Expected Telegram command to commit");
     expect(telegram.result.duplicate).toBe(false);
@@ -1101,9 +1103,9 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
     const webhookGrant = {
       principalId: webhookActorId, tenantId, workspaceId,
-      principalType: "webhook" as const, tacKeyId: KEY_ID
+      principalType: "webhook" as const, tacKeyId: SERVICE_KEY_ID
     };
-    const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, {
+    const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, SERVICE_KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
       fromUser: "Webhook Customer", username: "webhook_customer",
       text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z"
@@ -1112,7 +1114,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     const webhookContext = workerTransactionContextFromTrustedGrant(webhookGrant);
     const webhookCursorRead = await executeCommand(app, {
       namespace: "w4.integration.webhook_cursor_read",
-      context: webhookContext, keyId: KEY_ID,
+      context: webhookContext, keyId: SERVICE_KEY_ID,
       idempotencyKey: "webhook-cursor-read",
       payload: { read: true },
       execute: async (tx) => {
@@ -1168,7 +1170,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     );
     expect(webhookAudit.rows).toEqual([{ actor_type: "webhook" }]);
 
-    const tcRead = await readInboundWorkspaceWithPool(app, inboundWorkerContext, KEY_ID, 100);
+    const tcRead = await readInboundWorkspaceWithPool(app, inboundWorkerContext, SERVICE_KEY_ID, 100);
     expect(tcRead.emails).toHaveLength(2);
     expect(tcRead.telegram).toHaveLength(3);
     expect(tcRead.messages).toHaveLength(5);
