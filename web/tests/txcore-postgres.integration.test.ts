@@ -973,6 +973,10 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(committed.kind).toBe("committed");
     await revoking;
 
+    const policyScope = await admin.query(
+      "SELECT tablename FROM pg_policies WHERE schemaname='app' AND policyname='worker_workspace_app' AND tablename IN ('leads','transactional_inbox','workspace_settings','tasks') ORDER BY tablename"
+    );
+    expect(policyScope.rows.map((row) => row.tablename)).toEqual(["leads", "transactional_inbox"]);
     const workerEvidence = await admin.query(
       "SELECT actor_type, action FROM app.audit_events WHERE action='worker.integration.applied' AND entity_id=$1",
       [committed.kind === "committed" ? committed.result.leadId : null]
