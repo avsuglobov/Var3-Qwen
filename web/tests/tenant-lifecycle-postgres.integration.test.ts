@@ -919,4 +919,60 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     }
   });
 
+
+  it("uses the committed control-plane audit ID as the stable lifecycle event identity", async () => {
+    const { consumeTenantLifecycleAuditEvent } = await import("@/lib/server/tenant-control-plane");
+    const actorUserId = "audit-event-producer-" + randomUUID();
+    const registered = await registerTenant({
+      actorUserId,
+      name: "Audit-backed lifecycle event fixture"
+    });
+    const event = await pool.query(
+      "SELECT id,action FROM saas_control_plane_audit WHERE tenant_id=$1 AND action='tenant.registration.pending' ORDER BY occurred_at DESC LIMIT 1",
+      [registered.tenantId]
+    );
+    expect(event.rows).toHaveLength(1);
+    const eventId = String(event.rows[0].id);
+    const componentKey = "audit-event-consumer-" + randomUUID();
+    const handle = async (client: { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> }) => {
+      await client.query(
+        "INSERT INTO saas_support_status_components (id,component_key,display_name,status) VALUES ($1,$2,$3,'operational')",
+        [randomUUID(), componentKey, "Audit-backed lifecycle consumer fixture"]
+      );
+    };
+
+    try {
+      await expect(consumeTenantLifecycleAuditEvent({
+        consumer: "audit-backed-integration-test",
+        eventId,
+        handle
+      })).resolves.toEqual({ processed: true, replayed: false });
+      await expect(consumeTenantLifecycleAuditEvent({
+        consumer: "audit-backed-integration-test",
+        eventId,
+        handle
+      })).resolves.toEqual({ processed: false, replayed: true });
+
+      const effects = await pool.query(
+        "SELECT count(*)::int AS count FROM saas_support_status_components WHERE component_key=$1",
+        [componentKey]
+      );
+      expect(effects.rows[0].count).toBe(1);
+      const receipt = await pool.query(
+        "SELECT event_type,tenant_id,processed_at FROM saas_tenant_lifecycle_inbox WHERE consumer_name=$1 AND event_id=$2",
+        ["audit-backed-integration-test", eventId]
+      );
+      expect(receipt.rows[0].event_type).toBe("tenant.registration.pending");
+      expect(receipt.rows[0].tenant_id).toBe(registered.tenantId);
+      expect(receipt.rows[0].processed_at).toBeTruthy();
+    } finally {
+      await pool.query("DELETE FROM saas_support_status_components WHERE component_key=$1", [componentKey]);
+      await pool.query(
+        "DELETE FROM saas_tenant_lifecycle_inbox WHERE consumer_name=$1 AND event_id=$2",
+        ["audit-backed-integration-test", eventId]
+      );
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [registered.tenantId]);
+    }
+  });
+
 });
