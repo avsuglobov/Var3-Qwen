@@ -59,10 +59,18 @@ export async function withTenantSideEffectFence<T>(input: {
     throw new ApiError("unavailable", "Tenant side effects require PostgreSQL transactional lifecycle fencing");
   }
   if (driver.whenReady) await driver.whenReady();
+  const context = workspaceContext();
+  if (context && context.workspaceId !== input.workspaceId) {
+    throw new ApiError("forbidden", "Side-effect Workspace does not match the active request context");
+  }
+  if (context?.tenantId && context.tenantId !== input.tenantId) {
+    throw new ApiError("forbidden", "Side-effect Tenant does not match the active request context");
+  }
+
   return driver.transaction(async (client) => {
-    // Keep lock order identical to lifecycle writers: Tenant first, then mapping.
-    // A single joined FOR SHARE leaves row-lock acquisition order to the query plan and
-    // can deadlock with revoke (which locks Tenant before invalidating mappings).
+    // Keep lock order identical to lifecycle writers: Tenant first, then membership,
+    // then Workspace mapping. Revocation writers lock Tenant before membership, so an
+    // in-flight member operation and a membership revoke serialize on the same rows.
     let tenant: Record<string, unknown> | undefined;
     if (input.tenantId) {
       const tenantResult = await client.query(
@@ -75,6 +83,37 @@ export async function withTenantSideEffectFence<T>(input: {
       tenant = tenantResult.rows[0];
       if (!tenant || tenant.status !== "active" || tenant.lifecycle_state !== "active") {
         throw new ApiError("forbidden", "Tenant is inactive; side effect denied");
+      }
+
+      // Human request contexts are revalidated under a row lock for the complete
+      // protected operation. Worker/public principals have no userId and follow their
+      // separate service/public authorization contract.
+      if (context?.userId) {
+        const membership = await client.query(
+          `SELECT role, status, scope_generation_epoch
+             FROM saas_tenant_memberships
+            WHERE tenant_id=$1 AND user_id=$2
+            FOR SHARE`,
+          [input.tenantId, context.userId]
+        );
+        const member = membership.rows[0];
+        if (!member || member.status !== "active" ||
+            String(member.scope_generation_epoch) !== String(tenant.generation_epoch) ||
+            (context.tenantRole && member.role !== context.tenantRole)) {
+          throw new ApiError("forbidden", "Active Tenant membership is required for the protected operation");
+        }
+        if (member.role === "member") {
+          const workspaceMembership = await client.query(
+            `SELECT role FROM workspace_members
+              WHERE workspace_id=$1 AND user_id=$2
+              FOR SHARE`,
+            [input.workspaceId, context.userId]
+          );
+          if (!workspaceMembership.rows[0] ||
+              (context.role && workspaceMembership.rows[0].role !== context.role)) {
+            throw new ApiError("forbidden", "Active Workspace membership is required for the protected operation");
+          }
+        }
       }
     }
 
