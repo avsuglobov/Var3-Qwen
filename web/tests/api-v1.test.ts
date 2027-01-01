@@ -150,7 +150,8 @@ describe("управление API-ключами (этап 28)", () => {
       tenantId: V1_TEST_TENANT,
       workspaceId: V1_TEST_WORKSPACE,
       tenantRole: "tenant_admin" as const,
-      workspaceRole: "admin" as const
+      workspaceRole: "admin" as const,
+      scopeGenerationEpoch: 1
     };
     const resolver = vi.mocked(resolveRuntimeTenantRequestContext);
     resolver.mockResolvedValueOnce(context);
