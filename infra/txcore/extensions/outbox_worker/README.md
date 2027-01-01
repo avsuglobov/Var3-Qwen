@@ -47,9 +47,11 @@ production.
    app.outbox_service_actors(tenant_id, actor_id, created_by). The trigger
    rejects inactive users and any existing membership; registration is audited
    in app.audit_events.
-3. Supply the actor ID, exactly one Tenant ID, and an existing TAC key ID to the
-   worker configuration through the approved secret/configuration channel.
-   The worker uses the existing signed Tenant TAC. It never enumerates Tenants.
+3. Supply the actor ID, exactly one Tenant ID, and a dedicated worker-only TAC
+   key ID through the approved secret/configuration channel. Load that key only
+   into the isolated worker process keyring, not the web application process.
+   The worker uses the existing signed Tenant TAC protocol. It never enumerates
+   Tenants or receives raw signing-key bytes through task payloads.
 4. Revoke with the one-way active -> revoked update and an administrative
    revoked_by value. Revocation is audited, immediately removes RLS/function
    authorization, and the identity can never receive ordinary membership or be
