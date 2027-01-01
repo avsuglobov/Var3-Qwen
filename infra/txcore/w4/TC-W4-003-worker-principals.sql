@@ -461,8 +461,8 @@ BEGIN
   IF p_principal IS NULL OR p_tenant IS NULL OR p_workspace IS NULL
      OR p_type NOT IN ('worker', 'webhook')
      OR p_key_id IS NULL
-     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+$')
-     OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
+     OR (p_type = 'worker' AND p_key_id !~ '^tac-20[0-9]{4}-(dev|test|staging|production)-2[0-9]{3}$')
+     OR (p_type = 'webhook' AND p_key_id !~ '^tac-20[0-9]{4}-(dev|test|staging|production)-3[0-9]{3}$')
      OR NOT EXISTS (
        SELECT 1 FROM app.actor_context_keys k
         WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL
