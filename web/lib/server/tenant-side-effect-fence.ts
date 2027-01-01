@@ -28,3 +28,56 @@ export async function assertTenantSideEffectAllowed(): Promise<void> {
     throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
   }
 }
+
+type TenantFenceQueryable = {
+  query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
+};
+type TenantFenceDriver = {
+  name: string;
+  whenReady?: () => Promise<void>;
+  transaction<T>(work: (client: TenantFenceQueryable) => Promise<T>): Promise<T>;
+};
+
+/**
+ * Hold PostgreSQL row-share locks on the Tenant and Workspace mapping until the
+ * protected operation completes. A concurrent lifecycle UPDATE/DELETE must wait:
+ * either the operation acquires the fence first and completes before revoke commits,
+ * or revoke commits first and this operation observes the revoked state.
+ *
+ * The callback must keep all protected DB writes in this transaction. For network
+ * effects, enqueue a durable Outbox row here; do not hold a DB transaction open over
+ * an unbounded remote request. This primitive is intentionally explicit about the
+ * Tenant/Workspace pair and also rejects legacy unbound workspaces that became mapped.
+ */
+export async function withTenantSideEffectFence<T>(input: {
+  tenantId: string | null;
+  workspaceId: string;
+  sideEffect: (client: TenantFenceQueryable) => Promise<T>;
+}): Promise<T> {
+  const driver = getServerStore().driver as unknown as TenantFenceDriver;
+  if (driver.name !== "postgres" || typeof driver.transaction !== "function") {
+    throw new ApiError("unavailable", "Tenant side effects require PostgreSQL transactional lifecycle fencing");
+  }
+  if (driver.whenReady) await driver.whenReady();
+  return driver.transaction(async (client) => {
+    const mapping = await client.query(
+      `SELECT tw.tenant_id, tw.mapping_state, t.status, t.lifecycle_state
+         FROM saas_tenant_workspaces tw
+         JOIN saas_tenants t ON t.id=tw.tenant_id
+        WHERE tw.workspace_id=$1
+        FOR SHARE OF tw, t`,
+      [input.workspaceId]
+    );
+    const mapped = mapping.rows[0];
+    if (input.tenantId) {
+      if (!mapped || String(mapped.tenant_id) !== input.tenantId ||
+          mapped.mapping_state !== "approved" || mapped.status !== "active" ||
+          mapped.lifecycle_state !== "active") {
+        throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
+      }
+    } else if (mapped) {
+      throw new ApiError("forbidden", "Tenant-bound Workspace has an unbound side effect; operation denied");
+    }
+    return input.sideEffect(client);
+  });
+}
