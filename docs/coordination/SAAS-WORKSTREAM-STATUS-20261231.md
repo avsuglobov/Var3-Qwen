@@ -523,3 +523,19 @@ Provide the owner-approved manifest (IDs and approval/evidence references only; 
 - SECURITY `security/ASYNC-TENANT-ISOLATION-20270101`: advanced to HEAD `bb3f388e372502b42368c7e0768425f09eb8f713`, commit `fix(outbox): harden disposable worker keyring descriptor checks`. Exact-HEAD CI `53160130550` QUEUED; W-4 `53160130442` IN_PROGRESS; UI audit `53160130418` IN_PROGRESS; W-3.1 `53160130403` IN_PROGRESS; TXCORE drift-check `53160130487` SUCCESS. No failure observed in active jobs at snapshot time.
 - OPS, AI PLATFORM, COMMERCIAL: all remain at shared baseline `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`; no workstream-specific commits or exact-HEAD workflow runs. Status NOT STARTED / NOT EVIDENCED.
 - This check only inspected branch refs and existing workflow runs; it did not launch tests or workflows. Statuses above are tied to the exact SHAs and run IDs shown.
+
+
+## SECURITY — disposable Outbox process and crash/replay stage (2027-01-01)
+
+SECURITY branch `security/ASYNC-TENANT-ISOLATION-20270101` is at exact HEAD `bb3f388e372502b42368c7e0768425f09eb8f713`; PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) remains OPEN/UNMERGED. Added a guarded test-only disposable worker process, independent TAC transactions and keyring checks, and a real child-process crash-before-ACK / restart / receiver UUID dedup integration test. The test asserts the first process exits 86 after receiver commit, the lease is reclaimed, the second process ACKs, two Outbox attempts produce one receiver-side row, and final status is delivered. No SMTP/webhook/Telegram adapters or production worker activation.
+
+Exact-HEAD checks:
+- [W-4 TC/TX acceptance #53160130442](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130442): PG17 SUCCESS.
+- [W-3.1 integration #53160130403](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130403): SUCCESS.
+- [Transactional Core drift-check #53160130487](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130487): SUCCESS.
+- [UI type/lint/unit/build acceptance #53160130420](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130420): TypeScript, ESLint, full Vitest, focused Workspace tests and color checks SUCCESS; production build was still running at update time.
+- [Full CI #53160130550](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550): QUEUED; exact TXCORE OX worker PG16 job [164618592928](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550/job/164618592928) and PG17 job [164618592981](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550/job/164618592981) queued. These are the authoritative tests for the new process crash/replay scenario; no PG16/PG17 PASS claim until both complete.
+
+Detailed evidence and commit list: [SECURITY disposable Outbox process and crash/replay acceptance](reports/SECURITY-OUTBOX-DISPOSABLE-PROCESS-CRASH-REPLAY-20270101.md).
+
+Status: IMPLEMENTED; targeted non-OX checks green; process crash/replay PG16/PG17 acceptance pending. Production remains disabled; no staging/production DB, data, secrets or external side effects touched.
