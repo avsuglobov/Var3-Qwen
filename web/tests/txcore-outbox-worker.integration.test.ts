@@ -474,6 +474,52 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     });
   });
 
+  it("tenant-control deactivation fences claims and reactivation permits safe reclaim", async () => {
+    const eventId = await insertOutbox("test.tenant-control-fence");
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      await establish(client, workerContext);
+      const claimed = await client.query(
+        "SELECT * FROM app.fn_outbox_claim($1,$2,1,30)",
+        [tenantId, "worker-before-control-fence"]
+      );
+      expect(claimed.rowCount).toBe(1);
+      expect(claimed.rows[0].id).toBe(eventId);
+      await client.query("COMMIT");
+
+      await admin.query(
+        "UPDATE app.tenant_control SET status='quarantined' WHERE tenant_id=$1",
+        [tenantId]
+      );
+      const fenced = await admin.query(
+        "SELECT status,claim_token,last_error FROM app.transactional_outbox WHERE id=$1",
+        [eventId]
+      );
+      expect(fenced.rows[0]).toMatchObject({
+        status: "failed", claim_token: null, last_error: "tenant_control_inactive"
+      });
+
+      await client.query("BEGIN");
+      expect((await client.query("SELECT id FROM app.transactional_outbox WHERE id=$1", [eventId])).rowCount).toBe(0);
+      await client.query("COMMIT");
+      await admin.query(
+        "UPDATE app.tenant_control SET status='active' WHERE tenant_id=$1",
+        [tenantId]
+      );
+      const resumed = await deliverOutboxBatch({
+        pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-after-control-reactivation",
+        deliver: async () => undefined
+      });
+      expect(resumed.delivered).toBe(1);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
+  });
+
   it("revocation invalidates in-flight claims, blocks delivery/ACK and remains audited", async () => {
     const eventId = await insertOutbox("test.revoke-in-flight");
     const claimant = await app.connect();
