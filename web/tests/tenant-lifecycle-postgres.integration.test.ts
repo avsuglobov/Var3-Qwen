@@ -26,6 +26,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
   let readAuth: typeof import("@/lib/server/secrets").readAuthBlock;
   let writeAuth: typeof import("@/lib/server/secrets").writeAuthBlock;
   let loginHttp: typeof import("@/app/api/auth/login/route").POST;
+  let bootstrapHttp: typeof import("@/app/api/auth/bootstrap/route").POST;
   let registerHttp: typeof import("@/app/api/tenants/register/route").POST;
   let activateHttp: typeof import("@/app/api/platform/tenants/[tenantId]/activate/route").POST;
   let firstWorkspaceHttp: typeof import("@/app/api/tenants/first-workspace/route").POST;
@@ -53,6 +54,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     ({ readAuthBlock: readAuth, writeAuthBlock: writeAuth } = await import("@/lib/server/secrets"));
     ({ workspaceContext: currentWorkspaceContext } = await import("@/lib/server/workspaces/context"));
     ({ POST: loginHttp } = await import("@/app/api/auth/login/route"));
+    ({ POST: bootstrapHttp } = await import("@/app/api/auth/bootstrap/route"));
     ({ POST: registerHttp } = await import("@/app/api/tenants/register/route"));
     ({ POST: activateHttp } = await import("@/app/api/platform/tenants/[tenantId]/activate/route"));
     ({ POST: firstWorkspaceHttp } = await import("@/app/api/tenants/first-workspace/route"));
@@ -510,6 +512,39 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
 
     await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [staleWorkspaceId]);
     await pool.query("DELETE FROM workspaces WHERE id=$1", [staleWorkspaceId]);
+  });
+
+  it("does not create an unmapped legacy Workspace during PostgreSQL first-admin bootstrap", async () => {
+    writeAuth({
+      users: [],
+      sessions: [],
+      fails: [],
+      apiKeys: [],
+      audit: []
+    } as AuthBlock);
+
+    const login = "w4bootstrap" + randomUUID().replaceAll("-", "").slice(0, 10);
+    const password = "BootstrapPass123";
+    const response = await bootstrapHttp(new Request("http://local/api/auth/bootstrap", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login, password, password2: password })
+    }));
+    expect(response.status).toBe(200);
+
+    const auth = readAuth() as AuthBlock;
+    const user = auth.users.find((candidate) => candidate.login === login);
+    expect(user).toBeTruthy();
+    const legacyMemberships = await pool.query(
+      "SELECT workspace_id FROM workspace_members WHERE user_id = $1",
+      [user!.id]
+    );
+    expect(legacyMemberships.rows).toEqual([]);
+    const tenantMemberships = await pool.query(
+      "SELECT tenant_id, role, status FROM saas_tenant_memberships WHERE user_id = $1",
+      [user!.id]
+    );
+    expect(tenantMemberships.rows).toEqual([]);
   });
 
   it("executes the authenticated HTTP onboarding path and enforces Tenant scope before and after activation", async () => {
