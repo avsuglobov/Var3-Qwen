@@ -761,11 +761,19 @@ async function main() {
     // программно (page.request шарит куки с контекстом браузера), в конце блока сбрасываем снова.
     const crypto28 = await import("node:crypto");
     const salt28 = "0f1e2d3c4b5a6978";
+    // Preserve the identity provisioned in PostgreSQL: Tenant memberships and the
+    // approved Workspace mapping are keyed by this user ID. Replacing it with a
+    // hard-coded auth-only ID makes /api/workspaces correctly return no Tenant.
+    const provisionedAuth = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".data", "secrets.json"), "utf8"));
+    const adminUserId28 = provisionedAuth.auth?.users?.find((user) => user.login === "admin")?.id;
+    if (typeof adminUserId28 !== "string" || !adminUserId28) {
+      throw new Error("этап 28: отсутствует ID администратора, связанного с Tenant Workspace");
+    }
     fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({
       version: 1,
       credentials: {},
       auth: {
-        users: [{ id: "u-admin-e2e", login: "admin", passHash: crypto28.scryptSync("Password123", salt28, 32).toString("hex"), passSalt: salt28, role: "admin", createdAt: 1 }],
+        users: [{ id: adminUserId28, login: "admin", passHash: crypto28.scryptSync("Password123", salt28, 32).toString("hex"), passSalt: salt28, role: "admin", createdAt: 1 }],
         sessions: [],
         fails: [],
         apiKeys: [],
