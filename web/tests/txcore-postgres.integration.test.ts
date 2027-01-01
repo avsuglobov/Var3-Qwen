@@ -39,6 +39,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   let otherWorkspaceId = "";
   let workerActorId = "";
   let webhookActorId = "";
+  let inboundWorkerActorId = "";
   let context: ReturnType<typeof transactionContextFromTenantAuthorization>;
 
   beforeAll(async () => {
@@ -55,6 +56,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     otherWorkspaceId = randomUUID();
     workerActorId = randomUUID();
     webhookActorId = randomUUID();
+    inboundWorkerActorId = randomUUID();
 
     await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-test-app-login-only'");
     const databaseName = new URL(adminUrl!).pathname.slice(1).replace(/\"/g, '\"\"');
@@ -125,6 +127,10 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', now() + interval '30 days')",
       [webhookActorId, tenantId, workspaceId]
+    );
+    await admin.query(
+      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', now() + interval '30 days')",
+      [inboundWorkerActorId, tenantId, workspaceId]
     );
     await admin.query(
       "INSERT INTO app.leads (tenant_id, workspace_id, name, channel) VALUES ($1, $2, 'Foreign fixture', 'manual')",
@@ -1016,32 +1022,32 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   });
 
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
-    const webhookGrant = {
-      principalId: webhookActorId, tenantId, workspaceId,
-      principalType: "webhook" as const
+    const inboundWorkerGrant = {
+      principalId: inboundWorkerActorId, tenantId, workspaceId,
+      principalType: "worker" as const
     };
-    const webhookContext = workerTransactionContextFromTrustedGrant(webhookGrant);
+    const inboundWorkerContext = workerTransactionContextFromTrustedGrant(inboundWorkerGrant);
     const mailEvent = {
       accountId: "imap-account-1", folder: "INBOX", uidValidity: "77", uid: 10,
       messageId: "<mail-10@example.test>", fromAddress: "customer@example.test",
       fromName: "Mail Customer", toAddress: "sales@example.test",
       subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z"
     };
-    const mail = await executeInboundMailCommand(app, webhookGrant, KEY_ID, mailEvent);
+    const mail = await executeInboundMailCommand(app, inboundWorkerGrant, KEY_ID, mailEvent);
     expect(mail.kind).toBe("committed");
     if (mail.kind !== "committed") throw new Error("Expected IMAP command to commit");
     expect(mail.result.duplicate).toBe(false);
-    const mailReplay = await executeInboundMailCommand(app, webhookGrant, KEY_ID, mailEvent);
+    const mailReplay = await executeInboundMailCommand(app, inboundWorkerGrant, KEY_ID, mailEvent);
     expect(mailReplay.kind).toBe("replay");
 
-    const conflictingMail = await executeInboundMailCommand(app, webhookGrant, KEY_ID, {
+    const conflictingMail = await executeInboundMailCommand(app, inboundWorkerGrant, KEY_ID, {
       ...mailEvent, subject: "Different payload under the same provider identity"
     });
     expect(conflictingMail.kind).toBe("conflict");
 
     // A provider move can produce a new UID/folder for the same Message-ID.
     // It gets its own Inbox receipt but cannot create a second email/message/lead.
-    const movedMail = await executeInboundMailCommand(app, webhookGrant, KEY_ID, {
+    const movedMail = await executeInboundMailCommand(app, inboundWorkerGrant, KEY_ID, {
       ...mailEvent, folder: "Archive", uid: 2
     });
     expect(movedMail.kind).toBe("committed");
@@ -1049,11 +1055,11 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(movedMail.result.duplicate).toBe(true);
 
     // A lower UID is accepted as an event but must not regress the same folder cursor.
-    const olderMail = await executeInboundMailCommand(app, webhookGrant, KEY_ID, {
+    const olderMail = await executeInboundMailCommand(app, inboundWorkerGrant, KEY_ID, {
       ...mailEvent, uid: 9, messageId: "<mail-9@example.test>", subject: "Older request"
     });
     expect(olderMail.kind).toBe("committed");
-    await expect(executeInboundMailCommand(app, webhookGrant, KEY_ID, {
+    await expect(executeInboundMailCommand(app, inboundWorkerGrant, KEY_ID, {
       ...mailEvent, uidValidity: "78", uid: 1, messageId: "<mail-new-epoch@example.test>"
     })).rejects.toThrow("Transaction execution failed");
 
@@ -1082,13 +1088,13 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       updateId: 100, fromUser: "Telegram Customer", username: "tg_customer",
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z"
     };
-    const telegram = await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, telegramEvent);
+    const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, KEY_ID, telegramEvent);
     expect(telegram.kind).toBe("committed");
     if (telegram.kind !== "committed") throw new Error("Expected Telegram command to commit");
     expect(telegram.result.duplicate).toBe(false);
-    expect((await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, telegramEvent)).kind).toBe("replay");
+    expect((await executeInboundTelegramCommand(app, inboundWorkerGrant, KEY_ID, telegramEvent)).kind).toBe("replay");
 
-    const olderTelegram = await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, {
+    const olderTelegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, KEY_ID, {
       ...telegramEvent, messageId: "2", updateId: 90, text: "Older update"
     });
     expect(olderTelegram.kind).toBe("committed");
@@ -1112,7 +1118,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     );
     expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram", cursor_order: 100 }]);
 
-    const tcRead = await readInboundWorkspaceWithPool(app, webhookContext, KEY_ID, 100);
+    const tcRead = await readInboundWorkspaceWithPool(app, inboundWorkerContext, KEY_ID, 100);
     expect(tcRead.emails).toHaveLength(2);
     expect(tcRead.telegram).toHaveLength(2);
     expect(tcRead.messages).toHaveLength(4);
