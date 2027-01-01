@@ -1,6 +1,7 @@
 import { issueTacAssertion, issueWorkerTacAssertion, type VerifiedTacContext } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
 import { getTransactionPool } from "./pool";
+import type { TxClient } from "./tm";
 import { resolveTransactionContextFromRequest } from "./context";
 
 export interface InboundWorkspaceReadModel {
@@ -14,7 +15,7 @@ export interface InboundWorkspaceReadModel {
 async function withReadContext<T>(
   context: VerifiedTacContext,
   keyId: string,
-  work: (client: Awaited<ReturnType<Awaited<ReturnType<typeof getTransactionPool>>["connect"]>>) => Promise<T>,
+  work: (client: TxClient, limit: number) => Promise<T>,
   limit: number
 ): Promise<T> {
   const pool = await getTransactionPool();
