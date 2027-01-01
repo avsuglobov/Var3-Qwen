@@ -73,6 +73,38 @@ CREATE TRIGGER outbox_service_actor_guard
   BEFORE INSERT OR UPDATE OR DELETE ON app.outbox_service_actors
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_outbox_service_actor();
 
+-- Registration and revocation are durably audited in the same transaction.
+CREATE OR REPLACE FUNCTION app.fn_audit_outbox_service_actor()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $
+BEGIN
+  INSERT INTO app.audit_events
+    (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
+  VALUES (
+    NEW.tenant_id, NULL, 'system', NULL,
+    CASE WHEN TG_OP = 'INSERT'
+      THEN 'outbox_service_actor.registered'
+      ELSE 'outbox_service_actor.revoked' END,
+    'outbox_service_actor', NEW.actor_id,
+    jsonb_build_object(
+      'actorId', NEW.actor_id,
+      'status', NEW.status,
+      'createdBy', NEW.created_by,
+      'revokedBy', NEW.revoked_by
+    )
+  );
+  RETURN NEW;
+END;
+$;
+ALTER FUNCTION app.fn_audit_outbox_service_actor() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_audit_outbox_service_actor() FROM PUBLIC, aiws_app,
+  aiws_operator, aiws_readonly, aiws_grant_admin;
+CREATE TRIGGER outbox_service_actor_audit
+  AFTER INSERT OR UPDATE ON app.outbox_service_actors
+  FOR EACH ROW EXECUTE FUNCTION app.fn_audit_outbox_service_actor();
+
 -- Membership checks are independent of actor status: a revoked service identity
 -- remains reserved and can never be converted into a human/member principal.
 CREATE OR REPLACE FUNCTION app.fn_reject_service_actor_membership()
