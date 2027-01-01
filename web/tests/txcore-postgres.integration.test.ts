@@ -10,6 +10,7 @@ import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
 import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
 import { issueTacAssertion } from "@/lib/server/tac/issuer";
+import { executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 
@@ -1001,6 +1002,98 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       "SELECT actor_type FROM app.audit_events WHERE action='webhook.integration.accepted'"
     );
     expect(webhookEvidence.rows).toEqual([{ actor_type: "webhook" }]);
+  });
+
+  it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
+    const webhookContext = {
+      actorId: webhookActorId, tenantId, workspaceId,
+      scope: "workspace" as const, principal: "webhook" as const
+    };
+    const mailEvent = {
+      accountId: "imap-account-1", folder: "INBOX", uidValidity: "77", uid: 10,
+      messageId: "<mail-10@example.test>", fromAddress: "customer@example.test",
+      fromName: "Mail Customer", toAddress: "sales@example.test",
+      subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z"
+    };
+    const mail = await executeInboundMailCommand(app, webhookContext, KEY_ID, mailEvent);
+    expect(mail.kind).toBe("committed");
+    if (mail.kind !== "committed") throw new Error("Expected IMAP command to commit");
+    expect(mail.result.duplicate).toBe(false);
+    const mailReplay = await executeInboundMailCommand(app, webhookContext, KEY_ID, mailEvent);
+    expect(mailReplay.kind).toBe("replay");
+
+    // A provider move can produce a new UID/folder for the same Message-ID.
+    // It gets its own Inbox receipt but cannot create a second email/message/lead.
+    const movedMail = await executeInboundMailCommand(app, webhookContext, KEY_ID, {
+      ...mailEvent, folder: "Archive", uid: 2
+    });
+    expect(movedMail.kind).toBe("committed");
+    if (movedMail.kind !== "committed") throw new Error("Expected moved IMAP delivery to commit");
+    expect(movedMail.result.duplicate).toBe(true);
+
+    // A lower UID is accepted as an event but must not regress the same folder cursor.
+    const olderMail = await executeInboundMailCommand(app, webhookContext, KEY_ID, {
+      ...mailEvent, uid: 9, messageId: "<mail-9@example.test>", subject: "Older request"
+    });
+    expect(olderMail.kind).toBe("committed");
+    await expect(executeInboundMailCommand(app, webhookContext, KEY_ID, {
+      ...mailEvent, uidValidity: "78", uid: 1, messageId: "<mail-new-epoch@example.test>"
+    })).rejects.toThrow("Transaction execution failed");
+
+    const mailEvidence = await admin.query(
+      `SELECT
+         (SELECT count(*)::int FROM app.transactional_inbox WHERE tenant_id=$1 AND source='imap' AND external_event_id LIKE 'imap-account-1:%') AS inbox_count,
+         (SELECT count(*)::int FROM app.email_messages WHERE workspace_id=$2 AND account_id='imap-account-1') AS email_count,
+         (SELECT count(*)::int FROM app.messages WHERE workspace_id=$2 AND data->>'provider'='imap') AS message_count,
+         (SELECT count(*)::int FROM app.leads WHERE workspace_id=$2 AND data->>'external_id'='email:customer@example.test') AS lead_count,
+         (SELECT count(*)::int FROM app.audit_events WHERE workspace_id=$2 AND action='channel.email.ingested') AS audit_count,
+         (SELECT count(*)::int FROM app.transactional_outbox WHERE workspace_id=$2 AND event_type='channel.email.received') AS outbox_count`,
+      [tenantId, workspaceId]
+    );
+    expect(mailEvidence.rows[0]).toEqual({
+      inbox_count: 3, email_count: 2, message_count: 2,
+      lead_count: 1, audit_count: 2, outbox_count: 2
+    });
+    const mailCursor = await admin.query(
+      "SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors WHERE workspace_id=$1 AND provider='imap' AND account_key='imap-account-1:INBOX'",
+      [workspaceId]
+    );
+    expect(mailCursor.rows).toEqual([{ cursor_epoch: "77", cursor_order: 10 }]);
+
+    const telegramEvent = {
+      accountId: "telegram-bot-1", chatId: "chat-900", messageId: "1",
+      updateId: 100, fromUser: "Telegram Customer", username: "tg_customer",
+      text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z"
+    };
+    const telegram = await executeInboundTelegramCommand(app, webhookContext, KEY_ID, telegramEvent);
+    expect(telegram.kind).toBe("committed");
+    if (telegram.kind !== "committed") throw new Error("Expected Telegram command to commit");
+    expect(telegram.result.duplicate).toBe(false);
+    expect((await executeInboundTelegramCommand(app, webhookContext, KEY_ID, telegramEvent)).kind).toBe("replay");
+
+    const olderTelegram = await executeInboundTelegramCommand(app, webhookContext, KEY_ID, {
+      ...telegramEvent, messageId: "2", updateId: 90, text: "Older update"
+    });
+    expect(olderTelegram.kind).toBe("committed");
+    const telegramEvidence = await admin.query(
+      `SELECT
+         (SELECT count(*)::int FROM app.transactional_inbox WHERE tenant_id=$1 AND source='telegram') AS inbox_count,
+         (SELECT count(*)::int FROM app.channel_messages WHERE workspace_id=$2 AND channel='telegram' AND account_id='telegram-bot-1') AS channel_count,
+         (SELECT count(*)::int FROM app.messages WHERE workspace_id=$2 AND data->>'provider'='telegram') AS message_count,
+         (SELECT count(*)::int FROM app.leads WHERE workspace_id=$2 AND data->>'external_id'='telegram:chat-900') AS lead_count,
+         (SELECT count(*)::int FROM app.audit_events WHERE workspace_id=$2 AND action='channel.telegram.ingested') AS audit_count,
+         (SELECT count(*)::int FROM app.transactional_outbox WHERE workspace_id=$2 AND event_type='channel.telegram.received') AS outbox_count`,
+      [tenantId, workspaceId]
+    );
+    expect(telegramEvidence.rows[0]).toEqual({
+      inbox_count: 2, channel_count: 2, message_count: 2,
+      lead_count: 1, audit_count: 2, outbox_count: 2
+    });
+    const telegramCursor = await admin.query(
+      "SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors WHERE workspace_id=$1 AND provider='telegram' AND account_key='telegram-bot-1'",
+      [workspaceId]
+    );
+    expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram", cursor_order: 100 }]);
   });
 
 });
