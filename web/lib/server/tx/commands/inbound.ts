@@ -160,6 +160,14 @@ async function upsertLead(
   name: string,
   externalId: string
 ): Promise<string> {
+  const linked = await tx.client.query(
+    `SELECT id FROM app.leads
+      WHERE tenant_id=$1 AND workspace_id=$2 AND contact_id=$3
+      ORDER BY updated_at DESC LIMIT 1
+      FOR UPDATE`,
+    [tenantId, workspaceId, contactId]
+  );
+  if (linked.rows[0]) return String(linked.rows[0].id);
   const result = await tx.client.query(
     `INSERT INTO app.leads (tenant_id, workspace_id, contact_id, name, channel, data)
      VALUES ($1, $2, $3, $4, $5, jsonb_build_object('external_id', $6))
@@ -187,7 +195,7 @@ async function upsertConversation(
        (tenant_id, workspace_id, contact_id, lead_id, channel, external_id)
      VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (workspace_id, channel, external_id) WHERE external_id IS NOT NULL
-     DO UPDATE SET updated_at = now(), lead_id = COALESCE(app.conversations.lead_id, EXCLUDED.lead_id)
+     DO UPDATE SET updated_at = now(),\n                   contact_id = COALESCE(app.conversations.contact_id, EXCLUDED.contact_id),\n                   lead_id = COALESCE(app.conversations.lead_id, EXCLUDED.lead_id)
      RETURNING id`,
     [tenantId, workspaceId, contactId, leadId, channel, externalId]
   );
@@ -239,7 +247,7 @@ export async function executeInboundMailCommand(
       );
       if (!stored.rows[0]) {
         const previous = await tx.client.query(
-          `SELECT id, message_id, folder, uid, from_addr, to_addr, subject, body
+          `SELECT id, message_id, folder, uid, from_addr, to_addr, subject, body, received_at
              FROM app.email_messages
             WHERE workspace_id = $1 AND account_id = $2
               AND (message_id = $3 OR (folder = $4 AND uid = $5))
@@ -247,8 +255,10 @@ export async function executeInboundMailCommand(
           [context.workspaceId, accountId, messageId, folder, event.uid]
         );
         const old = previous.rows[0];
+        if (previous.rows.length !== 1) throw new Error("IMAP provider key collision resolves to multiple stored messages");
         const sameContent = old && old.from_addr === fromAddress && old.to_addr === normalized.toAddress &&
-          old.subject === normalized.subject && old.body === body;
+          old.subject === normalized.subject && old.body === body &&
+          new Date(String(old.received_at)).toISOString() === normalized.receivedAt;
         const sameProviderIdentity = old && (old.message_id === messageId ||
           (old.folder === folder && Number(old.uid) === event.uid));
         if (!old || !sameContent || !sameProviderIdentity) {
