@@ -137,6 +137,6 @@ The exact branch SHA above has fresh GitHub Actions workflows queued/running, in
 ### Remaining limitations
 
 - The worker is a batch execution library with an injected delivery callback. A production scheduler/process lifecycle and concrete SMTP/webhook/workflow adapters are not enabled here.
-- Only the new `contacts.create` TX-2 producer is migrated. Existing legacy `emitEvent` call sites remain outside the durable outbox contract.
+- Only the new `crm.contacts.create` TX-2 producer is migrated. Existing legacy `emitEvent` call sites remain outside the durable outbox contract.
 - Service actor provisioning is an administrative operation documented in the extension README; no production identity was created.
 - No staging/production migration or dispatch, customer data, or secret was touched.
