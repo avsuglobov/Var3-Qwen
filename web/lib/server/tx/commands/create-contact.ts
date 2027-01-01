@@ -41,6 +41,18 @@ export async function createContactWithOutbox(
   input: CreateContactInput
 ): Promise<CommandResult<CreateContactResult>> {
   validate(input);
+  if (context.scope !== "workspace" || !context.workspaceId) {
+    throw new Error("Contact creation requires a verified Workspace TAC");
+  }
+  if (input.data !== undefined) {
+    const prototype = Object.getPrototypeOf(input.data);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error("Contact data must be a plain JSON object");
+    }
+    try { JSON.stringify(input.data); } catch {
+      throw new Error("Contact data must be JSON serializable");
+    }
+  }
   const contactId = randomUUID();
   const payload = {
     name: input.name.trim(),
