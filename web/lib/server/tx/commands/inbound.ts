@@ -247,9 +247,11 @@ export async function executeInboundMailCommand(
           [context.workspaceId, accountId, messageId, folder, event.uid]
         );
         const old = previous.rows[0];
-        if (!old || old.message_id !== messageId || old.folder !== folder || Number(old.uid) !== event.uid ||
-            old.from_addr !== fromAddress || old.to_addr !== normalized.toAddress ||
-            old.subject !== normalized.subject || old.body !== body) {
+        const sameContent = old && old.from_addr === fromAddress && old.to_addr === normalized.toAddress &&
+          old.subject === normalized.subject && old.body === body;
+        const sameProviderIdentity = old && (old.message_id === messageId ||
+          (old.folder === folder && Number(old.uid) === event.uid));
+        if (!old || !sameContent || !sameProviderIdentity) {
           throw new Error("IMAP provider key collision with different stored message content");
         }
         await markInboxApplied(tx, inbox.id);
@@ -317,7 +319,7 @@ export async function executeInboundTelegramCommand(
     throw new Error("Invalid Telegram update_id");
   }
   const normalized = {
-    ...event, accountId, chatId, messageId, text,
+    ...event, accountId, chatId, messageId, updateId: event.updateId ?? null, text,
     occurredAt: validDate(event.occurredAt, "occurredAt"),
     fromUser: event.fromUser?.slice(0, 300) ?? null,
     username: event.username?.replace(/^@/, "").slice(0, 100) ?? null
