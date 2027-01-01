@@ -289,3 +289,17 @@ Checked current remote refs, branch commit histories, comparisons against `main`
 4. OPS, AI PLATFORM, COMMERCIAL: publish their first branch-specific evidence/commit and update their Coordination records; branch existence alone is not progress.
 
 No branch was modified except this Coordination status document. No tests or workflows were started by this refresh.
+
+
+## CORE exact-SHA status recheck — 2027-01-01 (no tests launched)
+
+Checked GitHub branch and Actions APIs only; no test or workflow was triggered by this recheck.
+
+- Current CORE branch HEAD: `5cb81606b75a33ef69f2d4dc428109c75d4eedc7`, merge commit `Merge origin/main into core/CORE-TENANT-ISOLATION-REGRESSION-20261230`.
+- Migration source at current HEAD still contains exactly one `inbound_delivery_inbox` declaration and one `inbound_source_cursors` declaration inside the single DDL template; no stray SQL fragment after `migratePostgres()`.
+- Latest fully green exact-SHA CI: [#53126122904](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53126122904) on ancestor SHA `26d5d91e6c9e87dff9f249a5650e5d02ebc0e281`: **SUCCESS, 16/16 jobs**. Includes quality/unit/eval/build, security R4/R4b/R5, PG16 and PG17 TXCORE, PG16/PG17 W-4 and all listed isolated PostgreSQL suites.
+- Latest fully green hosted CORE E2E: [#53126122960](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53126122960) on the same SHA: **SUCCESS, 11/11 jobs**, including typecheck/lint/build, PG16/PG17 tenant acceptance, real-HTTP acceptance, durable outbox acceptance, TXCORE and mandatory gate.
+- The passing SHA is an ancestor of current HEAD; compare API reports 11 commits from `26d5d91...` to current HEAD, all are CI workflow optimization/sync, dependency update and merge-origin-main commits. Current merge SHA `5cb8160...` has **no Actions run/check-runs recorded**, so do not call current HEAD itself verified.
+- Earlier provider-inbox repair SHA `8942bbe...`: hosted CORE E2E [#53114726767](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53114726767) **SUCCESS**; CI [#53114726738](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53114726738) **CANCELLED**. It is superseded by later green ancestor SHA and current merge HEAD.
+- Workflow runs on intermediate SHA `da84c2d...` ([CI #53127749559](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53127749559), [hosted #53127750581](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53127750581), [W-4 #53127753638](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53127753638), [W-0.1 #53127751663](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53127751663)) completed **FAILURE**. These runs are on an intermediate workflow-sync commit, not current HEAD. Their individual failure causes have not been independently diagnosed in this status-only check.
+- CORE status: **TESTED on 26d5d91; current merge HEAD 5cb8160 not yet verified by an exact-SHA run**. No new tests were started. Readiness remains NO-GO for production/customer-data admission; transaction-aware Store integration, real inbound consumer wiring, durable SMTP/Telegram/CalDAV adapters and provider-specific crash/replay tests remain open.
