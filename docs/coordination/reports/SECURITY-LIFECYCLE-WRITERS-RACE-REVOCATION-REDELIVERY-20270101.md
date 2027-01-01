@@ -1,12 +1,12 @@
 # SECURITY — lifecycle writers, race conditions, revocation and event redelivery
 
 Date: 2027-01-01 (UTC)
-Status: **IN PROGRESS**
+Status: **IN PROGRESS — CI FIX PUSHED, VALIDATION PENDING**
 Repository: `avsuglobov/Var3-Qwen`
 Work branch: `security/ASYNC-TENANT-ISOLATION-20270101`
 PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) (open, not merged)
 Initial branch HEAD: `4035bee08cd5a8991841f929d8f213f5c29a85f5`
-Current branch HEAD at report time: `bb9e8fa3931c3e60094da5fb3e690aacf84e65a0`
+Current branch HEAD at latest update: `2b8594b36ec54152a43590f054e3ac0f26526f63`
 
 ## Scope
 
@@ -39,6 +39,17 @@ This remains an explicit open finding. No false exactly-once or durable at-least
 - [adcc86b](https://github.com/avsuglobov/Var3-Qwen/commit/adcc86b16a1977be28f7482ca89f4e261c7defc2) — PostgreSQL integration test for member revocation taking effect on the next request and for revoked Platform Operator grant denial.
 - [d0714f5](https://github.com/avsuglobov/Var3-Qwen/commit/d0714f5f4fff21bc71ad8e1adbf8c0252f58001d) — PostgreSQL integration test for Workspace provisioning racing Tenant Admin revocation.
 - [bb9e8fa](https://github.com/avsuglobov/Var3-Qwen/commit/bb9e8fa3931c3e60094da5fb3e690aacf84e65a0) — final test branch head for this checkpoint.
+
+## CI failure analysis and correction
+
+At `bb9e8fa3931c3e60094da5fb3e690aacf84e65a0`, four workflow executions reported the same assertion failure (two PostgreSQL versions across CI and W-4 acceptance), not four distinct lifecycle defects. The failing assertion compared PostgreSQL `int8` `version` as numeric `2`, while the configured node-postgres parser returned the value as string `"2"`. Logs showed the persisted row was otherwise correct: `status = 'revoked'`, `scope_generation_epoch = '2'`, `version = '2'`. The concurrent provisioning/revocation test passed.
+
+**Correction:** [2b8594b](https://github.com/avsuglobov/Var3-Qwen/commit/2b8594b36ec54152a43590f054e3ac0f26526f63) changes only the test expectation to the actual PostgreSQL driver type; it does not weaken the revocation assertion or change production behavior.
+
+Exact-SHA validation for `2b8594b36ec54152a43590f054e3ac0f26526f63` was queued at report update:
+- [CI push #53095975486](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095975486) — QUEUED.
+- [CORE hosted E2E push #53095975536](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095975536) — QUEUED.
+- W-4 TC/TX PostgreSQL acceptance is expected from PR validation and must be inspected at the exact head; no PASS claim is made yet.
 
 ## Lifecycle writer audit notes
 
