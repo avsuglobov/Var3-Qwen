@@ -99,3 +99,15 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
   }
   return { actorId: grant.principalId, tenantId: grant.tenantId, workspaceId: grant.workspaceId, scope: "workspace", principal: grant.principalType };
 }
+
+/** Read one immutable grant injected by the deployment secret/configuration manager. */
+export function trustedWorkerGrantFromEnvironment(): TrustedWorkerGrant {
+  const principalType = process.env.AIWS_WORKER_PRINCIPAL_TYPE;
+  const grant: TrustedWorkerGrant = {
+    principalId: process.env.AIWS_WORKER_PRINCIPAL_ID ?? "",
+    tenantId: process.env.AIWS_WORKER_TENANT_ID ?? "",
+    workspaceId: process.env.AIWS_WORKER_WORKSPACE_ID ?? "",
+    principalType: principalType === "webhook" ? "webhook" : principalType === "worker" ? "worker" : ("" as never)
+  };
+  return workerTransactionContextFromTrustedGrant(grant) && grant;
+}
