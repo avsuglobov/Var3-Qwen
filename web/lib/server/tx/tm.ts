@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { issueTacAssertion, type VerifiedTacContext } from "../tac/issuer";
+import { issueTacAssertion, issueWorkerTacAssertion, type VerifiedTacContext } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
 import { TransactionManagerError, classifyPostgresError } from "./errors";
 
@@ -63,7 +63,9 @@ async function rollback(client: TxClient): Promise<void> {
 
 /** Establish TAC, pin principal class, and lock service grants against revocation. */
 async function establishCommandPrincipal(client: TxClient, context: VerifiedTacContext, keyId: string): Promise<void> {
-  const assertion = issueTacAssertion(context, keyId);
+  const assertion = context.principal === "worker" || context.principal === "webhook"
+    ? issueWorkerTacAssertion(context, keyId)
+    : issueTacAssertion(context, keyId);
   await client.query(
     "SELECT app.fn_actor_establish($1, $2, $3, $4, $5, $6, $7, $8)",
     [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId, assertion.tenantId,
