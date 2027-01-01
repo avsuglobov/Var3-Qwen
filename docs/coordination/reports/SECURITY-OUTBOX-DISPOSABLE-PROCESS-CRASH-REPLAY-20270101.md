@@ -1,0 +1,48 @@
+# SECURITY — disposable Outbox process and crash/replay acceptance
+
+Date: 2027-01-01  
+Working branch: `security/ASYNC-TENANT-ISOLATION-20270101`  
+Current working HEAD: `bb3f388e372502b42368c7e0768425f09eb8f713`  
+PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), OPEN / UNMERGED  
+Status: IMPLEMENTED; PostgreSQL crash/replay acceptance IN PROGRESS
+
+## Scope
+
+The existing `createContactWithOutbox()` TX-2 producer remains the bounded domain route. This stage adds a separate disposable worker process and a true process-boundary crash/restart test. It does not add SMTP, webhook, Telegram, or workflow delivery adapters and does not activate a production worker.
+
+## Changes
+
+- `web/scripts/outbox-worker-disposable.mjs`: dedicated Node process entrypoint, test-environment-only guard, fixed receiver-dedup table, Tenant-scoped TAC assertion per DB transaction, OX readiness check, claim/authorize/ACK path, and no external side effects.
+- Keyring loading validates owner-only 0600 permissions, regular single-link file, no-follow open, descriptor identity/ownership/mode/size, exact key record shape and test-only key ID. Key material is zeroed in process memory.
+- `web/tests/txcore-outbox-worker.integration.test.ts`: child-process test commits receiver dedup by event UUID, terminates with exit code 86 before ACK, expires the lease, restarts a new process, and asserts exactly one receiver-side row, two delivery attempts and final `delivered` state.
+- `web/package.json`: guarded `outbox:disposable` command.
+- `infra/txcore/extensions/outbox_worker/README.md`: disposable process, guard, and crash/replay protocol documented.
+
+## Commits
+
+- [4096394](https://github.com/avsuglobov/Var3-Qwen/commit/4096394f1aa1897b131b43ed00cb5f4dc259db83) — disposable process entrypoint.
+- [b83ef28](https://github.com/avsuglobov/Var3-Qwen/commit/b83ef28033dc536501426811e37d51115c76ee8f) — process crash/replay integration test.
+- [12680ad](https://github.com/avsuglobov/Var3-Qwen/commit/12680ad606e0c87edc353fec3f3b2a011b23bb0b) — guarded npm command.
+- [0f98f84](https://github.com/avsuglobov/Var3-Qwen/commit/0f98f845d0e978414eb5c070655926a3a6fb1e7a) — TAC session cleanup before pool release.
+- [1365fff](https://github.com/avsuglobov/Var3-Qwen/commit/1365fff2a77d12f8745d795de3696ef644093673) — process acceptance documentation.
+- [408081a](https://github.com/avsuglobov/Var3-Qwen/commit/408081a265aa0a93444b58837b778497e45ed866) — assert actual OX `delivering` state in crash window.
+- [bb3f388](https://github.com/avsuglobov/Var3-Qwen/commit/bb3f388e372502b42368c7e0768425f09eb8f713) — harden keyring descriptor validation.
+
+## Validation
+
+Exact current HEAD `bb3f388e372502b42368c7e0768425f09eb8f713`:
+
+- [W-4 TC/TX acceptance #53160130442](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130442), PG17 job [164618604166](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130442/job/164618604166): SUCCESS.
+- [W-3.1 integration #53160130403](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130403), job [164618604218](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130403/job/164618604218): SUCCESS.
+- [Transactional Core drift-check #53160130487](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130487), job [164618613341](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130487/job/164618613341): SUCCESS.
+- [UI type/lint/unit/build acceptance #53160130420](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130420), job [164618693428](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130420/job/164618693428): TypeScript, ESLint, full Vitest suite, focused workspace tests and color checks SUCCESS; production build was still running at this report timestamp.
+- [Full CI #53160130550](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550): queued. Exact TXCORE matrix jobs: PG16 [164618592928](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550/job/164618592928), PG17 [164618592981](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550/job/164618592981), both queued. These jobs run the OX migration and the live `txcore-outbox-worker.integration.test.ts` on their own disposable database.
+- UI audit #53160130418 and UI W-4 static acceptance #53160130420 were still active; unrelated to the process crash/replay test result.
+
+Do not mark crash/replay PG16/PG17 PASS until the exact-SHA TXCORE matrix jobs finish and their logs show the new process test passing. Earlier OX-0003 PG16/PG17 success on SHA `a538691e...` does not substitute for this new test.
+
+## Safety and blockers
+
+The disposable process has no production adapters and requires both `AIWS_OUTBOX_DISPOSABLE=1` and `AIWS_TAC_ENV=test`. Its receiver write is restricted to the fixed disposable integration table. No production/staging database, customer data, real service actor, production key, or external delivery was used. Production worker remains disabled. PR #180 remains open and unmerged.
+
+Remaining action: inspect exact-SHA CI PG16/PG17 job logs and complete the report with their final conclusions; diagnose/fix only on the existing SECURITY branch if either job fails.
