@@ -12,7 +12,7 @@ CREATE TABLE app.w3_tc_workspace_mappings (
   mapping_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   source_tenant_id uuid NOT NULL,
   source_workspace_id text NOT NULL
-    CHECK (source_workspace_id ~ '^[A-Za-z0-9-]{1,64}
+    CHECK (source_workspace_id ~ '^[A-Za-z0-9-]{1,64}$')
   source_generation_epoch bigint NOT NULL CHECK (source_generation_epoch > 0),
   target_tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
   target_workspace_id uuid NOT NULL,
