@@ -253,3 +253,39 @@ Fixes were committed to the SECURITY branch through `de19c07cb9958882cb30db6503e
 Exact-SHA checks for remediation head `de19c07...` are triggered but QUEUED/PENDING at last poll: [CI #53136630735](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53136630735), [W-3.1 #53136630691](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53136630691), [UI W-4 #53136630757](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53136630757), [UI audit #53136630693](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53136630693), [W-4 PG #53136630682](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53136630682), [security drift-check #53136630771](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53136630771). No PASS claim until logs are inspected.
 
 Detailed report: [SECURITY PR #180 CI failure remediation](reports/SECURITY-PR180-CI-FAILURE-REMEDIATION-20270101.md), Coordination commit [2ee70d6](https://github.com/avsuglobov/Var3-Qwen/commit/2ee70d642166a063b41ca0dcc9d9500c5d23e19f).
+
+
+## Live all-branches status refresh — 2027-01-01 (read-only checks; no new tests launched)
+
+Checked current remote refs, branch commit histories, comparisons against `main`, existing GitHub Actions runs, and workstream issues. This refresh did **not** dispatch or start any workflow/test run.
+
+### Branch heads and relationship to main
+
+| Branch | Current HEAD | Ahead / behind main | Status |
+|---|---|---:|---|
+| `main` | `14fdf5c15342` | baseline | Latest main; exact-SHA CI and UI W-4 pass |
+| `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` | `5cb81606b75a` | 311 / 0 | Implementation branch; merge-main included |
+| `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230` | `8c0d943cc373` | 130 / 0 | Accessibility work continues; UI audit remains failing |
+| `security/ASYNC-TENANT-ISOLATION-20270101` | `bd06a0158980` | 113 / 0 | Active implementation; recent commits and pending/cancelled PR checks |
+| `Coordination` | `216c54bd597a` | 608 / 1358 | Coordination-only history; not merged with main |
+| `ops/SAAS-OPS-DR-20261231` | `bcc0b1d32799` | 539 / 1358 | No workstream-specific commits evidenced |
+| `ai-platform/SAAS-AI-PLATFORM-20261231` | `bcc0b1d32799` | 539 / 1358 | No workstream-specific commits evidenced |
+| `commercial/SAAS-COMMERCIAL-20261231` | `bcc0b1d32799` | 539 / 1358 | No workstream-specific commits evidenced |
+| `security/SAAS-SECURITY-20261231` (legacy) | `bcc0b1d32799` | 539 / 1358 | Legacy branch idle; distinct from active SECURITY branch |
+
+### Existing workflow evidence
+
+- **main — PASS on exact HEAD `14fdf5c15342`:** [CI #53134890422](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53134890422) SUCCESS; [UI W-4 #53134890451](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53134890451) SUCCESS.
+- **CORE — latest HEAD `5cb81606b75a` has no exact-SHA workflow runs.** Last full green evidence is older SHA `d35145f1d421`: [CI #53102606759](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53102606759) SUCCESS and [CORE hosted E2E #53102606777](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53102606777) SUCCESS. Push-triggered workflow runs on intermediate SHA `da84c2dcb56b` ended FAILURE immediately with no jobs returned by GitHub; these are not test failures with diagnostic job output and are not runs on current HEAD. Current branch therefore remains previously tested, but latest merge HEAD is not revalidated.
+- **DESIGN — latest HEAD `8c0d943cc373` has no exact-SHA workflow runs.** On prior code SHA `2929ae7ed499`, [CI #53103630142](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53103630142) SUCCESS, but [UI audit #53103630189](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53103630189) FAILURE. Both PG16 and PG17 audit jobs reached the blocking “System browser regressions” step and failed; the subsequent keyboard/dialog/menu/mobile accessibility step was skipped. This leaves accessibility acceptance open; latest merge HEAD has not been rechecked.
+- **Active SECURITY — latest HEAD `bd06a0158980` has no exact-SHA workflow runs.** Since the merge from main, commits include worker timer lint/initialization fixes, outbox integration client typing, TXCORE permission correction, and safe W-3.1 test database provisioning. PR #180 remains OPEN and unmerged. Earlier exact-SHA evidence on `8b1844454a64` included successful [CI #53098326848](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098326848) and [UI audit #53098326834](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098326834), but does not cover the new commits. Runs on intermediate PR SHA `66ad68992f63`: CI queued; W-3.1, UI audit, UI W-4, W-4 and drift-check were cancelled. No PASS is claimed for current HEAD.
+- **OPS / AI PLATFORM / COMMERCIAL / legacy SECURITY:** no new branch-specific commits and no task-specific Actions runs found. Their four issues remain open and unassigned: [SECURITY #176](https://github.com/avsuglobov/Var3-Qwen/issues/176), [OPS #177](https://github.com/avsuglobov/Var3-Qwen/issues/177), [AI PLATFORM #178](https://github.com/avsuglobov/Var3-Qwen/issues/178), [COMMERCIAL #179](https://github.com/avsuglobov/Var3-Qwen/issues/179). The legacy SECURITY branch is not the active SECURITY implementation branch.
+
+### Required next actions (not dispatched here)
+
+1. CORE: diagnose the immediate workflow-start failures on the intermediate SHA, then obtain exact-SHA evidence for the current merge HEAD when authorized to run checks.
+2. DESIGN: fix the PG16/PG17 system-browser regression failures and restore the skipped keyboard/accessibility stage; keep the audit open.
+3. SECURITY: finish current PR checks and inspect logs for the new outbox/TXCORE/W-3.1 commits; do not close AUDIT-008/009 based on earlier SHA results.
+4. OPS, AI PLATFORM, COMMERCIAL: publish their first branch-specific evidence/commit and update their Coordination records; branch existence alone is not progress.
+
+No branch was modified except this Coordination status document. No tests or workflows were started by this refresh.
