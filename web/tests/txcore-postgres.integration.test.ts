@@ -31,6 +31,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
   let app: Pool;
   let hygiene: Pool;
   let keyFileDir = "";
+  let keyFilePath = "";
   let secret = Buffer.alloc(0);
   let workerSecret = Buffer.alloc(0);
   let webhookSecret = Buffer.alloc(0);
@@ -43,7 +44,6 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
   let otherWorkspaceId = "";
   let workerActorId = "";
   let webhookActorId = "";
-  let inboundWorkerActorId = "";
   let context: ReturnType<typeof transactionContextFromTenantAuthorization>;
 
   beforeAll(async () => {
@@ -60,7 +60,6 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
     otherWorkspaceId = randomUUID();
     workerActorId = randomUUID();
     webhookActorId = randomUUID();
-    inboundWorkerActorId = randomUUID();
 
     await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-test-app-login-only'");
     const databaseName = new URL(adminUrl!).pathname.slice(1).replace(/\"/g, '\"\"');
@@ -75,12 +74,12 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
     workerSecret = randomBytes(32);
     webhookSecret = randomBytes(32);
     keyFileDir = mkdtempSync(join(tmpdir(), "aiws-tac-test-"));
-    const keyFile = join(keyFileDir, "keyring.json");
-    writeFileSync(keyFile, JSON.stringify([
+    keyFilePath = join(keyFileDir, "keyring.json");
+    writeFileSync(keyFilePath, JSON.stringify([
       { key_id: KEY_ID, max_ttl_seconds: 120, secret: secret.toString("hex") },
       { key_id: WORKER_KEY_ID, max_ttl_seconds: 120, secret: workerSecret.toString("hex") }
     ]), { mode: 0o600 });
-    loadTacKeyring(keyFile, "test");
+    loadTacKeyring(keyFilePath, "test");
 
     // The test key exists only in this ephemeral cluster and this process-local
     // 0600 keyring file. It is never a GitHub secret or a production credential.
@@ -132,10 +131,6 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', $4, now() + interval '30 days')",
       [webhookActorId, tenantId, workspaceId, WEBHOOK_KEY_ID]
-    );
-    await admin.query(
-      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days')",
-      [inboundWorkerActorId, tenantId, workspaceId, WORKER_KEY_ID]
     );
     await admin.query(
       "INSERT INTO app.leads (tenant_id, workspace_id, name, channel) VALUES ($1, $2, 'Foreign fixture', 'manual')",
@@ -1028,7 +1023,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
 
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
     const inboundWorkerGrant = {
-      principalId: inboundWorkerActorId, tenantId, workspaceId,
+      principalId: workerActorId, tenantId, workspaceId,
       principalType: "worker" as const, tacKeyId: WORKER_KEY_ID
     };
     const inboundWorkerContext = workerTransactionContextFromTrustedGrant(inboundWorkerGrant);
