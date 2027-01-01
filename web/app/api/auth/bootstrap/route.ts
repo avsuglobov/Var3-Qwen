@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/types";
 import { createSession, createUser, ipOf, sessionCookieHeaders, validateLogin, validatePassword, verifySecret } from "@/lib/server/auth";
 import { assertSetupCodeRate } from "@/lib/server/bootstrap-guard";
-import { errorResponse, readJsonBody } from "@/lib/server/store";
+import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock } from "@/lib/server/secrets";
 import { bootstrapNeedsSetupCode, consumeSetupCode, readSetupCode, setupCodeMatches } from "@/lib/server/setup-token";
 import { ensureUserWorkspace } from "@/lib/server/workspaces";
@@ -57,11 +57,13 @@ async function handleBootstrap(req: Request): Promise<Response> {
     const base = auth ?? { users: [], sessions: [], fails: [], apiKeys: [], audit: [] };
     const { user, auth: withUser } = createUser(base, login, password, "admin");
     const final: typeof withUser = { ...withUser, pinHash: undefined, pinSalt: undefined }; // PIN отключается совсем
-    // Промпт 1.1: bootstrap мультитенантности — первому администратору создаётся workspace
-    // «Основное» (роль admin в workspace_members). Сессия стартует в default-режиме
-    // (обратная совместимость: данные существующих установок лежат без суффикса workspace) —
-    // в «Основное» пользователь переключается через POST /api/workspaces/switch.
-    await ensureUserWorkspace(user.id);
+    // PostgreSQL SaaS installs must not create an unmapped legacy Workspace here.
+    // Tenant registration/activation provisions the first customer Workspace through
+    // the transactional Tenant control plane. Keep the historical bootstrap behavior
+    // only for file/SQLite compatibility deployments.
+    if (getServerStore().driver.name !== "postgres") {
+      await ensureUserWorkspace(user.id);
+    }
     const token = createSession(final, user.id);
     if (setupCodeChecked) consumeSetupCode(); // код одноразовый — файл удаляется после успеха
     return Response.json({ ok: true, user: { id: user.id, login: user.login, role: user.role } }, { headers: sessionCookieHeaders(token, req) });
