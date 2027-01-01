@@ -39,7 +39,7 @@ CREATE TABLE app.worker_source_cursors (
   tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
   workspace_id uuid NOT NULL,
   provider text NOT NULL CHECK (provider IN ('imap', 'telegram')),
-  account_key text NOT NULL CHECK (char_length(account_key) BETWEEN 1 AND 300),
+  account_key text NOT NULL CHECK (char_length(account_key) BETWEEN 1 AND 1000),
   cursor_epoch text NOT NULL,
   cursor_order bigint NOT NULL CHECK (cursor_order >= 0),
   cursor_value jsonb NOT NULL,
