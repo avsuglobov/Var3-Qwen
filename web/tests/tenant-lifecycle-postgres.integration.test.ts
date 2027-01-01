@@ -971,6 +971,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
         "DELETE FROM saas_tenant_lifecycle_inbox WHERE consumer_name=$1 AND event_id=$2",
         ["audit-backed-integration-test", eventId]
       );
+      await pool.query("DELETE FROM saas_control_plane_audit WHERE tenant_id=$1", [registered.tenantId]);
       await pool.query("DELETE FROM saas_tenants WHERE id=$1", [registered.tenantId]);
     }
   });
