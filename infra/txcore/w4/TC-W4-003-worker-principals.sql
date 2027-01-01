@@ -32,6 +32,27 @@ CREATE TABLE app.worker_principals (
 CREATE INDEX worker_principals_scope_idx
   ON app.worker_principals(tenant_id, workspace_id, status, expires_at);
 
+-- Cursor state is part of the same TX-2 commit as Inbox and domain records.
+-- Epoch changes (e.g. IMAP UIDVALIDITY reset) are rejected until an explicit
+-- operator reset; stale deliveries within an epoch cannot regress the cursor.
+CREATE TABLE app.worker_source_cursors (
+  tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
+  workspace_id uuid NOT NULL,
+  provider text NOT NULL CHECK (provider IN ('imap', 'telegram')),
+  account_key text NOT NULL CHECK (char_length(account_key) BETWEEN 1 AND 300),
+  cursor_epoch text NOT NULL,
+  cursor_order bigint NOT NULL CHECK (cursor_order >= 0),
+  cursor_value jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, provider, account_key),
+  CONSTRAINT worker_cursor_scope_fk FOREIGN KEY (workspace_id, tenant_id)
+    REFERENCES app.workspaces(id, tenant_id) ON DELETE RESTRICT
+);
+ALTER TABLE app.worker_source_cursors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.worker_source_cursors FORCE ROW LEVEL SECURITY;
+ALTER TABLE app.worker_source_cursors OWNER TO aiws_migrator;
+GRANT SELECT, INSERT, UPDATE ON app.worker_source_cursors TO aiws_app;
+
 -- Telegram chat identity is provider-scoped and must deduplicate concurrent
 -- first-contact creation. Existing duplicate legacy values fail this extension
 -- closed rather than being silently merged.
