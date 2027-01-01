@@ -206,3 +206,21 @@ Implementation commits include [b629f3e](https://github.com/avsuglobov/Var3-Qwen
 Detailed report: [SECURITY durable outbox implementation](reports/SECURITY-DURABLE-OUTBOX-IMPLEMENTATION-20270101.md), Coordination commit [bb29fea](https://github.com/avsuglobov/Var3-Qwen/commit/bb29fea3e65c2eabef634804c30edc52352b5576).
 
 **Next gate:** inspect exact-SHA CI and PG16/PG17 logs, fix failures, and rerun. Do not mark durable delivery VERIFIED or migrate legacy producers until their own TX-2 atomicity and crash/replay tests pass.
+
+
+## SECURITY durable outbox — hardening and exact-SHA matrix pending (2027-01-01)
+
+Latest SECURITY branch HEAD: `69ccae1373832d271a0457afc51dc7925b7c8fa0`. Status remains **IN PROGRESS — IMPLEMENTED / PG16+PG17 ACCEPTANCE QUEUED**.
+
+Since the first implementation milestone, the worker and authorization boundary were hardened: all privileged extension functions use the existing `aiws_rls_helper`; ACK/fail/pre-dispatch require a live lease; expired-lease reaping is bounded with SKIP LOCKED; retry exponent is capped; user disable permanently revokes service-actor registry entries; Tenant and Tenant-control deactivation invalidate in-flight claims; worker loop supports graceful shutdown; first producer requires Workspace TAC and follows canonical TB-T02 `crm.contacts.create` / `contact.created`; crash-window replay is tested against a durable receiver-dedup table.
+
+Exact-SHA checks (all queued/pending at last poll):
+- [CI #53108117785](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53108117785): TXCORE PostgreSQL 16 job `164455774192` and PostgreSQL 17 job `164455774400`, QUEUED.
+- [W-4 TC/TX acceptance #53108117832](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53108117832): PG17 `164455774033`, PG16 `164455774337`, QUEUED.
+- [W-0.1 migrations #53108117784](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53108117784), [CORE hosted E2E #53108117822](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53108117822), [UI audit #53108117772](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53108117772), [security drift-check #53108117863](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53108117863) — QUEUED/PENDING.
+
+The CI TXCORE PG16/PG17 matrix applies the extension after the TC/W4 prerequisites, verifies independent OX journal idempotency, and runs both existing TXCORE PostgreSQL integration and the new worker/RLS suite. No PASS is claimed until exact-SHA jobs complete and their logs are inspected.
+
+Open limitations remain: legacy `emitEvent` producers are not migrated; concrete SMTP/webhook/workflow adapters and deployment scheduler/entrypoint are not enabled; delivery is at-least-once with receiver deduplication required. No production/staging action, customer data, secrets, payment or external dispatch. PR #180 remains open and unmerged.
+
+Detailed report: [SECURITY durable outbox hardening and PG matrix pending](reports/SECURITY-DURABLE-OUTBOX-HARDENING-PG-PENDING-20270101.md), Coordination commit [d605f0f](https://github.com/avsuglobov/Var3-Qwen/commit/d605f0f955d3567d41ff1b5621a0c883db25c04d).
