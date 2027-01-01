@@ -36,8 +36,7 @@ def parse_expiry(value: str) -> datetime:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("create", "revoke"))
-    parser.add_argument("--principal-id", type=lambda v: parse_uuid(v, "principal-id"),
-                        default=str(uuid.uuid4()))
+    parser.add_argument("--principal-id", type=lambda v: parse_uuid(v, "principal-id"))
     parser.add_argument("--tenant-id", type=lambda v: parse_uuid(v, "tenant-id"))
     parser.add_argument("--workspace-id", type=lambda v: parse_uuid(v, "workspace-id"))
     parser.add_argument("--type", choices=("worker", "webhook"))
@@ -49,11 +48,15 @@ def main() -> int:
         parser.error("TXCORE_WORKER_ADMIN_DSN must be supplied by the approved deployment environment")
 
     if args.action == "create":
+        args.principal_id = args.principal_id or str(uuid.uuid4())
         if not args.tenant_id or not args.workspace_id or not args.type:
             parser.error("create requires --tenant-id, --workspace-id and --type")
         expires_at = args.expires_at or (datetime.now(timezone.utc) + timedelta(days=30))
         if expires_at <= datetime.now(timezone.utc):
             parser.error("--expires-at must be in the future")
+
+    elif not args.principal_id:
+        parser.error("revoke requires --principal-id")
 
     try:
         with psycopg.connect(dsn) as conn:
