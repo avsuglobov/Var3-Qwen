@@ -817,6 +817,17 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   });
 
   it("crashes a disposable worker process after receiver commit and safely replays after restart", async () => {
+    // Earlier tests deliberately revoke the primary worker actor. Provision a
+    // fresh, test-only service identity so this process test is order-independent.
+    const processActorId = randomUUID();
+    await admin.query(
+      "INSERT INTO app.users (id,login,pass_hash,pass_salt,status) VALUES ($1,$2,'synthetic','synthetic','active')",
+      [processActorId, "outbox-process-" + processActorId.slice(0, 8)]
+    );
+    await admin.query(
+      "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'disposable-process-test')",
+      [tenantId, processActorId]
+    );
     const eventId = await insertOutbox("contact.created");
     const workerEnv = {
       ...process.env,
@@ -826,7 +837,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       AIWS_TAC_KEY_ID: KEY_ID,
       AIWS_OUTBOX_DISPOSABLE: "1",
       AIWS_OUTBOX_TENANT_ID: tenantId,
-      AIWS_OUTBOX_ACTOR_ID: serviceActorId,
+      AIWS_OUTBOX_ACTOR_ID: processActorId,
       AIWS_OUTBOX_WORKER_ID: "disposable-crash-replay"
     };
     let crash: unknown;
