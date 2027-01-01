@@ -76,7 +76,7 @@ class ProvisioningManifestTests(unittest.TestCase):
 
     def test_rejects_wrong_dedicated_key_namespace(self):
         data = manifest()
-        data["principals"][0]["tac_key_id"] = "tac-202701-outbox-worker-1"
+        data["principals"][0]["tac_key_id"] = "tac-202701-test-0001"
         with self.assertRaisesRegex(ValueError, "outside the dedicated worker namespace"):
             self.validate(data)
 
