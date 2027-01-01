@@ -835,9 +835,26 @@ async function main() {
     }, secret.slice(0, 9), { timeout: 8000 });
     const auditText = await page.locator("[data-testid=api-audit]").innerText();
     check("этап 28: журнал аудита показывает префикс ключа, маршруты и статусы 200/201/401", auditText.includes(secret.slice(0, 9)) && auditText.includes("/api/v1/leads") && auditText.includes("201") && auditText.includes("401"), auditText.slice(0, 300));
-    // Отключение: ключ перестаёт работать; удаление: строка исчезает
+    // Отключение: дождаться именно ответа PATCH и обновления query-backed UI.
+    // Без ожидания ответа 5s polling мог завершиться раньше invalidate/refetch,
+    // а ошибка PATCH маскировалась бы общим Playwright timeout.
+    const keyId = await keyRow.getAttribute("data-key-id");
+    if (!keyId) throw new Error("этап 28: созданный API key не имеет data-key-id");
+    const toggleResponsePromise = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/api-keys/" + keyId &&
+      response.request().method() === "PATCH"
+    , { timeout: 10000 });
     await keyRow.locator("[data-testid=apikey-enabled]").click();
-    await page.waitForFunction((on) => document.querySelector("[data-testid=apikey-row]")?.getAttribute("data-enabled") === (on ? "on" : "off"), false, { timeout: 5000 });
+    const toggleResponse = await toggleResponsePromise;
+    if (!toggleResponse.ok()) {
+      throw new Error("этап 28: PATCH отключения API key → " + toggleResponse.status() + " " + (await toggleResponse.text()).slice(0, 200));
+    }
+    await page.waitForFunction(() => {
+      const row = document.querySelector("[data-testid=apikey-row]");
+      const control = row?.querySelector("[data-testid=apikey-enabled]");
+      return row?.getAttribute("data-enabled") === "off" &&
+        control?.getAttribute("aria-checked") === "false";
+    }, null, { timeout: 15000 });
     await page.waitForTimeout(400);
     const disabledRead = await page.request.get(BASE + "/api/v1/leads", { headers: { "x-api-key": secret } });
     check("этап 28: отключённый ключ — 401 на /api/v1", disabledRead.status() === 401);
