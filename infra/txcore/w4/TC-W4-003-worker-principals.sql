@@ -16,7 +16,7 @@ CREATE TABLE app.worker_principals (
   tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
   workspace_id uuid NOT NULL,
   principal_type text NOT NULL CHECK (principal_type IN ('worker', 'webhook')),
-  tac_key_id text NOT NULL REFERENCES app.actor_context_keys(key_id) ON DELETE RESTRICT,
+  tac_key_id text NOT NULL UNIQUE REFERENCES app.actor_context_keys(key_id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
   generation bigint NOT NULL DEFAULT 1 CHECK (generation > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
