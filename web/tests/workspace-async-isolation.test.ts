@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
-import { workspaceContext } from "@/lib/server/workspaces/context";
+import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 
 const workspaceRows = new Map([
   ["aiws-ws:ws-worker-a", JSON.stringify({ id: "ws-worker-a", name: "Worker A", slug: "worker-a", plan: "free", createdAt: "2026-01-01T00:00:00.000Z" })],
@@ -56,12 +56,15 @@ describe("scheduled worker Tenant/Workspace async isolation", () => {
 
   it("does not allow a callback payload to become ambient Tenant identity", async () => {
     const callbackPayload = { tenantId: "tenant-b", workspaceId: "ws-worker-b" };
-    const result = await (async () => {
-      const payload = callbackPayload;
-      return { payload, context: workspaceContext() };
-    })();
+    const result = await runWithWorkspace("ws-worker-a", async () => {
+      await Promise.resolve();
+      return { payload: callbackPayload, context: workspaceContext() };
+    });
 
     expect(result.payload).toEqual(callbackPayload);
-    expect(result.context).toBeNull();
+    expect(result.context).toMatchObject({ workspaceId: "ws-worker-a", userId: null, role: null });
+    expect(result.context).not.toHaveProperty("tenantId");
+    expect(result.context).not.toHaveProperty("tenantRole");
+    expect(workspaceContext()).toBeNull();
   });
 });
