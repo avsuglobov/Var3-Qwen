@@ -185,6 +185,11 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
         "UPDATE app.transactional_outbox SET status='delivered' WHERE id=$1", [own]
       )).rejects.toMatchObject({ code: "42501" });
       await client.query("ROLLBACK TO SAVEPOINT direct_state_write_denied");
+      await client.query("SAVEPOINT cross_tenant_claim_denied");
+      await expect(client.query(
+        "SELECT * FROM app.fn_outbox_claim($1,$2,1,30)", [foreignTenantId, "wrong-tenant-worker"]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT cross_tenant_claim_denied");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
