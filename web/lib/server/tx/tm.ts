@@ -12,7 +12,7 @@ export interface TxPool { connect(): Promise<TxClient> }
 export interface TxAuditEvent {
   action: string; entityType?: string; entityId?: string; payload?: Record<string, unknown>;
 }
-export interface TxOutboxEvent { eventType: string; payload: Record<string, unknown> }
+export interface TxOutboxEvent { id?: string; eventType: string; payload: Record<string, unknown> }
 export interface TxHandle {
   client: TxClient;
   operationId: string;
@@ -199,9 +199,9 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
       outbox: async (event) => {
         await client.query(
           `INSERT INTO app.transactional_outbox
-             (tenant_id, workspace_id, event_type, payload, created_in_operation)
-           VALUES ($1, $2, $3, $4::jsonb, $5)`,
-          [tenantId, workspaceId, event.eventType, JSON.stringify(event.payload), operationId]
+             (id, tenant_id, workspace_id, event_type, payload, created_in_operation)
+           VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5::jsonb, $6)`,
+          [event.id ?? null, tenantId, workspaceId, event.eventType, JSON.stringify(event.payload), operationId]
         );
       }
     };
