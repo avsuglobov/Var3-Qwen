@@ -93,6 +93,64 @@ function canonicalEventJson(value: unknown): string {
  * observes the committed receipt. Reusing an identity with different content fails
  * closed. External effects must be represented by an outbox row written by handler.
  */
+async function consumeTenantLifecycleEventInTransaction(
+  client: Queryable,
+  input: {
+    consumer: string;
+    eventId: string;
+    eventType: string;
+    tenantId?: string | null;
+    payload: unknown;
+    handle: (client: Queryable) => Promise<void>;
+  }
+): Promise<{ processed: boolean; replayed: boolean }> {
+  const consumer = requiredText(input.consumer, "consumer");
+  const eventId = requiredText(input.eventId, "eventId");
+  const eventType = requiredText(input.eventType, "eventType");
+  const tenantId = input.tenantId == null ? null : requiredText(input.tenantId, "tenantId");
+  const payloadHash = createHash("sha256").update(canonicalEventJson(input.payload)).digest("hex");
+
+  const claimed = await client.query(
+    `INSERT INTO saas_tenant_lifecycle_inbox
+       (consumer_name, event_id, event_type, tenant_id, payload_sha256)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (consumer_name, event_id) DO NOTHING
+     RETURNING event_id`,
+    [consumer, eventId, eventType, tenantId, payloadHash]
+  );
+  if (!claimed.rows.length) {
+    const existing = await client.query(
+      `SELECT event_type, tenant_id, payload_sha256, processed_at
+         FROM saas_tenant_lifecycle_inbox
+        WHERE consumer_name = $1 AND event_id = $2
+        FOR UPDATE`,
+      [consumer, eventId]
+    );
+    const receipt = existing.rows[0];
+    if (!receipt || receipt.event_type !== eventType ||
+        (receipt.tenant_id == null ? null : String(receipt.tenant_id)) !== tenantId ||
+        receipt.payload_sha256 !== payloadHash || !receipt.processed_at) {
+      throw new Error("Lifecycle event identity was reused with different content or an invalid receipt");
+    }
+    return { processed: false, replayed: true };
+  }
+
+  await input.handle(client);
+  const completed = await client.query(
+    `UPDATE saas_tenant_lifecycle_inbox
+        SET processed_at = now()
+      WHERE consumer_name = $1 AND event_id = $2 AND processed_at IS NULL
+      RETURNING event_id`,
+    [consumer, eventId]
+  );
+  if (!completed.rows.length) throw new Error("Lifecycle event receipt could not be completed");
+  return { processed: true, replayed: false };
+}
+
+/**
+ * Consume an explicitly supplied lifecycle envelope. eventId must be the producer's
+ * durable identity and MUST be reused unchanged on every delivery attempt.
+ */
 export async function consumeTenantLifecycleEvent(input: {
   consumer: string;
   eventId: string;
@@ -101,48 +159,52 @@ export async function consumeTenantLifecycleEvent(input: {
   payload: unknown;
   handle: (client: Queryable) => Promise<void>;
 }): Promise<{ processed: boolean; replayed: boolean }> {
+  return controlPlaneStore().transaction((client) =>
+    consumeTenantLifecycleEventInTransaction(client, input)
+  );
+}
+
+/**
+ * Consume a lifecycle event produced by the control-plane audit log. The audit row's
+ * primary key is the canonical eventId: it is committed atomically with the lifecycle
+ * mutation and remains unchanged across CDC polling, worker retries and redelivery.
+ * The source row, inbox receipt and consumer's database effects share one transaction.
+ */
+export async function consumeTenantLifecycleAuditEvent(input: {
+  consumer: string;
+  eventId: string;
+  handle: (client: Queryable) => Promise<void>;
+}): Promise<{ processed: boolean; replayed: boolean }> {
   const consumer = requiredText(input.consumer, "consumer");
   const eventId = requiredText(input.eventId, "eventId");
-  const eventType = requiredText(input.eventType, "eventType");
-  const tenantId = input.tenantId == null ? null : requiredText(input.tenantId, "tenantId");
-  const payloadHash = createHash("sha256").update(canonicalEventJson(input.payload)).digest("hex");
-
   return controlPlaneStore().transaction(async (client) => {
-    const claimed = await client.query(
-      `INSERT INTO saas_tenant_lifecycle_inbox
-         (consumer_name, event_id, event_type, tenant_id, payload_sha256)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (consumer_name, event_id) DO NOTHING
-       RETURNING event_id`,
-      [consumer, eventId, eventType, tenantId, payloadHash]
+    const source = await client.query(
+      `SELECT id, actor_user_id, tenant_id, workspace_id, action, target_type,
+              target_id, outcome, metadata, occurred_at
+         FROM saas_control_plane_audit
+        WHERE id = $1
+        FOR SHARE`,
+      [eventId]
     );
-    if (!claimed.rows.length) {
-      const existing = await client.query(
-        `SELECT event_type, tenant_id, payload_sha256, processed_at
-           FROM saas_tenant_lifecycle_inbox
-          WHERE consumer_name = $1 AND event_id = $2
-          FOR UPDATE`,
-        [consumer, eventId]
-      );
-      const receipt = existing.rows[0];
-      if (!receipt || receipt.event_type !== eventType ||
-          (receipt.tenant_id == null ? null : String(receipt.tenant_id)) !== tenantId ||
-          receipt.payload_sha256 !== payloadHash || !receipt.processed_at) {
-        throw new Error("Lifecycle event identity was reused with different content or an invalid receipt");
-      }
-      return { processed: false, replayed: true };
-    }
-
-    await input.handle(client);
-    const completed = await client.query(
-      `UPDATE saas_tenant_lifecycle_inbox
-          SET processed_at = now()
-        WHERE consumer_name = $1 AND event_id = $2 AND processed_at IS NULL
-        RETURNING event_id`,
-      [consumer, eventId]
-    );
-    if (!completed.rows.length) throw new Error("Lifecycle event receipt could not be completed");
-    return { processed: true, replayed: false };
+    const row = source.rows[0];
+    if (!row) throw new Error("Lifecycle audit event not found");
+    const payload = {
+      actorUserId: row.actor_user_id,
+      workspaceId: row.workspace_id,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      outcome: row.outcome,
+      metadata: row.metadata,
+      occurredAt: row.occurred_at instanceof Date ? row.occurred_at.toISOString() : String(row.occurred_at)
+    };
+    return consumeTenantLifecycleEventInTransaction(client, {
+      consumer,
+      eventId: String(row.id),
+      eventType: String(row.action),
+      tenantId: row.tenant_id == null ? null : String(row.tenant_id),
+      payload,
+      handle: input.handle
+    });
   });
 }
 
