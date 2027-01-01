@@ -167,7 +167,10 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   afterAll(async () => {
     await app?.end();
     await provisioner?.end();
-    if (provisionerRole) await admin?.query(`DROP ROLE IF EXISTS ${JSON.stringify(provisionerRole)}`).catch(() => undefined);
+    if (provisionerRole) {
+      await admin?.query(`REVOKE aiws_service_actor_admin FROM ${JSON.stringify(provisionerRole)}`).catch(() => undefined);
+      await admin?.query(`DROP ROLE IF EXISTS ${JSON.stringify(provisionerRole)}`).catch(() => undefined);
+    }
     await admin?.query("DROP TABLE IF EXISTS public.txcore_outbox_receiver_dedup_test");
     // Registry rows are retained by design; this is a disposable database.
     await admin?.end();
