@@ -173,7 +173,7 @@ function workerGrantDescriptors(): WorkerGrantDescriptor[] {
     const principalId = String(row.principalId ?? "");
     const tacKeyId = String(row.tacKeyId ?? "");
     if (![sourceTenantId, principalId].every((value) => UUID_RE.test(value)) ||
-        !sourceWorkspaceId.trim() || sourceWorkspaceId.length > 128 ||
+        !/^[A-Za-z0-9-]{1,64}$/.test(sourceWorkspaceId) ||
         ["default", "default-workspace"].includes(sourceWorkspaceId.trim().toLowerCase())) {
       throw new Error("Invalid source scope or principal UUID in worker grant descriptor");
     }
@@ -203,7 +203,7 @@ export async function trustedWorkerGrantForW3Workspace(
   sourceGenerationEpoch: number,
   principalType: "worker" | "webhook"
 ): Promise<TrustedWorkerGrant> {
-  if (!UUID_RE.test(sourceTenantId) || !sourceWorkspaceId || sourceWorkspaceId === "default" ||
+  if (!UUID_RE.test(sourceTenantId) || !/^[A-Za-z0-9-]{1,64}$/.test(sourceWorkspaceId) || sourceWorkspaceId === "default" ||
       !Number.isSafeInteger(sourceGenerationEpoch) || sourceGenerationEpoch < 1) {
     throw new Error("A current approved W-3 Tenant/Workspace scope is required");
   }
