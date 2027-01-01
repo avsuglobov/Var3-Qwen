@@ -106,7 +106,7 @@ BEGIN
   RETURN NEW;
 END;
 $;
-ALTER FUNCTION app.fn_audit_outbox_service_actor() OWNER TO aiws_migrator;
+ALTER FUNCTION app.fn_audit_outbox_service_actor() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_audit_outbox_service_actor() FROM PUBLIC, aiws_app,
   aiws_operator, aiws_readonly, aiws_grant_admin;
 CREATE TRIGGER outbox_service_actor_audit
@@ -132,7 +132,7 @@ BEGIN
   RETURN NEW;
 END;
 $;
-ALTER FUNCTION app.fn_invalidate_outbox_claims_on_revoke() OWNER TO aiws_migrator;
+ALTER FUNCTION app.fn_invalidate_outbox_claims_on_revoke() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_invalidate_outbox_claims_on_revoke() FROM PUBLIC, aiws_app,
   aiws_operator, aiws_readonly, aiws_grant_admin;
 CREATE TRIGGER outbox_service_actor_revoke_claims
@@ -381,7 +381,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-ALTER FUNCTION app.fn_guard_outbox_event_immutable() OWNER TO aiws_migrator;
+ALTER FUNCTION app.fn_guard_outbox_event_immutable() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_guard_outbox_event_immutable() FROM PUBLIC, aiws_app,
   aiws_operator, aiws_readonly, aiws_grant_admin;
 DROP TRIGGER IF EXISTS outbox_event_immutable ON app.transactional_outbox;
