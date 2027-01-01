@@ -341,11 +341,20 @@ BEGIN
     RAISE EXCEPTION 'outbox service actor is not authorized for Tenant' USING ERRCODE = '42501';
   END IF;
 
-  UPDATE app.transactional_outbox
+  WITH exhausted AS (
+    SELECT id
+      FROM app.transactional_outbox
+     WHERE tenant_id=p_tenant AND status='delivering'
+       AND lease_until <= now() AND attempts >= max_attempts
+     ORDER BY lease_until, id
+     LIMIT p_limit
+     FOR UPDATE SKIP LOCKED
+  )
+  UPDATE app.transactional_outbox AS o
      SET status='dead', locked_by=NULL, claim_token=NULL, lease_until=NULL,
-         last_error=COALESCE(last_error,'lease_expired_max_attempts')
-   WHERE tenant_id=p_tenant AND status='delivering'
-     AND lease_until <= now() AND attempts >= max_attempts;
+         last_error=COALESCE(o.last_error,'lease_expired_max_attempts')
+    FROM exhausted
+   WHERE o.id=exhausted.id;
 
   RETURN QUERY
     WITH picked AS (
