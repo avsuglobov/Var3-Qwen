@@ -384,8 +384,8 @@ BEGIN
      OR p_evidence_ref IS NULL OR btrim(p_evidence_ref) = ''
      OR p_approved_by IS NULL OR btrim(p_approved_by) = ''
      OR p_approval_ref IS NULL OR btrim(p_approval_ref) = ''
-     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+$')
-     OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
+     OR (p_type = 'worker' AND p_key_id !~ '^tac-20[0-9]{4}-(dev|test|staging|production)-2[0-9]{3}$')
+     OR (p_type = 'webhook' AND p_key_id !~ '^tac-20[0-9]{4}-(dev|test|staging|production)-3[0-9]{3}$')
      OR NOT EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id=p_key_id AND k.enabled AND k.retired_at IS NULL)
      OR p_expires_at <= now()
      OR p_expires_at > now() + interval '90 days'
@@ -798,8 +798,8 @@ BEGIN
      OR p_evidence_ref IS NULL OR btrim(p_evidence_ref) = ''
      OR p_approved_by IS NULL OR btrim(p_approved_by) = ''
      OR p_approval_ref IS NULL OR btrim(p_approval_ref) = ''
-     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+$')
-     OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
+     OR (p_type = 'worker' AND p_key_id !~ '^tac-20[0-9]{4}-(dev|test|staging|production)-2[0-9]{3}$')
+     OR (p_type = 'webhook' AND p_key_id !~ '^tac-20[0-9]{4}-(dev|test|staging|production)-3[0-9]{3}$')
      OR NOT EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id=p_key_id AND k.enabled AND k.retired_at IS NULL)
      OR p_expires_at <= now()
      OR p_expires_at > now() + interval '90 days'
