@@ -1107,7 +1107,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
       principalId: webhookActorId, tenantId, workspaceId,
       principalType: "webhook" as const, tacKeyId: WEBHOOK_KEY_ID
     };
-     switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
+    switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, WEBHOOK_KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
       fromUser: "Webhook Customer", username: "webhook_customer",
@@ -1130,7 +1130,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
     expect(webhookCursorRead.result.count).toBe(0);
     await expect(executeCommand(app, {
       namespace: "w4.integration.webhook_cursor_write",
-      context: webhookContext, keyId: WORKER_KEY_ID,
+      context: webhookContext, keyId: WEBHOOK_KEY_ID,
       idempotencyKey: "webhook-cursor-write",
       payload: { write: true },
       execute: async (tx) => {
