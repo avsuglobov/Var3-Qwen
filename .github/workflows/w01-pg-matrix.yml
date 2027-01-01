@@ -4,6 +4,10 @@
 # commit SHA, логи и artifacts доступны для независимой проверки).
 name: W-0.1 L1 Matrix (264 x PG16/PG17)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]

@@ -15,6 +15,10 @@
 # не выполняются против production или пользовательских данных.
 name: W-0.1 Backup / PITR validation
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
