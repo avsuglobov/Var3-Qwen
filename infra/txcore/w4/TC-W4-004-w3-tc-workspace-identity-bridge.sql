@@ -45,6 +45,29 @@ CREATE TABLE app.w3_tc_workspace_mappings (
 CREATE INDEX w3_tc_workspace_mapping_active_idx
   ON app.w3_tc_workspace_mappings(source_tenant_id, source_workspace_id, mapping_state);
 
+CREATE OR REPLACE FUNCTION app.fn_validate_w3_tc_workspace_tenant_pair()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM app.w3_tc_workspace_mappings m
+     WHERE (m.source_tenant_id = NEW.source_tenant_id AND m.target_tenant_id <> NEW.target_tenant_id)
+        OR (m.target_tenant_id = NEW.target_tenant_id AND m.source_tenant_id <> NEW.source_tenant_id)
+  ) THEN
+    RAISE EXCEPTION 'W-3 Tenant ↔ TC Tenant mapping must be one-to-one'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+ALTER FUNCTION app.fn_validate_w3_tc_workspace_tenant_pair() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_validate_w3_tc_workspace_tenant_pair() FROM PUBLIC;
+CREATE TRIGGER w3_tc_workspace_tenant_pair_consistent
+  BEFORE INSERT ON app.w3_tc_workspace_mappings
+  FOR EACH ROW EXECUTE FUNCTION app.fn_validate_w3_tc_workspace_tenant_pair();
+
 CREATE TABLE app.w3_tc_user_mappings (
   mapping_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   source_user_id text NOT NULL CHECK (char_length(source_user_id) BETWEEN 1 AND 128),
