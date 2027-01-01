@@ -1339,7 +1339,16 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       event_id TEXT NOT NULL CHECK (length(btrim(event_id)) BETWEEN 1 AND 200),
       event_type TEXT NOT NULL CHECK (length(btrim(event_type)) BETWEEN 1 AND 200),
       tenant_id UUID REFERENCES saas_tenants(id) ON DELETE RESTRICT,
-      payload_sha256 TEXT NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}
+      payload_sha256 TEXT NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
+      processed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (consumer_name, event_id),
+      CHECK (processed_at IS NULL OR processed_at >= created_at)
+    );
+    CREATE INDEX IF NOT EXISTS saas_tenant_lifecycle_inbox_tenant_idx
+      ON saas_tenant_lifecycle_inbox (tenant_id, processed_at);
+
+    -- Durable outbound delivery queue. Sensitive fields are AES-GCM ciphertext.
     CREATE TABLE IF NOT EXISTS outbound_delivery_outbox (
       id UUID PRIMARY KEY,
       tenant_id UUID REFERENCES saas_tenants(id) ON DELETE RESTRICT,
