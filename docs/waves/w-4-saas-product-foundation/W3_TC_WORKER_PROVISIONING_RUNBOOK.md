@@ -70,12 +70,13 @@ Before provisioning:
 1. Prepare and review the sanitized W-3/TC mapping evidence outside Git. Do not commit customer exports, credentials, TAC secrets or DSNs.
 2. Provision each dedicated TAC key in the approved secret manager/keyring and create its matching active `app.actor_context_keys` metadata row through the separate key ceremony. The manifest contains key IDs only, never key material.
 3. Ensure the TC target Tenant, Workspace, active control rows, users and independently approved membership rows already exist.
-4. Set `TXCORE_WORKER_ADMIN_DSN` only in the approved DBA environment. The provisioner requires database `session_user = postgres`.
-5. Run the preflight first:
+4. Set `W3_CONTROL_PLANE_DSN` to an approved read-only W-3 PostgreSQL connection. The provisioner rechecks the exact source Tenant/Workspace mapping, active lifecycle and generation, and active W-3 Tenant membership for each source User.
+5. Set `TXCORE_WORKER_ADMIN_DSN` only in the approved DBA environment. The provisioner requires database `session_user = postgres`.
+6. Run the preflight first:
    ```bash
    python infra/txcore/w4/provision_w3_tc_workspace_principals.py /secure/path/approved-manifest.json --check-only
    ```
-6. After approval, run the same command without `--check-only`. Mapping rows, principal rows and audit events are committed transactionally.
+7. After approval, run the same command without `--check-only`. Mapping rows, principal rows and audit events are committed transactionally.
 
 The provisioner is idempotent only for exact matching existing mappings; conflicting records stop. It never creates Tenant, Workspace, user, membership, signing key, secret or credential records. It does not enable `AIWS_TXCORE_RUNTIME_ENABLED`.
 
