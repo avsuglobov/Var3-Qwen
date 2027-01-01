@@ -1,0 +1,181 @@
+-- TC-W4-004 — explicit W-3.1 → Transactional Core Workspace identity bridge.
+-- Additive acceptance migration. Apply only to disposable PG16/PG17 by W-4 CI.
+-- Shared/staging/production deployment requires a separately approved plan.
+--
+-- This table is an explicit, evidence-backed cross-schema identity map. It is
+-- never populated by UUID shape, slug, email, name, or positional coincidence.
+-- The W-3 Tenant/Workspace tuple and source generation are supplied only from
+-- a server-resolved W-3.1 context; this function returns TC UUIDs only when an
+-- owner-approved mapping exists and the TC target scopes remain active.
+
+CREATE TABLE app.w3_tc_workspace_mappings (
+  mapping_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  source_tenant_id uuid NOT NULL,
+  source_workspace_id text NOT NULL
+    CHECK (char_length(source_workspace_id) BETWEEN 1 AND 128)
+    CHECK (lower(source_workspace_id) NOT IN ('default', 'default-workspace')),
+  source_generation_epoch bigint NOT NULL CHECK (source_generation_epoch > 0),
+  target_tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
+  target_workspace_id uuid NOT NULL,
+  mapping_state text NOT NULL DEFAULT 'pending_review'
+    CHECK (mapping_state IN ('pending_review', 'approved', 'revoked')),
+  mapping_generation bigint NOT NULL DEFAULT 1 CHECK (mapping_generation > 0),
+  evidence_ref text,
+  approved_by text,
+  approval_ref text,
+  approved_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz,
+  CONSTRAINT w3_tc_target_workspace_fk
+    FOREIGN KEY (target_workspace_id, target_tenant_id)
+    REFERENCES app.workspaces(id, tenant_id) ON DELETE RESTRICT,
+  CONSTRAINT w3_tc_mapping_source_uk UNIQUE (source_tenant_id, source_workspace_id),
+  CONSTRAINT w3_tc_mapping_target_uk UNIQUE (target_workspace_id),
+  CONSTRAINT w3_tc_mapping_review_ck CHECK (
+    (mapping_state = 'pending_review' AND approved_by IS NULL AND approval_ref IS NULL
+      AND approved_at IS NULL AND revoked_at IS NULL)
+    OR
+    (mapping_state = 'approved' AND evidence_ref IS NOT NULL AND approved_by IS NOT NULL
+      AND approval_ref IS NOT NULL AND approved_at IS NOT NULL AND revoked_at IS NULL)
+    OR
+    (mapping_state = 'revoked' AND evidence_ref IS NOT NULL AND approved_by IS NOT NULL
+      AND approval_ref IS NOT NULL AND approved_at IS NOT NULL AND revoked_at IS NOT NULL)
+  )
+);
+CREATE INDEX w3_tc_workspace_mapping_active_idx
+  ON app.w3_tc_workspace_mappings(source_tenant_id, source_workspace_id, mapping_state);
+
+ALTER TABLE app.w3_tc_workspace_mappings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.w3_tc_workspace_mappings FORCE ROW LEVEL SECURITY;
+ALTER TABLE app.w3_tc_workspace_mappings OWNER TO aiws_migrator;
+REVOKE ALL ON app.w3_tc_workspace_mappings FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
+GRANT SELECT ON app.w3_tc_workspace_mappings TO aiws_rls_helper;
+
+CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_workspace_mapping()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'W-3/TC identity mappings are retained; revoke instead of delete'
+      USING ERRCODE = '55000';
+  END IF;
+  IF NEW.mapping_id IS DISTINCT FROM OLD.mapping_id
+     OR NEW.source_tenant_id IS DISTINCT FROM OLD.source_tenant_id
+     OR NEW.source_workspace_id IS DISTINCT FROM OLD.source_workspace_id
+     OR NEW.source_generation_epoch IS DISTINCT FROM OLD.source_generation_epoch
+     OR NEW.target_tenant_id IS DISTINCT FROM OLD.target_tenant_id
+     OR NEW.target_workspace_id IS DISTINCT FROM OLD.target_workspace_id
+     OR OLD.mapping_state <> 'pending_review'
+     OR NEW.mapping_state NOT IN ('approved', 'revoked')
+     OR NEW.mapping_generation <> OLD.mapping_generation + 1 THEN
+    RAISE EXCEPTION 'identity mapping is immutable; only pending→approved is permitted'
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.mapping_state = 'approved' AND
+     (NEW.evidence_ref IS NULL OR NEW.approved_by IS NULL OR NEW.approval_ref IS NULL OR NEW.approved_at IS NULL) THEN
+    RAISE EXCEPTION 'approval evidence is required'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+ALTER FUNCTION app.fn_guard_w3_tc_workspace_mapping() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_workspace_mapping() FROM PUBLIC;
+CREATE TRIGGER w3_tc_workspace_mapping_immutable
+  BEFORE UPDATE OR DELETE ON app.w3_tc_workspace_mappings
+  FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_workspace_mapping();
+
+-- A pending row can be approved exactly once by the database owner. The
+-- deployment/import process must separately validate source W-3 generation.
+CREATE OR REPLACE FUNCTION app.fn_w3_tc_workspace_resolve(
+  p_source_tenant uuid, p_source_workspace text, p_source_generation bigint
+)
+RETURNS TABLE(tenant_id uuid, workspace_id uuid, mapping_generation bigint)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+  SELECT m.target_tenant_id, m.target_workspace_id, m.mapping_generation
+    FROM app.w3_tc_workspace_mappings m
+    JOIN app.tenant_control tc ON tc.tenant_id = m.target_tenant_id AND tc.status = 'active'
+    JOIN app.workspace_control wc ON wc.workspace_id = m.target_workspace_id
+      AND wc.tenant_id = m.target_tenant_id AND wc.status = 'active'
+   WHERE m.source_tenant_id = p_source_tenant
+     AND m.source_workspace_id = p_source_workspace
+     AND m.source_generation_epoch = p_source_generation
+     AND m.mapping_state = 'approved'
+$$;
+ALTER FUNCTION app.fn_w3_tc_workspace_resolve(uuid, text, bigint) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_w3_tc_workspace_resolve(uuid, text, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_w3_tc_workspace_resolve(uuid, text, bigint) TO aiws_app;
+
+-- Worker provisioning is impossible until the exact source W-3 Workspace has
+-- an approved crosswalk to the target TC Tenant+Workspace.
+CREATE OR REPLACE FUNCTION app.fn_w3_tc_workspace_mapping_exists(
+  p_target_tenant uuid, p_target_workspace uuid
+)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM app.w3_tc_workspace_mappings m
+     WHERE m.target_tenant_id = p_target_tenant
+       AND m.target_workspace_id = p_target_workspace
+       AND m.mapping_state = 'approved'
+  )
+$$;
+ALTER FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) TO aiws_app;
+
+-- Do not provision inbound workers for a TC Workspace without an approved W-3
+-- source mapping. Replace the function body from W4-003 with this tightened
+-- version; DBA-only and key material still arrives out-of-band.
+CREATE OR REPLACE FUNCTION app.fn_worker_principal_create(
+  p_principal uuid, p_tenant uuid, p_workspace uuid,
+  p_type text, p_key_id text, p_expires_at timestamptz
+)
+RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF session_user <> 'postgres' THEN
+    RAISE EXCEPTION 'worker principal provisioning requires the approved database administrator'
+      USING ERRCODE = '42501';
+  END IF;
+  IF p_principal IS NULL OR p_tenant IS NULL OR p_workspace IS NULL
+     OR p_type NOT IN ('worker', 'webhook')
+     OR p_key_id IS NULL
+     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+$')
+     OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
+     OR NOT EXISTS (
+       SELECT 1 FROM app.actor_context_keys k
+        WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL
+     )
+     OR p_expires_at <= now()
+     OR p_expires_at > now() + interval '90 days'
+     OR NOT EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
+     OR NOT EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active')
+     OR NOT app.fn_w3_tc_workspace_mapping_exists(p_tenant, p_workspace)
+     OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
+    RAISE EXCEPTION 'invalid or unmapped service principal identity, type, or expiry'
+      USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO app.worker_principals
+    (principal_id, tenant_id, workspace_id, principal_type, tac_key_id, expires_at)
+  VALUES (p_principal, p_tenant, p_workspace, p_type, p_key_id, p_expires_at);
+  INSERT INTO app.audit_events
+    (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
+  VALUES
+    (p_tenant, p_workspace, 'system', NULL, 'worker_principal.created',
+     'worker_principal', p_principal,
+     jsonb_build_object('principal_type', p_type, 'tac_key_id', p_key_id, 'expires_at', p_expires_at));
+  RETURN p_principal;
+END;
+$$;
+ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz)
+  OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz) FROM PUBLIC, aiws_app;
