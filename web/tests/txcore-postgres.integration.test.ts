@@ -1098,6 +1098,22 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       ...telegramEvent, messageId: "2", updateId: 90, text: "Older update"
     });
     expect(olderTelegram.kind).toBe("committed");
+
+    const webhookGrant = {
+      principalId: webhookActorId, tenantId, workspaceId,
+      principalType: "webhook" as const
+    };
+    const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, {
+      accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
+      fromUser: "Webhook Customer", username: "webhook_customer",
+      text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z"
+    });
+    expect(webhookTelegram.kind).toBe("committed");
+    await expect(executeInboundTelegramCommand(app, webhookGrant, KEY_ID, {
+      accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-2",
+      updateId: 999, text: "Must not move polling cursor",
+      occurredAt: "2027-01-01T10:07:00.000Z"
+    })).rejects.toThrow("Webhook deliveries cannot advance the Telegram polling cursor");
     const telegramEvidence = await admin.query(
       `SELECT
          (SELECT count(*)::int FROM app.transactional_inbox WHERE tenant_id=$1 AND source='telegram') AS inbox_count,
@@ -1109,19 +1125,24 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [tenantId, workspaceId]
     );
     expect(telegramEvidence.rows[0]).toEqual({
-      inbox_count: 2, channel_count: 2, message_count: 2,
-      lead_count: 1, audit_count: 2, outbox_count: 2
+      inbox_count: 3, channel_count: 3, message_count: 3,
+      lead_count: 2, audit_count: 3, outbox_count: 3
     });
     const telegramCursor = await admin.query(
       "SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors WHERE workspace_id=$1 AND provider='telegram' AND account_key='telegram-bot-1'",
       [workspaceId]
     );
     expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram", cursor_order: 100 }]);
+    const webhookAudit = await admin.query(
+      "SELECT actor_type FROM app.audit_events WHERE action='channel.telegram.ingested' AND entity_id=$1",
+      [webhookTelegram.kind === "committed" ? webhookTelegram.result.providerMessageId : null]
+    );
+    expect(webhookAudit.rows).toEqual([{ actor_type: "webhook" }]);
 
     const tcRead = await readInboundWorkspaceWithPool(app, inboundWorkerContext, KEY_ID, 100);
     expect(tcRead.emails).toHaveLength(2);
-    expect(tcRead.telegram).toHaveLength(2);
-    expect(tcRead.messages).toHaveLength(4);
+    expect(tcRead.telegram).toHaveLength(3);
+    expect(tcRead.messages).toHaveLength(5);
     expect(tcRead.leads.some((lead) =>
       (lead.data as Record<string, unknown>)?.external_id === "email:customer@example.test"
     )).toBe(true);
