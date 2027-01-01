@@ -84,11 +84,11 @@ async function claimInbox(
   if (inserted.rows[0]) return { id: String(inserted.rows[0].id), duplicate: false };
 
   const existing = await tx.client.query(
-    `SELECT id, payload = $5::jsonb AS same_payload, status
+    `SELECT id, payload = $4::jsonb AS same_payload, status
        FROM app.transactional_inbox
       WHERE tenant_id = $1 AND source = $2 AND external_event_id = $3
       FOR UPDATE`,
-    [tenantId, provider, externalId, null, json]
+    [tenantId, provider, externalId, json]
   );
   const row = existing.rows[0];
   if (!row || row.same_payload !== true) {
