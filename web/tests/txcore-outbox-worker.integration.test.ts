@@ -26,6 +26,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   let provisioner: Pool;
   let provisionerRole = "";
   let provisionerDsn = "";
+  let appDsn = "";
   let keyDir = "";
   let secret = Buffer.alloc(0);
   const tenantId = randomUUID();
@@ -99,7 +100,9 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     const appUrl = new URL(adminUrl!);
     appUrl.username = "app_login";
     appUrl.password = "txcore-outbox-test-app-login";
-    app = new Pool({ connectionString: appUrl.toString(), max: 8 });
+    appDsn = appUrl.toString();
+    app = new Pool({ connectionString: appDsn, max: 8 });
+    await admin.query("GRANT INSERT ON public.txcore_outbox_receiver_dedup_test TO app_login");
 
     provisionerRole = "ox_admin_" + randomUUID().replace(/-/g, "").slice(0, 12);
     const provisionerPassword = randomBytes(24).toString("hex");
@@ -812,4 +815,62 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "outbox_service_actor.registered", "outbox_service_actor.revoked"
     ]);
   });
+
+  it("crashes a disposable worker process after receiver commit and safely replays after restart", async () => {
+    const eventId = await insertOutbox("contact.created");
+    const workerEnv = {
+      ...process.env,
+      TXCORE_TEST_APP_URL: appDsn,
+      AIWS_TAC_ENV: "test",
+      AIWS_TAC_KEYRING_PATH: join(keyDir, "keyring.json"),
+      AIWS_TAC_KEY_ID: KEY_ID,
+      AIWS_OUTBOX_DISPOSABLE: "1",
+      AIWS_OUTBOX_TENANT_ID: tenantId,
+      AIWS_OUTBOX_ACTOR_ID: serviceActorId,
+      AIWS_OUTBOX_WORKER_ID: "disposable-crash-replay"
+    };
+    let crash: unknown;
+    try {
+      execFileSync(process.execPath, ["scripts/outbox-worker-disposable.mjs"], {
+        cwd: process.cwd(), env: { ...workerEnv, AIWS_OUTBOX_CRASH_AFTER_RECEIVER_COMMIT: "1" },
+        encoding: "utf8", stdio: "pipe"
+      });
+    } catch (error) {
+      crash = error;
+    }
+    expect(crash).toMatchObject({ status: 86 });
+
+    const receiverAfterCrash = await admin.query(
+      "SELECT count(*)::int AS count FROM public.txcore_outbox_receiver_dedup_test WHERE event_id=$1",
+      [eventId]
+    );
+    expect(receiverAfterCrash.rows[0].count).toBe(1);
+    const pendingAck = await admin.query(
+      "SELECT status,claim_token FROM app.transactional_outbox WHERE id=$1", [eventId]
+    );
+    expect(pendingAck.rows[0].status).toBe("processing");
+    expect(pendingAck.rows[0].claim_token).not.toBeNull();
+
+    // Simulate lease expiry before restart; the second process receives a new
+    // fencing token, hits the receiver's UUID primary key, and ACKs without a
+    // second receiver-side effect.
+    await admin.query(
+      "UPDATE app.transactional_outbox SET lease_until=now()-interval '1 second' WHERE id=$1", [eventId]
+    );
+    execFileSync(process.execPath, ["scripts/outbox-worker-disposable.mjs"], {
+      cwd: process.cwd(), env: workerEnv, encoding: "utf8", stdio: "pipe"
+    });
+
+    const finalState = await admin.query(
+      `SELECT o.status, o.attempts, count(r.event_id)::int AS receiver_effects
+         FROM app.transactional_outbox o
+         LEFT JOIN public.txcore_outbox_receiver_dedup_test r ON r.event_id=o.id
+        WHERE o.id=$1 GROUP BY o.status,o.attempts`,
+      [eventId]
+    );
+    expect(finalState.rows[0]).toEqual({
+      status: "delivered", attempts: 2, receiver_effects: 1
+    });
+  });
+
 });
