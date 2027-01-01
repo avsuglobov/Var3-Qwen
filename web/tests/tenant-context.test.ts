@@ -96,9 +96,9 @@ describe("W-3.1 public resource Tenant mapping", () => {
 
 describe("CORE worker Tenant lifecycle fence", () => {
   it("resolves only active lifecycle Tenants with approved Workspace mappings", async () => {
-    const db = dbWith([{ workspace_id: "ws-worker-a", tenant_id: "tenant-a" }]);
+    const db = dbWith([{ workspace_id: "ws-worker-a", tenant_id: "tenant-a", scope_generation_epoch: 2 }]);
     await expect(resolveActiveTenantWorkerWorkspace(db, "ws-worker-a")).resolves.toEqual({
-      workspaceId: "ws-worker-a", tenantId: "tenant-a"
+      workspaceId: "ws-worker-a", tenantId: "tenant-a", scopeGenerationEpoch: 2
     });
     expect(db.query).toHaveBeenCalledWith(expect.stringContaining("tw.mapping_state = 'approved'"), ["ws-worker-a"]);
     expect(db.query).toHaveBeenCalledWith(expect.stringContaining("t.status = 'active'"), ["ws-worker-a"]);
