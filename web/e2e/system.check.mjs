@@ -24,13 +24,17 @@ import os from "node:os";
 import path from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
+import { resetUiAuditFixture } from "./lib/audit-fixture.mjs";
 
 const { check, done } = reporter();
 
 async function main() {
-  // Clear a fixture auth block before Next.js starts. The server may cache auth mode
-  // during its first readiness request; deleting secrets after start is too late and
-  // can leave /api/data/demo fail-closed (503) in the following suite.
+  // The visual audit phases restore PostgreSQL snapshots that contain an approved
+  // Tenant/Workspace. This suite intentionally exercises the legacy open demo mode,
+  // so reset ONLY the verified disposable UI-audit database and its workspace-local
+  // .data fixture before starting Next.js. The reset re-checks the ownership marker.
+  await resetUiAuditFixture();
+  // Clear auth before Next.js starts; auth mode is cached during readiness.
   fs.rmSync(".data/secrets.json", { force: true });
   let server = await startServer();
   let code = 1;
