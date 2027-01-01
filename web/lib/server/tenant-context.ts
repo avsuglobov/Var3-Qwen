@@ -99,8 +99,11 @@ export async function resolvePublicRouteTenantWorkspace(
   if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
   const result = await db.query(
     "SELECT 1 FROM saas_tenant_workspaces tw INNER JOIN saas_tenants t ON t.id = tw.tenant_id " +
-      "WHERE tw.workspace_id = $1 AND tw.mapping_state = 'approved'
-        AND tw.scope_generation_epoch = t.generation_epoch AND t.status = 'active' LIMIT 1",
+      `WHERE tw.workspace_id = $1
+         AND tw.mapping_state = 'approved'
+         AND tw.scope_generation_epoch = t.generation_epoch
+         AND t.status = 'active'
+       LIMIT 1`,
     [workspaceId]
   );
   return result.rows.length > 0 ? workspaceId : null;
