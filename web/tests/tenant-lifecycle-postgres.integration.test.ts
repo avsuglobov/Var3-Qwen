@@ -659,4 +659,81 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     );
     expect(tenant.rows).toEqual([{ status: "pending", generation_epoch: "1" }]);
   });
+
+  it("deduplicates lifecycle consumer redelivery atomically and rejects identity reuse", async () => {
+    const { consumeTenantLifecycleEvent } = await import("@/lib/server/tenant-control-plane");
+    const eventId = "lifecycle-inbox-" + randomUUID();
+    const componentKey = "lifecycle-inbox-" + randomUUID();
+    const handle = async (client: { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> }) => {
+      await client.query(
+        "INSERT INTO saas_support_status_components (id,component_key,display_name,status) VALUES ($1,$2,$3,'operational')",
+        [randomUUID(), componentKey, "Lifecycle inbox integration fixture"]
+      );
+    };
+
+    try {
+      await expect(consumeTenantLifecycleEvent({
+        consumer: "integration-test",
+        eventId,
+        eventType: "tenant.lifecycle.test",
+        payload: { tenantId: "fixture", generation: 1 },
+        handle
+      })).resolves.toEqual({ processed: true, replayed: false });
+
+      await expect(consumeTenantLifecycleEvent({
+        consumer: "integration-test",
+        eventId,
+        eventType: "tenant.lifecycle.test",
+        payload: { generation: 1, tenantId: "fixture" },
+        handle
+      })).resolves.toEqual({ processed: false, replayed: true });
+
+      const rows = await pool.query(
+        "SELECT count(*)::int AS count FROM saas_support_status_components WHERE component_key=$1",
+        [componentKey]
+      );
+      expect(rows.rows[0].count).toBe(1);
+
+      await expect(consumeTenantLifecycleEvent({
+        consumer: "integration-test",
+        eventId,
+        eventType: "tenant.lifecycle.test",
+        payload: { tenantId: "different", generation: 1 },
+        handle
+      })).rejects.toThrow("Lifecycle event identity was reused with different content");
+    } finally {
+      await pool.query("DELETE FROM saas_support_status_components WHERE component_key=$1", [componentKey]);
+      await pool.query(
+        "DELETE FROM saas_tenant_lifecycle_inbox WHERE consumer_name='integration-test' AND event_id=$1",
+        [eventId]
+      );
+    }
+  });
+
+  it("rolls back lifecycle inbox claims when a consumer handler fails", async () => {
+    const { consumeTenantLifecycleEvent } = await import("@/lib/server/tenant-control-plane");
+    const eventId = "lifecycle-inbox-rollback-" + randomUUID();
+    const input = {
+      consumer: "integration-test",
+      eventId,
+      eventType: "tenant.lifecycle.rollback-test",
+      payload: { generation: 2 },
+      handle: async () => { throw new Error("synthetic handler failure"); }
+    };
+
+    await expect(consumeTenantLifecycleEvent(input)).rejects.toThrow("synthetic handler failure");
+    const receipts = await pool.query(
+      "SELECT count(*)::int AS count FROM saas_tenant_lifecycle_inbox WHERE consumer_name=$1 AND event_id=$2",
+      [input.consumer, eventId]
+    );
+    expect(receipts.rows[0].count).toBe(0);
+    await expect(consumeTenantLifecycleEvent({
+      ...input,
+      handle: async () => undefined
+    })).resolves.toEqual({ processed: true, replayed: false });
+    await pool.query(
+      "DELETE FROM saas_tenant_lifecycle_inbox WHERE consumer_name=$1 AND event_id=$2",
+      [input.consumer, eventId]
+    );
+  });
 });
