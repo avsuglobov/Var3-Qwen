@@ -154,11 +154,11 @@ const WEBHOOK_KEY_ID = "tac-202701-inbound-webhook-3";
     // Service identities are separate from app.users and provisioned only
     // through the DBA-only function in this disposable integration cluster.
     await admin.query(
-      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days')",
+      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days', 'synthetic-evidence:worker', 'synthetic-owner', 'synthetic-approval:worker')",
       [workerActorId, tenantId, workspaceId, WORKER_KEY_ID]
     );
     await admin.query(
-      "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', $4, now() + interval '30 days')",
+      "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', $4, now() + interval '30 days', 'synthetic-evidence:webhook', 'synthetic-owner', 'synthetic-approval:webhook')",
       [webhookActorId, tenantId, workspaceId, WEBHOOK_KEY_ID]
     );
     await admin.query(
