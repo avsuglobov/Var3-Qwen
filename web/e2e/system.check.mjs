@@ -36,6 +36,10 @@ async function main() {
   await resetUiAuditFixture();
   let server = await startServer();
   let code = 1;
+  // Keep the database-linked fixture identity in memory while this legacy suite
+  // removes secrets.json to exercise open mode. Stage 28 needs the same ID when
+  // it restores an auth block for Tenant-protected API-key checks.
+  let tenantAdminUserIdForApiKey = null;
   try {
     await waitReady("/integrations");
     // The audit reset deliberately truncates Workspace/Tenant rows. Recreate the
@@ -651,6 +655,11 @@ async function main() {
     // tables before bootstrapping the next isolated admin, avoiding duplicate admin Workspaces.
     await resetUiAuditControlPlane();
     await provisionA11yTenant(BASE);
+    const stage18Auth = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".data", "secrets.json"), "utf8"));
+    tenantAdminUserIdForApiKey = stage18Auth.auth?.users?.find((user) => user.login === "admin")?.id;
+    if (typeof tenantAdminUserIdForApiKey !== "string" || !tenantAdminUserIdForApiKey) {
+      throw new Error("этап 18: provisioned Tenant admin ID is missing");
+    }
     fs.rmSync(".data/secrets.json", { force: true });
 
     // этап 20: SMTP уведомлений — форма сохраняется, пароль в браузере только маской, тест-отправка честно отказывает без сервера
@@ -764,10 +773,9 @@ async function main() {
     // Preserve the identity provisioned in PostgreSQL: Tenant memberships and the
     // approved Workspace mapping are keyed by this user ID. Replacing it with a
     // hard-coded auth-only ID makes /api/workspaces correctly return no Tenant.
-    const provisionedAuth = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".data", "secrets.json"), "utf8"));
-    const adminUserId28 = provisionedAuth.auth?.users?.find((user) => user.login === "admin")?.id;
+    const adminUserId28 = tenantAdminUserIdForApiKey;
     if (typeof adminUserId28 !== "string" || !adminUserId28) {
-      throw new Error("этап 28: отсутствует ID администратора, связанного с Tenant Workspace");
+      throw new Error("этап 28: отсутствует сохранённый ID администратора, связанного с Tenant Workspace");
     }
     fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({
       version: 1,
