@@ -134,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
@@ -210,6 +210,7 @@ jobs:
         run: |
           npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-postgres.integration.test.ts
           npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-outbox-worker.integration.test.ts
+          npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-outbox-actor-race.integration.test.ts
 
   w4-entitlement-projection:
     name: "W-4 entitlement outbox/projection — PostgreSQL ${{ matrix.pg }}"
