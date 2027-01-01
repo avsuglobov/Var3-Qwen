@@ -2,6 +2,12 @@ import { issueTacAssertion, type VerifiedTacContext } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
 import type { TxClient, TxPool } from "../tx/tm";
 
+const OX_MIGRATION_MANIFEST = {
+  "OX-0001": "9ba51ac28c1e33f62a1dcabee8b30c6196efc36d67a32655306a98ccb069b3f3",
+  "OX-0002": "4202a86b7af5dd10a037f5354e0f6abb1570cbd6653cfc8a0d2f61be160d316e",
+  "OX-0003": "883880a82a90c54a0c83386733f8ee1dfb2832b51feb618f8bf6157fd3638a8c"
+} as const;
+
 export interface OutboxDelivery {
   id: string;
   eventType: string;
@@ -89,6 +95,23 @@ function safeErrorCode(error: unknown): string {
 }
 
 /**
+ * Verify the separately journaled extension manifest, worker function
+ * ownership/EXECUTE grants, non-privileged app role, and exact active
+ * service-actor/Tenant TAC binding before any outbox claim is attempted.
+ */
+export async function assertOutboxWorkerReadiness(options: Pick<OutboxWorkerOptions, "pool" | "context" | "keyId">): Promise<void> {
+  const ready = await workerTransaction(options.pool, options.context, options.keyId, async (client) =>
+    client.query(
+      "SELECT app.fn_outbox_worker_readiness($1,$2,$3::jsonb) AS ready",
+      [options.context.tenantId, options.context.actorId, JSON.stringify(OX_MIGRATION_MANIFEST)]
+    )
+  );
+  if (ready.rows[0]?.ready !== true) {
+    throw new Error("Outbox worker readiness rejected: OX manifest, role grants, or service actor/Tenant binding is invalid");
+  }
+}
+
+/**
  * Processes one Tenant's outbox. Claim/ACK/fail transactions each establish a
  * fresh signed TAC. External effects run outside DB transactions. Delivery is
  * at-least-once; handlers MUST deduplicate using event.idempotencyKey.
@@ -96,6 +119,8 @@ function safeErrorCode(error: unknown): string {
 export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<OutboxWorkerResult> {
   const { limit, leaseSeconds } = validateOptions(options);
   const { pool, context, keyId, workerId, deliver, signal } = options;
+
+  await assertOutboxWorkerReadiness({ pool, context, keyId });
 
   const claimed = await workerTransaction(pool, context, keyId, async (client) => {
     const result = await client.query(
