@@ -457,6 +457,124 @@ BEGIN
   END IF;
   IF p_type NOT IN ('worker', 'webhook')
      OR p_key_id IS NULL
+     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-worker-[0-9]+
+     OR p_expires_at <= now()
+     OR p_expires_at > now() + interval '90 days'
+     OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
+    RAISE EXCEPTION 'invalid service principal identity, type, or expiry'
+      USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO app.worker_principals
+    (principal_id, tenant_id, workspace_id, principal_type, tac_key_id, expires_at)
+  VALUES (p_principal, p_tenant, p_workspace, p_type, p_key_id, p_expires_at);
+  INSERT INTO app.audit_events
+    (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
+  VALUES
+    (p_tenant, p_workspace, 'system', NULL, 'worker_principal.created',
+     'worker_principal', p_principal,
+     jsonb_build_object('principal_type', p_type, 'tac_key_id', p_key_id, 'expires_at', p_expires_at));
+  RETURN p_principal;
+END;
+$$;
+ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz)
+  OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz) FROM PUBLIC, aiws_app;
+
+CREATE OR REPLACE FUNCTION app.fn_worker_principal_revoke(p_principal uuid)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+DECLARE v_row record;
+BEGIN
+  IF session_user <> 'postgres' THEN
+    RAISE EXCEPTION 'worker principal revocation requires the approved database administrator'
+      USING ERRCODE = '42501';
+  END IF;
+  UPDATE app.worker_principals
+     SET status = 'revoked', revoked_at = now(), generation = generation + 1
+   WHERE principal_id = p_principal AND status = 'active' AND revoked_at IS NULL
+  RETURNING tenant_id, workspace_id, principal_type, tac_key_id INTO v_row;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  -- Retire the dedicated signing key atomically with the grant. A running
+  -- process holding the keyring cannot authenticate after this transaction.
+  UPDATE app.actor_context_keys
+     SET enabled = false, retired_at = COALESCE(retired_at, now())
+   WHERE key_id = v_row.tac_key_id;
+
+  INSERT INTO app.audit_events
+    (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
+  VALUES
+    (v_row.tenant_id, v_row.workspace_id, 'system', NULL, 'worker_principal.revoked',
+     'worker_principal', p_principal,
+     jsonb_build_object('principal_type', v_row.principal_type, 'tac_key_id', v_row.tac_key_id));
+  RETURN true;
+END;
+$$;
+ALTER FUNCTION app.fn_worker_principal_revoke(uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_principal_revoke(uuid) FROM PUBLIC, aiws_app;
+)
+     OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-webhook-[0-9]+
+     OR p_expires_at <= now()
+     OR p_expires_at > now() + interval '90 days'
+     OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
+    RAISE EXCEPTION 'invalid service principal identity, type, or expiry'
+      USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO app.worker_principals
+    (principal_id, tenant_id, workspace_id, principal_type, tac_key_id, expires_at)
+  VALUES (p_principal, p_tenant, p_workspace, p_type, p_key_id, p_expires_at);
+  INSERT INTO app.audit_events
+    (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
+  VALUES
+    (p_tenant, p_workspace, 'system', NULL, 'worker_principal.created',
+     'worker_principal', p_principal,
+     jsonb_build_object('principal_type', p_type, 'tac_key_id', p_key_id, 'expires_at', p_expires_at));
+  RETURN p_principal;
+END;
+$$;
+ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz)
+  OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz) FROM PUBLIC, aiws_app;
+
+CREATE OR REPLACE FUNCTION app.fn_worker_principal_revoke(p_principal uuid)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+DECLARE v_row record;
+BEGIN
+  IF session_user <> 'postgres' THEN
+    RAISE EXCEPTION 'worker principal revocation requires the approved database administrator'
+      USING ERRCODE = '42501';
+  END IF;
+  UPDATE app.worker_principals
+     SET status = 'revoked', revoked_at = now(), generation = generation + 1
+   WHERE principal_id = p_principal AND status = 'active' AND revoked_at IS NULL
+  RETURNING tenant_id, workspace_id, principal_type, tac_key_id INTO v_row;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  -- Retire the dedicated signing key atomically with the grant. A running
+  -- process holding the keyring cannot authenticate after this transaction.
+  UPDATE app.actor_context_keys
+     SET enabled = false, retired_at = COALESCE(retired_at, now())
+   WHERE key_id = v_row.tac_key_id;
+
+  INSERT INTO app.audit_events
+    (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
+  VALUES
+    (v_row.tenant_id, v_row.workspace_id, 'system', NULL, 'worker_principal.revoked',
+     'worker_principal', p_principal,
+     jsonb_build_object('principal_type', v_row.principal_type, 'tac_key_id', v_row.tac_key_id));
+  RETURN true;
+END;
+$$;
+ALTER FUNCTION app.fn_worker_principal_revoke(uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_principal_revoke(uuid) FROM PUBLIC, aiws_app;
+)
      OR NOT EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL)
      OR p_expires_at <= now()
      OR p_expires_at > now() + interval '90 days'
