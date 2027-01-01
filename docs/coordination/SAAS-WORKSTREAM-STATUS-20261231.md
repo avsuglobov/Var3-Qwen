@@ -84,3 +84,6 @@ Correction committed on the existing DESIGN branch: [c169d3c](https://github.com
 Exact-SHA CI rerun: [#53095587099](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587099), queued at the time of this update. UI-audit rerun and both PG matrix jobs must be independently verified; no PASS claim. Detailed report: [DESIGN E2E tenant fixture correction](reports/DESIGN_ACCESSIBILITY_E2E_TENANT_FIXTURE_20270101.md).
 
 DESIGN status remains **IN PROGRESS**. Do not close accessibility findings until the rerun completes and artifacts are reviewed for touch targets, responsive clipping and axe violations.
+
+
+DESIGN rerun update: the push at exact SHA `c169d3c8279a6e6a063fb5bd9a19a526c2ce273d` triggered [UI audit #53095587114](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587114) (PG16 job `164416713935`, PG17 job `164416714190`); both were **IN PROGRESS** with no failed steps at the latest poll. [CI #53095587099](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587099) is also active (security E2E started; remaining jobs queued). This is a rerun in progress, not a pass. Latest detailed report with exact workflow IDs: [DESIGN E2E tenant fixture correction](reports/DESIGN_ACCESSIBILITY_E2E_TENANT_FIXTURE_20270101.md).
