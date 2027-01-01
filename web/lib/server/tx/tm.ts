@@ -61,6 +61,25 @@ async function rollback(client: TxClient): Promise<void> {
   try { await client.query("ROLLBACK"); } catch { /* preserve original failure */ }
 }
 
+/** Establish TAC, pin principal class, and lock service grants against revocation. */
+async function establishCommandPrincipal(client: TxClient, context: VerifiedTacContext, keyId: string): Promise<void> {
+  const assertion = issueTacAssertion(context, keyId);
+  await client.query(
+    "SELECT app.fn_actor_establish($1, $2, $3, $4, $5, $6, $7, $8)",
+    [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId, assertion.tenantId,
+     assertion.workspaceId, assertion.scope, assertion.signature]
+  );
+  const expected = context.principal ?? "user";
+  const resolved = await client.query("SELECT app.fn_session_actor_type() AS actor_type");
+  if (resolved.rows[0]?.actor_type !== expected) {
+    throw new TransactionManagerError("TAC principal type does not match the provisioned database identity", "security", 403);
+  }
+  if (expected === "worker" || expected === "webhook") {
+    await client.query("SELECT app.fn_worker_assert_active($1, $2, $3)",
+      [context.actorId, context.tenantId, context.workspaceId]);
+  }
+}
+
 /**
  * Executes the approved TX-1/TX-2 protocol against an explicitly supplied application pool.
  * Caller must provide a server-verified Tenant context; no request payload fields are used
@@ -79,13 +98,7 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
     await register.query("BEGIN");
     await register.query("SET LOCAL statement_timeout = '1s'");
     // TX-1 is also RLS-protected, so establish a fresh single-use TAC assertion.
-    const registrationAssertion = issueTacAssertion(spec.context, spec.keyId);
-    await register.query(
-      "SELECT app.fn_actor_establish($1, $2, $3, $4, $5, $6, $7, $8)",
-      [registrationAssertion.keyId, registrationAssertion.nonce, registrationAssertion.until,
-       registrationAssertion.actorId, registrationAssertion.tenantId, registrationAssertion.workspaceId,
-       registrationAssertion.scope, registrationAssertion.signature]
-    );
+    await establishCommandPrincipal(register, spec.context, spec.keyId);
     const inserted = await register.query(
       `INSERT INTO app.operations
          (tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
@@ -147,12 +160,7 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
     await client.query("BEGIN");
     await client.query("SET LOCAL statement_timeout = '5s'");
     await client.query("SET LOCAL lock_timeout = '2s'");
-    const assertion = issueTacAssertion(spec.context, spec.keyId);
-    await client.query(
-      "SELECT app.fn_actor_establish($1, $2, $3, $4, $5, $6, $7, $8)",
-      [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId, assertion.tenantId,
-       assertion.workspaceId, assertion.scope, assertion.signature]
-    );
+    await establishCommandPrincipal(client, spec.context, spec.keyId);
     const tenantFence = await client.query(
       "SELECT generation, status FROM app.tenant_control WHERE tenant_id = $1 FOR SHARE",
       [tenantId]
@@ -191,7 +199,7 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
         await client.query(
           `INSERT INTO app.audit_events
              (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
-           VALUES ($1, $2, 'user', $3, $4, $5, $6, $7::jsonb)`,
+           VALUES ($1, $2, app.fn_session_actor_type(), $3, $4, $5, $6, $7::jsonb)`,
           [tenantId, workspaceId, actorId, event.action, event.entityType ?? null,
            event.entityId ?? null, JSON.stringify(event.payload ?? {})]
         );
