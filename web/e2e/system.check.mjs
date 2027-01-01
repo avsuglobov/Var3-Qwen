@@ -767,6 +767,20 @@ async function main() {
     }), { mode: 0o600 });
     const login28 = await page.request.post(BASE + "/api/auth/login", { data: { login: "admin", password: "Password123" } });
     check("этап 28: auth-блок восстановлен, админ вошёл (200)", login28.status() === 200);
+    // Login creates a session without an active Workspace. Tenant-protected settings
+    // (including API-key management) must be exercised only after explicit discovery
+    // and switching to the approved disposable Workspace created by the audit fixture.
+    const workspaces28Response = await page.request.get(BASE + "/api/workspaces");
+    const workspaces28 = workspaces28Response.ok() ? await workspaces28Response.json() : { workspaces: [] };
+    const workspace28 = workspaces28.workspaces?.[0];
+    check("этап 28: после входа обнаружен утверждённый Tenant Workspace",
+      workspaces28Response.status() === 200 && typeof workspace28?.id === "string" && workspace28.id.length > 0);
+    if (!workspace28?.id) throw new Error("этап 28: нет доступного Tenant Workspace для API-key E2E");
+    const switch28 = await page.request.post(BASE + "/api/workspaces/switch", { data: { workspaceId: workspace28.id } });
+    const switched28 = switch28.ok() ? await switch28.json() : {};
+    check("этап 28: активный Workspace выбран перед Tenant API",
+      switch28.status() === 200 && switched28.activeWorkspaceId === workspace28.id);
+    if (!switch28.ok()) throw new Error("этап 28: Workspace switch → " + switch28.status() + " " + (await switch28.text()).slice(0, 160));
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-channels]").click();
     await page.waitForSelector("[data-testid=apikey-form]");
