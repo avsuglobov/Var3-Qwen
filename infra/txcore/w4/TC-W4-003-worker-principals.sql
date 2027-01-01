@@ -137,8 +137,12 @@ AS $$
           AND wp.status = 'active'
           AND wp.revoked_at IS NULL
           AND wp.expires_at > now()
+          AND EXISTS (
+            SELECT 1 FROM app.actor_context_keys k
+             WHERE k.key_id = wp.tac_key_id AND k.enabled AND k.retired_at IS NULL
+          )
      )
-$$;
+$;
 ALTER FUNCTION app.fn_worker_scope_allows(uuid, uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_worker_scope_allows(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_worker_scope_allows(uuid, uuid) TO aiws_app;
@@ -161,15 +165,17 @@ BEGIN
     RAISE EXCEPTION 'worker TAC scope does not match the established session'
       USING ERRCODE = '42501';
   END IF;
-  SELECT generation INTO v_generation
-    FROM app.worker_principals
-   WHERE principal_id = p_principal
-     AND tenant_id = p_tenant
-     AND workspace_id = p_workspace
-     AND status = 'active'
-     AND revoked_at IS NULL
-     AND expires_at > now()
-   FOR SHARE;
+  SELECT wp.generation INTO v_generation
+    FROM app.worker_principals wp
+    JOIN app.actor_context_keys k
+      ON k.key_id = wp.tac_key_id AND k.enabled AND k.retired_at IS NULL
+   WHERE wp.principal_id = p_principal
+     AND wp.tenant_id = p_tenant
+     AND wp.workspace_id = p_workspace
+     AND wp.status = 'active'
+     AND wp.revoked_at IS NULL
+     AND wp.expires_at > now()
+   FOR SHARE OF wp, k;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'worker principal is expired or revoked'
       USING ERRCODE = '42501';
@@ -195,6 +201,7 @@ AS $$
          AND wp.workspace_id = app.fn_session_workspace_id()
          AND wp.status = 'active' AND wp.revoked_at IS NULL
          AND wp.expires_at > now()
+         AND EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id=wp.tac_key_id AND k.enabled AND k.retired_at IS NULL)
     ) THEN (
       SELECT wp.principal_type FROM app.worker_principals wp
        WHERE wp.principal_id = app.fn_session_actor_id()
@@ -202,6 +209,7 @@ AS $$
          AND wp.workspace_id = app.fn_session_workspace_id()
          AND wp.status = 'active' AND wp.revoked_at IS NULL
          AND wp.expires_at > now()
+         AND EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id=wp.tac_key_id AND k.enabled AND k.retired_at IS NULL)
     )
     WHEN EXISTS (
       SELECT 1 FROM app.users u
