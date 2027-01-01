@@ -95,7 +95,7 @@ CREATE OR REPLACE FUNCTION app.fn_audit_outbox_service_actor()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $$
 BEGIN
   INSERT INTO app.audit_events
     (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
@@ -114,7 +114,7 @@ BEGIN
   );
   RETURN NEW;
 END;
-$;
+$$;
 ALTER FUNCTION app.fn_audit_outbox_service_actor() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_audit_outbox_service_actor() FROM PUBLIC, aiws_app,
   aiws_operator, aiws_readonly, aiws_grant_admin;
@@ -390,14 +390,14 @@ CREATE OR REPLACE FUNCTION app.fn_outbox_authorize_delivery(
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $$
   SELECT app.fn_outbox_service_actor_allows(p_tenant) AND EXISTS (
     SELECT 1 FROM app.transactional_outbox o
      WHERE o.id=p_event AND o.tenant_id=p_tenant
        AND o.status='delivering' AND o.claim_token=p_token
        AND o.lease_until > statement_timestamp()
   )
-$;
+$$;
 ALTER FUNCTION app.fn_outbox_authorize_delivery(uuid,uuid,uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_outbox_authorize_delivery(uuid,uuid,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_outbox_authorize_delivery(uuid,uuid,uuid) TO aiws_app;
