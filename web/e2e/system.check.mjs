@@ -24,7 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
-import { resetUiAuditFixture } from "./lib/audit-fixture.mjs";
+import { provisionA11yTenant, resetUiAuditFixture } from "./lib/audit-fixture.mjs";
 
 const { check, done } = reporter();
 
@@ -34,12 +34,17 @@ async function main() {
   // so reset ONLY the verified disposable UI-audit database and its workspace-local
   // .data fixture before starting Next.js. The reset re-checks the ownership marker.
   await resetUiAuditFixture();
-  // Clear auth before Next.js starts; auth mode is cached during readiness.
-  fs.rmSync(".data/secrets.json", { force: true });
   let server = await startServer();
   let code = 1;
   try {
     await waitReady("/integrations");
+    // The audit reset deliberately truncates Workspace/Tenant rows. Recreate the
+    // canonical default Workspace and its disposable approved Tenant mapping using
+    // the same guarded bootstrap flow as a11y.check; then remove only the auth file
+    // so this legacy suite can still exercise its explicit open-mode scenarios.
+    // Never weaken guardTenantApi or seed business data through a test-only bypass.
+    await provisionA11yTenant(BASE);
+    fs.rmSync(".data/secrets.json", { force: true });
     const browser = await launch();
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
