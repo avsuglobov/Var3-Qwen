@@ -220,6 +220,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       await releaseTacClient(producer);
     }
 
+    await admin.query("DELETE FROM app.transactional_outbox WHERE id=$1", [foreign]);
     await deliverOutboxBatch({
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-cleanup",
       deliver: async () => undefined
