@@ -772,4 +772,64 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       );
     }
   });
+
+  it("holds the Tenant and mapping fence until an in-flight operation completes", async () => {
+    const { withTenantSideEffectFence } = await import("@/lib/server/tenant-side-effect-fence");
+    const tenantId = randomUUID();
+    const workspaceId = "ws-fence-race-" + randomUUID().replaceAll("-", "").slice(0, 20);
+    await pool.query(
+      "INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Fence race fixture','active','active')",
+      [tenantId]
+    );
+    await pool.query(
+      "INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Fence race fixture',$2,'free')",
+      [workspaceId, workspaceId]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'fence-race-fixture')",
+      [workspaceId, tenantId]
+    );
+
+    let entered!: () => void;
+    let release!: () => void;
+    const enteredFence = new Promise<void>((resolve) => { entered = resolve; });
+    const releaseFence = new Promise<void>((resolve) => { release = resolve; });
+    const operation = withTenantSideEffectFence({
+      tenantId,
+      workspaceId,
+      sideEffect: async (client) => {
+        entered();
+        await releaseFence;
+        await client.query("UPDATE saas_tenants SET updated_at=updated_at WHERE id=$1", [tenantId]);
+      }
+    });
+
+    let contender: import("pg").PoolClient | undefined;
+    try {
+      await enteredFence;
+      contender = await pool.connect();
+      await contender.query("BEGIN");
+      await expect(contender.query(
+        "SELECT workspace_id FROM saas_tenant_workspaces WHERE workspace_id=$1 FOR UPDATE NOWAIT",
+        [workspaceId]
+      )).rejects.toMatchObject({ code: "55P03" });
+      await contender.query("ROLLBACK");
+      release();
+      await expect(operation).resolves.toBeUndefined();
+
+      await pool.query(
+        "UPDATE saas_tenant_workspaces SET mapping_state='pending_review',approved_at=NULL,approved_by=NULL WHERE workspace_id=$1",
+        [workspaceId]
+      );
+    } finally {
+      release();
+      if (contender) {
+        await contender.query("ROLLBACK").catch(() => undefined);
+        contender.release();
+      }
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
+    }
+  });
 });
