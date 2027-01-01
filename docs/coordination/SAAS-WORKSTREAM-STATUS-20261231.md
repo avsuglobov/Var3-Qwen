@@ -155,3 +155,16 @@ No finding is closed solely because aggregate CI is green. No merge, production 
 ### Durable delivery — TAC reuse refinement (2027-01-01)
 
 Further source inspection established that existing `fn_actor_establish()` already permits active `app.users` identities to establish signed Tenant-scope TAC and deliberately does not require membership at establishment. Thus the worker can reuse current HMAC/nonce/backend-bound TAC; no TAC protocol change is needed. The missing authorization boundary is a per-Tenant service-actor registry plus outbox-only RLS policies and structural denial of ordinary tenant/workspace memberships for registered service actors. Worker implementation remains not started; additive migration/harness integration and PG16/PG17 tests remain required. See [TAC reuse and migration boundary report](reports/SECURITY-DURABLE-EVENT-DELIVERY-TAC-REUSE-20270101.md), Coordination commit [10cf649](https://github.com/avsuglobov/Var3-Qwen/commit/10cf64919cc0ce8ce7dd76578cd34a7d167ab17e).
+
+
+## SECURITY durable outbox — migration boundary update (2027-01-01)
+
+Latest SECURITY work branch HEAD: `cbc82a406b9cce35317f331c5537397c2a8fb64e` (parent `8b1844454a644ab8010fcfac2d08df5282dbcefe`). Added [durable outbox extension boundary design](https://github.com/avsuglobov/Var3-Qwen/blob/security/ASYNC-TENANT-ISOLATION-20270101/docs/security/SECURITY-DURABLE-OUTBOX-EXTENSION-BOUNDARY-20270101.md), commit [cbc82a4](https://github.com/avsuglobov/Var3-Qwen/commit/cbc82a406b9cce35317f331c5537397c2a8fb64e).
+
+Repository inspection confirms `infra/txcore/migrate.py` accepts exactly TC-0101…TC-0108 and fails closed on any additional ID; W-1 also verifies the immutable v1.5.1 slices and 264-case reference suite. TC-0103 is explicitly a verbatim schema slice; TC-0108 and the reference SQL must not be changed. The worker extension therefore cannot be inserted into the W-1 runner or applied as an unjournaled SQL file. A separately versioned extension package with its own checksummed journal, runner, rollback/recovery contract and disposable PG16/PG17 harness is the safe design direction.
+
+The design specifies a per-Tenant service-actor registry, ordinary-membership prohibition, outbox-only RLS/GRANT surface, claim/lease/token-fenced ACK, bounded retry/dead-letter, stable event UUID/receiver deduplication, and TX-2 producer atomicity tests. Existing commercial outbox code is treated only as a packaging precedent, not copied as an app schema/security contract.
+
+**Status remains BLOCKED for durable event delivery / IN PROGRESS for design.** No SQL, migration, worker runtime, producer wiring, PG16/PG17 extension tests or Actions runs were added in this milestone. Exact-SHA lifecycle gates on parent `8b18444...` remain green as previously listed, but they do not validate this new design. Detailed Coordination report: [SECURITY durable outbox migration boundary](reports/SECURITY-DURABLE-OUTBOX-MIGRATION-BOUNDARY-20270101.md), Coordination commit [d995030](https://github.com/avsuglobov/Var3-Qwen/commit/d995030a8be8dec41c14c80c324ec230dabb2832).
+
+Next: complete extension design review, implement isolated service-actor/RLS package, build PG16/PG17 negative harness, then worker and one TX-2 producer vertical slice. No production/staging action; PR #180 remains open and unmerged.
