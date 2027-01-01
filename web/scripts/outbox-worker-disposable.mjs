@@ -78,7 +78,12 @@ async function transaction(work) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
   } finally {
-    client.release();
+    try {
+      await client.query("SELECT app.fn_actor_session_clear()");
+      client.release();
+    } catch {
+      client.release(new Error("TAC session cleanup failed; backend discarded"));
+    }
   }
 }
 
