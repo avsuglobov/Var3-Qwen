@@ -5,14 +5,23 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches: [saas/w3-1-tenant-control-plane]
+  pull_request:
+    branches: [main]
     paths:
       - "web/lib/server/tenant-*.ts"
       - "web/lib/server/storage/**"
       - "web/tests/postgres-tenancy.test.ts"
       - "web/tests/tenant-*.test.ts"
       - ".github/workflows/w3-1-tenant-postgres.yml"
+  push:
+    branches: [main]
+    paths:
+      - "web/lib/server/tenant-*.ts"
+      - "web/lib/server/storage/**"
+      - "web/tests/postgres-tenancy.test.ts"
+      - "web/tests/tenant-*.test.ts"
+      - ".github/workflows/w3-1-tenant-postgres.yml"
+  workflow_dispatch: {}
 
 jobs:
   tenant-postgres:

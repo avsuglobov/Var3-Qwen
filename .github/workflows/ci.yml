@@ -11,9 +11,8 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  # Полный CI запускается при каждом push во все ветки, включая main.
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
     branches: [main]
 

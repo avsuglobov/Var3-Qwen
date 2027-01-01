@@ -13,16 +13,6 @@ on:
       - "infra/txcore/ofq1_execution_gate.py"
       - "infra/txcore/ofq1_execution_gate_tests.py"
       - ".github/workflows/ofq1-phase0-gate-contracts.yml"
-  push:
-    branches:
-      - "architecture/**"
-      - "security/**"
-    paths:
-      - "infra/txcore/ofq1_trust_contracts.py"
-      - "infra/txcore/ofq1_trust_contracts_tests.py"
-      - "infra/txcore/ofq1_execution_gate.py"
-      - "infra/txcore/ofq1_execution_gate_tests.py"
-      - ".github/workflows/ofq1-phase0-gate-contracts.yml"
   workflow_dispatch: {}
 
 permissions:
