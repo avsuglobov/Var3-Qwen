@@ -146,6 +146,25 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
     expect(query.mock.calls[4][0]).toContain("saas_control_plane_audit");
   });
 
+  it("treats a repeated identical membership revoke as an idempotent delivery", async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] })
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", status: "active", generation_epoch: "9" }] })
+      .mockResolvedValueOnce({ rows: [{ role: "member", status: "revoked", scope_generation_epoch: "9" }] });
+
+    await setTenantMembership({
+      actorUserId: "operator-1",
+      tenantId: "tenant-1",
+      userId: "user-2",
+      role: "member",
+      status: "revoked"
+    });
+
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(query.mock.calls[1][0]).toContain("generation_epoch");
+    expect(query.mock.calls[2][0]).toContain("scope_generation_epoch");
+  });
+
   it("prevents revoking the last active Tenant Admin", async () => {
     query
       .mockResolvedValueOnce({ rows: [{ user_id: "tenant-admin-1" }] })

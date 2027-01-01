@@ -276,7 +276,7 @@ export async function setTenantMembership(input: {
   await controlPlaneStore().transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const tenant = await client.query(
-      "SELECT id, status FROM saas_tenants WHERE id = $1 FOR UPDATE",
+      "SELECT id, status, generation_epoch FROM saas_tenants WHERE id = $1 FOR UPDATE",
       [tenantId]
     );
     if (!tenant.rows.length || tenant.rows[0].status === "closed") {
@@ -284,10 +284,17 @@ export async function setTenantMembership(input: {
     }
 
     const current = await client.query(
-      "SELECT role, status FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE",
+      "SELECT role, status, scope_generation_epoch FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE",
       [tenantId, userId]
     );
     const currentRow = current.rows[0];
+    if (
+      currentRow?.role === input.role &&
+      currentRow?.status === input.status &&
+      String(currentRow?.scope_generation_epoch) === String(tenant.rows[0].generation_epoch)
+    ) {
+      return; // Safe replay: do not advance version or duplicate the audit event.
+    }
     const isRemovingLastAdmin =
       currentRow?.role === "tenant_admin" &&
       currentRow?.status === "active" &&

@@ -98,6 +98,17 @@ export async function activatePendingTenant(input: {
     );
 
     await client.query(
+      `UPDATE saas_tenant_workspaces
+          SET mapping_state = 'pending_review',
+              approved_at = NULL,
+              approved_by = NULL
+        WHERE tenant_id = $1
+          AND mapping_state = 'approved'
+          AND scope_generation_epoch <> $2`,
+      [tenantId, nextEpoch.toString()]
+    );
+
+    await client.query(
       `INSERT INTO saas_control_plane_audit
          (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)
        VALUES ($1, $2, $3, NULL, 'tenant.activated', 'tenant', $5::text, 'success', $4::jsonb)`,

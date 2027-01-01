@@ -401,6 +401,16 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     });
     expect(registered).toMatchObject({ generationEpoch: 1, status: "pending" });
 
+    const staleWorkspaceId = "ws-stale-activation-" + randomUUID().replaceAll("-", "").slice(0, 12);
+    await pool.query(
+      "INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Stale mapping fixture',$2,'free')",
+      [staleWorkspaceId, staleWorkspaceId]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by,scope_generation_epoch) VALUES ($1,$2,'approved',now(),'stale-fixture',1)",
+      [staleWorkspaceId, registered.tenantId]
+    );
+
     const pending = await pool.query(
       "SELECT status, generation_epoch FROM saas_tenants WHERE id = $1",
       [registered.tenantId]
@@ -437,6 +447,14 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       [registered.tenantId]
     );
     expect(active.rows).toEqual([{ status: "active", generation_epoch: "2" }]);
+
+    const invalidatedMapping = await pool.query(
+      "SELECT mapping_state,approved_at,approved_by,scope_generation_epoch FROM saas_tenant_workspaces WHERE workspace_id=$1",
+      [staleWorkspaceId]
+    );
+    expect(invalidatedMapping.rows).toEqual([{
+      mapping_state: "pending_review", approved_at: null, approved_by: null, scope_generation_epoch: "1"
+    }]);
 
     const synchronizedMembership = await pool.query(
       "SELECT scope_generation_epoch, version FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2",
@@ -484,9 +502,13 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     );
     expect(audit.rows.map((row) => row.action).sort()).toEqual([
       "tenant.activated",
+      "tenant.membership.revoked",
       "tenant.registration.pending",
       "workspace.provisioned"
     ].sort());
+
+    await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [staleWorkspaceId]);
+    await pool.query("DELETE FROM workspaces WHERE id=$1", [staleWorkspaceId]);
   });
 
   it("executes the authenticated HTTP onboarding path and enforces Tenant scope before and after activation", async () => {

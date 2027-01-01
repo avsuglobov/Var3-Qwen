@@ -66,6 +66,7 @@ export async function listRuntimeTenantWorkspaces(userId: string): Promise<Runti
        LEFT JOIN workspace_members wm
          ON wm.workspace_id = tw.workspace_id AND wm.user_id = $1
        WHERE tw.mapping_state = 'approved'
+         AND tw.scope_generation_epoch = t.generation_epoch
          AND tw.workspace_id <> 'default'
          AND (tm.role = 'tenant_admin' OR wm.user_id IS NOT NULL)
        ORDER BY w.created_at, w.id`,
@@ -131,6 +132,7 @@ export async function resolveRuntimeTenantLifecycle(
                FROM saas_tenant_workspaces tw
               WHERE tw.tenant_id = t.id
                 AND tw.mapping_state = 'approved'
+                AND tw.scope_generation_epoch = t.generation_epoch
                 AND tw.workspace_id <> 'default') AS approved_workspace_count
        FROM saas_tenant_memberships tm
        INNER JOIN saas_tenants t ON t.id = tm.tenant_id

@@ -24,6 +24,7 @@ describe("Platform Operator Tenant activation", () => {
       .mockResolvedValueOnce({ rows: [{ user_id: "admin-1", role: "tenant_admin", status: "active" }] })
       .mockResolvedValueOnce({ rows: [{ id: "tenant-1", generation_epoch: "2" }] })
       .mockResolvedValueOnce({ rows: [{ user_id: "admin-1" }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 })
       .mockResolvedValueOnce({ rows: [], rowCount: 1 });
 
     const result = await activatePendingTenant({ actorUserId: "operator-1", tenantId: "tenant-1" });
@@ -35,7 +36,7 @@ describe("Platform Operator Tenant activation", () => {
       membershipsUpdated: 1
     });
     expect(transaction).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledTimes(6);
+    expect(query).toHaveBeenCalledTimes(7);
     expect(query.mock.calls[0][0]).toContain("saas_platform_operator_grants");
     expect(query.mock.calls[0][0]).toContain("FOR SHARE");
     expect(query.mock.calls[1][0]).toContain("FROM saas_tenants");
@@ -47,11 +48,31 @@ describe("Platform Operator Tenant activation", () => {
     expect(query.mock.calls[4][0]).toContain("scope_generation_epoch = $2");
     expect(query.mock.calls[4][0]).toContain("version = version + 1");
     expect(query.mock.calls[4][1]).toEqual(["tenant-1", "2"]);
-    expect(query.mock.calls[5][0]).toContain("tenant.activated");
-    expect(query.mock.calls[5][0]).toContain("$5::text");
-    expect(query.mock.calls[5][1][1]).toBe("operator-1");
-    expect(query.mock.calls[5][1][2]).toBe("tenant-1");
-    expect(query.mock.calls[5][1][4]).toBe("tenant-1");
+    expect(query.mock.calls[5][0]).toContain("UPDATE saas_tenant_workspaces");
+    expect(query.mock.calls[5][0]).toContain("mapping_state = 'pending_review'");
+    expect(query.mock.calls[6][0]).toContain("tenant.activated");
+    expect(query.mock.calls[6][0]).toContain("$5::text");
+    expect(query.mock.calls[6][1][1]).toBe("operator-1");
+    expect(query.mock.calls[6][1][2]).toBe("tenant-1");
+    expect(query.mock.calls[6][1][4]).toBe("tenant-1");
+  });
+
+  it("invalidates stale approved Workspace mappings when activating a Tenant", async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] })
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", status: "pending", generation_epoch: "3" }] })
+      .mockResolvedValueOnce({ rows: [{ user_id: "admin-1", role: "tenant_admin", status: "active" }] })
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", generation_epoch: "4" }] })
+      .mockResolvedValueOnce({ rows: [{ user_id: "admin-1" }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 });
+
+    await activatePendingTenant({ actorUserId: "operator-1", tenantId: "tenant-1" });
+
+    expect(query.mock.calls[5][0]).toContain("scope_generation_epoch <> $2");
+    expect(query.mock.calls[5][1]).toEqual(["tenant-1", "4"]);
+    expect(query.mock.calls[5][0]).toContain("approved_at = NULL");
+    expect(query.mock.calls[6][0]).toContain("tenant.activated");
   });
 
   it("denies an actor without an active independent Platform Operator grant", async () => {
@@ -100,7 +121,7 @@ describe("Platform Operator Tenant activation", () => {
     await expect(activatePendingTenant({ actorUserId: "operator-1", tenantId: "tenant-1" }))
       .rejects.toThrow("audit unavailable");
     expect(transaction).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledTimes(6);
+    expect(query).toHaveBeenCalledTimes(7);
   });
 
   it("rejects unsafe generation epoch values", async () => {
