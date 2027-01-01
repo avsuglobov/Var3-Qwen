@@ -53,6 +53,7 @@ jobs:
       PG_HARNESS_SUITE: postgres-tenancy
       PG_HARNESS_EXPECTED_PG: ${{ matrix.pg-version }}
       PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-tenant-pg${{ matrix.pg-version }}
+      AIWS_PG_LIVE_REQUIRED: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
