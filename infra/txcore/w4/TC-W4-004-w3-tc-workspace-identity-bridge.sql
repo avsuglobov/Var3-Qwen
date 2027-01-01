@@ -188,6 +188,7 @@ BEGIN
     RAISE EXCEPTION 'approval evidence is required' USING ERRCODE='23514';
   END IF;
   IF NEW.mapping_state='revoked' THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended(OLD.mapping_id::text, 2));
     INSERT INTO app.audit_events(tenant_id,workspace_id,actor_type,actor_id,action,entity_type,entity_id,payload)
     VALUES (NEW.target_tenant_id,NEW.target_workspace_id,'system',NULL,'w3_tc_workspace_mapping.revoked',
       'w3_tc_workspace_mapping',NEW.mapping_id,
@@ -293,10 +294,16 @@ BEGIN
   END IF;
   SELECT m.mapping_id INTO v_mapping
     FROM app.w3_tc_workspace_mappings m
-   WHERE m.target_tenant_id=p_tenant AND m.target_workspace_id=p_workspace
-     AND m.mapping_state='approved'
-   FOR SHARE;
+   WHERE m.target_tenant_id=p_tenant AND m.target_workspace_id=p_workspace;
   IF NOT FOUND THEN
+    RAISE EXCEPTION 'worker W-3 identity mapping is missing'
+      USING ERRCODE = '42501';
+  END IF;
+  PERFORM pg_advisory_xact_lock_shared(hashtextextended(v_mapping::text, 2));
+  IF NOT EXISTS (
+    SELECT 1 FROM app.w3_tc_workspace_mappings m
+     WHERE m.mapping_id=v_mapping AND m.mapping_state='approved'
+  ) THEN
     RAISE EXCEPTION 'worker W-3 identity mapping is not approved'
       USING ERRCODE = '42501';
   END IF;
