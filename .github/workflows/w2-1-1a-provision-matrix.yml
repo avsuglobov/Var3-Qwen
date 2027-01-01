@@ -45,6 +45,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/*.yml
 
       - name: psycopg (driver dependency)
         run: pip install "psycopg[binary]"
@@ -62,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: [16, 17]
+        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
@@ -73,6 +75,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/*.yml
 
       - name: psycopg
         run: pip install "psycopg[binary]"
@@ -111,6 +115,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/*.yml
 
       - name: psycopg
         run: pip install "psycopg[binary]"
@@ -140,10 +146,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: [16, 17]
+        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
     services:
       postgres:
         image: postgres:${{ matrix.pg }}
+          command: >-
+            -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -166,6 +174,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/*.yml
 
       - name: Install OFQ-1 Python test dependencies
         run: python -m pip install "psycopg[binary]" "cryptography==45.0.7"
