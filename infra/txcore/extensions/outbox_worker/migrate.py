@@ -143,6 +143,11 @@ def run(dsn: str, list_only: bool = False) -> int:
     conn = psycopg.connect(dsn, autocommit=True)
     locked = False
     try:
+        is_superuser = conn.execute(
+            "SELECT rolsuper FROM pg_roles WHERE rolname = session_user"
+        ).fetchone()
+        if not is_superuser or is_superuser[0] is not True:
+            raise ExtensionError("extension migration runner requires the isolated cluster administrator")
         verify_tc_baseline(conn)
         # Lock BEFORE journal bootstrap: concurrent first-run processes must
         # not race CREATE SCHEMA/TABLE IF NOT EXISTS catalog operations.
