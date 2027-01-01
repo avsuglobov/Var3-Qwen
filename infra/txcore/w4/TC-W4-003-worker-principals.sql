@@ -455,11 +455,14 @@ BEGIN
     RAISE EXCEPTION 'worker principal provisioning requires the approved database administrator'
       USING ERRCODE = '42501';
   END IF;
-  IF p_type NOT IN ('worker', 'webhook')
+  IF p_principal IS NULL OR p_tenant IS NULL OR p_workspace IS NULL
+     OR p_type NOT IN ('worker', 'webhook')
      OR p_key_id IS NULL
      OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-worker-[0-9]+
      OR p_expires_at <= now()
      OR p_expires_at > now() + interval '90 days'
+     OR NOT EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
+     OR NOT EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active')
      OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
     RAISE EXCEPTION 'invalid service principal identity, type, or expiry'
       USING ERRCODE = '22023';
