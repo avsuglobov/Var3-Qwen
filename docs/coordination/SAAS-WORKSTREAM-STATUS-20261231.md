@@ -182,3 +182,27 @@ Detailed report: [CORE background handlers and external-effects audit](reports/S
 ## CORE durable inbound delivery foundation — 2027-01-01
 
 CORE branch exact HEAD: `6a139d67e2089ca55c5abb4e24380a34f11cfb00`. Added schema v10 provider inbox/source-cursor tables and a Tenant-fenced transaction helper; monotonic cursor order prevents stale workers from moving UID/offset backwards. This is foundation only: synchronous snapshot Store API remains write-behind and is not transaction-client-aware; existing IMAP/Telegram/webhook consumers are not yet wired to the helper; Outbox still dispatches webhook/export only; SMTP/Telegram/CalDAV adapters and PG16/PG17 integration regressions remain outstanding. CORE hosted E2E #53105187443 (run #569) was pending at report time; no PASS claim. Detailed report: [CORE inbound delivery foundation](reports/S2-01B-CORE-INBOUND-DELIVERY-FOUNDATION-20270101.md). Readiness remains NO-GO.
+
+
+## SECURITY durable outbox — implementation milestone (2027-01-01)
+
+This update supersedes the earlier SECURITY status of BLOCKED at the design/migration-boundary stage.
+
+| Field | Current evidence |
+|---|---|
+| Work branch | `security/ASYNC-TENANT-ISOLATION-20270101` |
+| Exact HEAD | `09c3f974272b136964c0c3e8e8cff3d09ae2a8a2` |
+| Status | **IN PROGRESS — IMPLEMENTED, PG16/PG17 ACCEPTANCE PENDING** |
+| Migration lifecycle | Separate OX registry/journal/runner implemented; TC-0101…TC-0108 remain unchanged; runner verifies TC names/checksums and applies OX DDL + journal atomically under its own advisory lock. |
+| Service actor / RLS | Per-Tenant registry, active-user check, existing/future membership prohibition, audit triggers, one-way revocation, exact Tenant TAC + NULL Workspace + Tenant-control fence, outbox-only SELECT RLS, producer INSERT-only RLS, runtime UPDATE/DELETE revoked. |
+| Worker | Implemented batch worker with SKIP LOCKED claim, lease/token fencing, pre-delivery authorization, conditional ACK/fail, bounded exponential retry, dead-letter, revocation invalidation. |
+| Producer | First TX-2 vertical slice `createContactWithOutbox()`: contact + audit + outbox UUID + operation receipt/commit, replay and rollback tests. |
+| Exact-SHA Actions | [CI #53105843531](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53105843531) QUEUED; [CORE hosted E2E #53105843467](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53105843467) PENDING at last poll. CI now runs the extension acceptance in the disposable PostgreSQL 16/17 TXCORE matrix. |
+| Open gaps | Legacy fire-and-forget `emitEvent` producers remain unmigrated. Concrete SMTP/webhook/workflow adapters and production worker scheduler are not enabled. Delivery is at-least-once; receiver deduplication remains mandatory. |
+| Safety | No production/staging DDL, service identity provisioning, customer data, external dispatch, secret or payment action. PR #180 remains open and unmerged. |
+
+Implementation commits include [b629f3e](https://github.com/avsuglobov/Var3-Qwen/commit/b629f3ed5e215f97f66b6fb3006fce96b76a3551) (service actor/RLS migration), [d59a671](https://github.com/avsuglobov/Var3-Qwen/commit/d59a671e6726e3b4ef2f8cb41d70c24831c16d5e) (extension runner), [3d6cf78](https://github.com/avsuglobov/Var3-Qwen/commit/3d6cf7879ae150adbd6029d4f78da4052a9eb8c8) (worker), [024db72](https://github.com/avsuglobov/Var3-Qwen/commit/024db72ebb544e59776835484ca9cf11df4a4439) (TX-2 contact producer), [14ad6f0](https://github.com/avsuglobov/Var3-Qwen/commit/14ad6f024a737533262373011749e9c547279b64) (function-scoped worker state transitions), [b68e892](https://github.com/avsuglobov/Var3-Qwen/commit/b68e892c4a8c36d40467d0de8ca7a7267c80504c) (revocation claim fencing), and [09c3f97](https://github.com/avsuglobov/Var3-Qwen/commit/09c3f974272b136964c0c3e8e8cff3d09ae2a8a2) (implementation milestone documentation).
+
+Detailed report: [SECURITY durable outbox implementation](reports/SECURITY-DURABLE-OUTBOX-IMPLEMENTATION-20270101.md), Coordination commit [bb29fea](https://github.com/avsuglobov/Var3-Qwen/commit/bb29fea3e65c2eabef634804c30edc52352b5576).
+
+**Next gate:** inspect exact-SHA CI and PG16/PG17 logs, fix failures, and rerun. Do not mark durable delivery VERIFIED or migrate legacy producers until their own TX-2 atomicity and crash/replay tests pass.
