@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getServerStore } from "@/lib/server/store";
 
 type TenantStatus = "pending" | "active" | "suspended" | "closed";
@@ -70,6 +70,80 @@ async function audit(
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'success', $8::jsonb)`,
     [randomUUID(), actorUserId, tenantId, workspaceId, action, targetType, targetId, JSON.stringify(metadata)]
   );
+}
+
+
+function canonicalEventJson(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    const encoded = JSON.stringify(value);
+    if (typeof encoded !== "string") throw new Error("Lifecycle event payload must be JSON serializable");
+    return encoded;
+  }
+  if (Array.isArray(value)) return `[${value.map(canonicalEventJson).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalEventJson(record[key])}`).join(",")}}`;
+}
+
+/**
+ * Consume one lifecycle event exactly once within this PostgreSQL transaction domain.
+ *
+ * Producers MUST supply the same stable eventId for every redelivery of the same
+ * logical event. The inbox claim and handler effects share one transaction: a failed
+ * handler rolls back the claim; concurrent redelivery waits on the unique key and
+ * observes the committed receipt. Reusing an identity with different content fails
+ * closed. External effects must be represented by an outbox row written by handler.
+ */
+export async function consumeTenantLifecycleEvent(input: {
+  consumer: string;
+  eventId: string;
+  eventType: string;
+  tenantId?: string | null;
+  payload: unknown;
+  handle: (client: Queryable) => Promise<void>;
+}): Promise<{ processed: boolean; replayed: boolean }> {
+  const consumer = requiredText(input.consumer, "consumer");
+  const eventId = requiredText(input.eventId, "eventId");
+  const eventType = requiredText(input.eventType, "eventType");
+  const tenantId = input.tenantId == null ? null : requiredText(input.tenantId, "tenantId");
+  const payloadHash = createHash("sha256").update(canonicalEventJson(input.payload)).digest("hex");
+
+  return controlPlaneStore().transaction(async (client) => {
+    const claimed = await client.query(
+      `INSERT INTO saas_tenant_lifecycle_inbox
+         (consumer_name, event_id, event_type, tenant_id, payload_sha256)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (consumer_name, event_id) DO NOTHING
+       RETURNING event_id`,
+      [consumer, eventId, eventType, tenantId, payloadHash]
+    );
+    if (!claimed.rows.length) {
+      const existing = await client.query(
+        `SELECT event_type, tenant_id, payload_sha256, processed_at
+           FROM saas_tenant_lifecycle_inbox
+          WHERE consumer_name = $1 AND event_id = $2
+          FOR UPDATE`,
+        [consumer, eventId]
+      );
+      const receipt = existing.rows[0];
+      if (!receipt || receipt.event_type !== eventType ||
+          (receipt.tenant_id == null ? null : String(receipt.tenant_id)) !== tenantId ||
+          receipt.payload_sha256 !== payloadHash || !receipt.processed_at) {
+        throw new Error("Lifecycle event identity was reused with different content or an invalid receipt");
+      }
+      return { processed: false, replayed: true };
+    }
+
+    await input.handle(client);
+    const completed = await client.query(
+      `UPDATE saas_tenant_lifecycle_inbox
+          SET processed_at = now()
+        WHERE consumer_name = $1 AND event_id = $2 AND processed_at IS NULL
+        RETURNING event_id`,
+      [consumer, eventId]
+    );
+    if (!completed.rows.length) throw new Error("Lifecycle event receipt could not be completed");
+    return { processed: true, replayed: false };
+  });
 }
 
 /**
