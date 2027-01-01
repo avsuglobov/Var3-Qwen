@@ -45,6 +45,7 @@ BEGIN
      OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
      OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
      OR NEW.principal_type IS DISTINCT FROM OLD.principal_type
+     OR NEW.tac_key_id IS DISTINCT FROM OLD.tac_key_id
      OR NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
     RAISE EXCEPTION 'worker principal identity and scope are immutable'
       USING ERRCODE = '23514';
