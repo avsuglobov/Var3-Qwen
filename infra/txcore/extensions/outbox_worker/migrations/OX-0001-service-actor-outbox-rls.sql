@@ -343,7 +343,7 @@ BEGIN
      SET status=CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'failed' END,
          next_attempt_at=CASE
            WHEN attempts >= max_attempts THEN next_attempt_at
-           ELSE now() + make_interval(secs => LEAST(900, 30 * power(2, GREATEST(0, attempts-1)))::integer)
+           ELSE now() + make_interval(secs => LEAST(900, 30 * power(2, LEAST(5, GREATEST(0, attempts-1))))::integer)
          END,
          last_error=CASE WHEN p_error_code ~ '^[A-Za-z][A-Za-z0-9_]{0,63}$'
                          THEN p_error_code ELSE 'delivery_error' END,
