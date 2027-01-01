@@ -125,6 +125,11 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'disposable-pg-harness')",
       [tenantId, serviceActorId]
     );
+    const registrationAudit = await admin.query(
+      "SELECT count(*)::int AS count FROM app.audit_events WHERE entity_type='outbox_service_actor' AND entity_id=$1 AND action='outbox_service_actor.registered'",
+      [serviceActorId]
+    );
+    expect(registrationAudit.rows[0].count).toBe(1);
   }, 30000);
 
   afterAll(async () => {
@@ -337,5 +342,12 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
       [tenantId, serviceActorId]
     )).rejects.toMatchObject({ code: "42501" });
+    const audit = await admin.query(
+      "SELECT action FROM app.audit_events WHERE entity_type='outbox_service_actor' AND entity_id=$1 ORDER BY occurred_at",
+      [serviceActorId]
+    );
+    expect(audit.rows.map((row) => row.action)).toEqual([
+      "outbox_service_actor.registered", "outbox_service_actor.revoked"
+    ]);
   });
 });
