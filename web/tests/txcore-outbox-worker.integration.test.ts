@@ -254,7 +254,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-contact-event",
       deliver: async (event) => {
         expect(event.idempotencyKey).toBe(event.id);
-        expect(event.eventType).toBe("contact.created.v1");
+        expect(event.eventType).toBe("contact.created");
       }
     });
     expect(delivered.delivered).toBe(1);
@@ -264,7 +264,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     const key = "outbox-rollback-" + randomUUID();
     const contactId = randomUUID();
     await expect(executeCommand(app, {
-      namespace: "contacts.create.rollback",
+      namespace: "crm.contacts.create.rollback",
       context: producerContext,
       keyId: KEY_ID,
       idempotencyKey: key,
@@ -277,7 +277,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
         await tx.audit({ action: "contact.created", entityType: "contact", entityId: contactId });
         await tx.outbox({
           id: randomUUID(),
-          eventType: "contact.created.v1",
+          eventType: "contact.created",
           payload: { contactId }
         });
         throw new Error("synthetic TX-2 failure");
