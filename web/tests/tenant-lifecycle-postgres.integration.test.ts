@@ -941,6 +941,82 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
   });
 
 
+  it("serializes an in-flight member operation with membership revocation", async () => {
+    const { withTenantSideEffectFence } = await import("@/lib/server/tenant-side-effect-fence");
+    const { runWithWorkspace } = await import("@/lib/server/workspaces/context");
+    const tenantId = randomUUID();
+    const userId = "member-revoke-" + randomUUID();
+    const workspaceId = "ws-member-revoke-" + randomUUID().replaceAll("-", "").slice(0, 20);
+    await pool.query(
+      "INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Member revoke fixture','active','active')",
+      [tenantId]
+    );
+    await pool.query(
+      "INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Member revoke fixture',$2,'free')",
+      [workspaceId, workspaceId]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by,scope_generation_epoch) VALUES ($1,$2,'approved',now(),'member-revoke-fixture',1)",
+      [workspaceId, tenantId]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_memberships (tenant_id,user_id,role,status,version,scope_generation_epoch) VALUES ($1,$2,'member','active',1,1)",
+      [tenantId, userId]
+    );
+    await pool.query(
+      "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'manager')",
+      [workspaceId, userId]
+    );
+
+    let entered!: () => void;
+    let release!: () => void;
+    const enteredFence = new Promise<void>((resolve) => { entered = resolve; });
+    const releaseFence = new Promise<void>((resolve) => { release = resolve; });
+    const context = {
+      userId,
+      role: "manager" as const,
+      tenantId,
+      tenantRole: "member" as const,
+      actorType: "member" as const
+    };
+    const operation = runWithWorkspace(workspaceId, () => withTenantSideEffectFence({
+      tenantId,
+      workspaceId,
+      sideEffect: async () => {
+        entered();
+        await releaseFence;
+      }
+    }), context);
+
+    let revokeSettled = false;
+    try {
+      await enteredFence;
+      const revocation = pool.query(
+        "UPDATE saas_tenant_memberships SET status='revoked',revoked_at=now(),version=version+1 WHERE tenant_id=$1 AND user_id=$2",
+        [tenantId, userId]
+      ).then(() => { revokeSettled = true; });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(revokeSettled).toBe(false);
+
+      release();
+      await expect(operation).resolves.toBeUndefined();
+      await expect(revocation).resolves.toBeDefined();
+      expect(revokeSettled).toBe(true);
+      await expect(runWithWorkspace(workspaceId, () => withTenantSideEffectFence({
+        tenantId,
+        workspaceId,
+        sideEffect: async () => undefined
+      }), context)).rejects.toMatchObject({ code: "forbidden" });
+    } finally {
+      release();
+      await pool.query("DELETE FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2", [tenantId, userId]);
+      await pool.query("DELETE FROM workspace_members WHERE workspace_id=$1 AND user_id=$2", [workspaceId, userId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
+    }
+  });
+
   it("uses the committed control-plane audit ID as the stable lifecycle event identity", async () => {
     const { consumeTenantLifecycleAuditEvent } = await import("@/lib/server/tenant-control-plane");
     const actorUserId = "audit-event-producer-" + randomUUID();
