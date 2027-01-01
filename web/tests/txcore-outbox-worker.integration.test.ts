@@ -476,6 +476,12 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       limit: 1, deliver: async () => { throw new Error("synthetic delivery failure"); }
     });
     expect(first.failed).toBe(1);
+    const backoff = await admin.query(
+      "SELECT extract(epoch FROM next_attempt_at-now())::int AS seconds FROM app.transactional_outbox WHERE id=$1",
+      [eventId]
+    );
+    expect(backoff.rows[0].seconds).toBeGreaterThanOrEqual(25);
+    expect(backoff.rows[0].seconds).toBeLessThanOrEqual(35);
     await admin.query("UPDATE app.transactional_outbox SET next_attempt_at=now()-interval '1 second' WHERE id=$1", [eventId]);
     const second = await deliverOutboxBatch({
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-retry-2",
