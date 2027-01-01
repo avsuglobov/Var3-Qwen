@@ -68,6 +68,13 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM app.users u WHERE u.id = NEW.actor_id AND u.status = 'active') THEN
     RAISE EXCEPTION 'service actor must reference an active app user' USING ERRCODE = '23514';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM app.tenants t
+    JOIN app.tenant_control tc ON tc.tenant_id=t.id
+     WHERE t.id=NEW.tenant_id AND t.status='active' AND tc.status='active'
+  ) THEN
+    RAISE EXCEPTION 'service actor Tenant must be active and control-fenced' USING ERRCODE = '23514';
+  END IF;
   IF EXISTS (SELECT 1 FROM app.tenant_memberships m WHERE m.user_id = NEW.actor_id)
      OR EXISTS (SELECT 1 FROM app.workspace_memberships m WHERE m.user_id = NEW.actor_id) THEN
     RAISE EXCEPTION 'service actor cannot have ordinary tenant/workspace memberships'
