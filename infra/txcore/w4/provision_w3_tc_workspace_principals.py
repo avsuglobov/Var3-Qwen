@@ -58,6 +58,8 @@ def load_manifest(path: Path) -> tuple[list[dict], list[dict]]:
 
     mapping_keys: set[tuple[str, str]] = set()
     target_workspaces: set[str] = set()
+    source_tenants: dict[str, str] = {}
+    target_tenants: dict[str, str] = {}
     for i, row in enumerate(mappings, 1):
         if not isinstance(row, dict):
             raise ValueError(f"mappings[{i}] must be an object")
@@ -77,6 +79,10 @@ def load_manifest(path: Path) -> tuple[list[dict], list[dict]]:
             raise ValueError("duplicate source mapping or target Workspace in manifest")
         mapping_keys.add(key)
         target_workspaces.add(row["target_workspace_id"])
+        prior_target = source_tenants.setdefault(row["source_tenant_id"], row["target_tenant_id"])
+        prior_source = target_tenants.setdefault(row["target_tenant_id"], row["source_tenant_id"])
+        if prior_target != row["target_tenant_id"] or prior_source != row["source_tenant_id"]:
+            raise ValueError("W-3 Tenant ↔ TC Tenant mapping must be one-to-one and consistent across Workspaces")
 
     user_sources: set[str] = set()
     user_targets: set[str] = set()
