@@ -350,12 +350,11 @@ BEGIN
       'email_messages', 'channel_messages'
     ]) AS table_name
   LOOP
+    EXECUTE format('DROP POLICY IF EXISTS worker_workspace_app ON app.%I', r.table_name);
+    EXECUTE format('DROP POLICY IF EXISTS worker_workspace_select ON app.%I', r.table_name);
     EXECUTE format(
-      'DROP POLICY IF EXISTS worker_workspace_app ON app.%I;
-       DROP POLICY IF EXISTS worker_workspace_select ON app.%I;
-       CREATE POLICY worker_workspace_select ON app.%I FOR SELECT TO aiws_app
-         USING (app.fn_worker_scope_allows(tenant_id, workspace_id))',
-      r.table_name, r.table_name, r.table_name
+      'CREATE POLICY worker_workspace_select ON app.%I FOR SELECT TO aiws_app USING (app.fn_worker_scope_allows(tenant_id, workspace_id))',
+      r.table_name
     );
   END LOOP;
 
@@ -368,12 +367,11 @@ BEGIN
       'conversations', 'messages', 'email_messages', 'channel_messages'
     ]) AS table_name
   LOOP
+    EXECUTE format('DROP POLICY IF EXISTS worker_workspace_app ON app.%I', r.table_name);
+    EXECUTE format('DROP POLICY IF EXISTS worker_workspace_insert ON app.%I', r.table_name);
     EXECUTE format(
-      'DROP POLICY IF EXISTS worker_workspace_app ON app.%I;
-       DROP POLICY IF EXISTS worker_workspace_insert ON app.%I;
-       CREATE POLICY worker_workspace_insert ON app.%I FOR INSERT TO aiws_app
-         WITH CHECK (app.fn_worker_scope_allows(tenant_id, workspace_id))',
-      r.table_name, r.table_name, r.table_name
+      'CREATE POLICY worker_workspace_insert ON app.%I FOR INSERT TO aiws_app WITH CHECK (app.fn_worker_scope_allows(tenant_id, workspace_id))',
+      r.table_name
     );
   END LOOP;
 
@@ -385,13 +383,11 @@ BEGIN
       'conversations', 'email_messages', 'channel_messages'
     ]) AS table_name
   LOOP
+    EXECUTE format('DROP POLICY IF EXISTS worker_workspace_app ON app.%I', r.table_name);
+    EXECUTE format('DROP POLICY IF EXISTS worker_workspace_update ON app.%I', r.table_name);
     EXECUTE format(
-      'DROP POLICY IF EXISTS worker_workspace_app ON app.%I;
-       DROP POLICY IF EXISTS worker_workspace_update ON app.%I;
-       CREATE POLICY worker_workspace_update ON app.%I FOR UPDATE TO aiws_app
-         USING (app.fn_worker_scope_allows(tenant_id, workspace_id))
-         WITH CHECK (app.fn_worker_scope_allows(tenant_id, workspace_id))',
-      r.table_name, r.table_name, r.table_name
+      'CREATE POLICY worker_workspace_update ON app.%I FOR UPDATE TO aiws_app USING (app.fn_worker_scope_allows(tenant_id, workspace_id)) WITH CHECK (app.fn_worker_scope_allows(tenant_id, workspace_id))',
+      r.table_name
     );
   END LOOP;
 END
