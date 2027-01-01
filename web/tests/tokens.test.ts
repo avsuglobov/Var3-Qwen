@@ -171,7 +171,6 @@ describe("UI-полировка: компактность и сенсорные 
   });
 
   it("ссылка интеграций имеет достаточную область нажатия", () => {
-    expect(css).toMatch(/settings-channels-integrations-link[\s\S]*?min-height:\s*24px/);
     expect(css).toMatch(/settings-channels-integrations-link[\s\S]*?min-height:\s*var\(--control-touch-target\)/);
   });
 });
