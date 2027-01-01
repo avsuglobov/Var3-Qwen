@@ -259,20 +259,21 @@ jobs:
             echo "AIWS_TAC_ENV=test"
           } >> "$GITHUB_ENV"
 
-      - name: Keyboard, dialog, menu and mobile accessibility regressions
-        if: env.AUDIT_MODE == 'full'
-        working-directory: web
-        run: npm run e2e:a11y
-
       - name: System browser regressions (blocking on PostgreSQL ${{ matrix.postgres }})
         if: env.AUDIT_MODE == 'full'
         working-directory: web
         env:
-          # Run the same system browser suite against this matrix job's isolated PostgreSQL service.
-          # Workspace/data mutations are confined to the disposable DB for this PG major.
+          # Run the system suite against the clean disposable database before the a11y
+          # suite provisions an approved Tenant/Workspace fixture in this same database.
+          # Running it afterwards makes the open-mode demo reset return 503 by design.
           AIWS_DB_DRIVER: postgres
           NODE_ENV: production
         run: npm run e2e:system
+
+      - name: Keyboard, dialog, menu and mobile accessibility regressions
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        run: npm run e2e:a11y
 
       - name: Удалить эфемерный TAC keyring после a11y e2e
         if: ${{ always() && env.AUDIT_MODE == 'full' }}
