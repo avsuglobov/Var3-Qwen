@@ -478,3 +478,15 @@ Exact-SHA CI [#53156870255](https://github.com/avsuglobov/Var3-Qwen/actions/runs
 
 - Changes are confined to the existing SECURITY, DESIGN and CORE branches listed above; no main merge, new branch, PR creation, production change, customer data or payment activation was performed.
 - DESIGN full UI audit is the only remaining requested verification step; it requires manual workflow dispatch. CORE W-4 and the targeted SECURITY TXCORE regression are green on their exact SHAs.
+
+## CORE exact-SHA PG16/PG17 acceptance — 2027-01-01
+
+This update supersedes the earlier CORE pending/NO-GO labels that referred to the pre-identity-bridge baseline. CORE branch `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` at exact SHA `fd4e50c3c4cfff4848c1862f978bd811125dfdde` passed [W-4 TC/TX PostgreSQL acceptance #53157631242](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242):
+- PostgreSQL 16 job [164610800372](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242/job/164610800372): **SUCCESS**.
+- PostgreSQL 17 job [164610800658](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242/job/164610800658): **SUCCESS**.
+
+Both jobs passed typecheck, canonical package/CLI/unit validation, Tenant lifecycle PostgreSQL integration, SaaS schema and AI/commercial acceptance, TC-0101…TC-0108, TC-W4-001…TC-W4-004, and TXCORE/TAC/RLS/W-3 identity bridge tests as `app_login`. The W-3 generation contract fixtures, TC-W4-004 SQL syntax, inbound JSONB parameter typing, ephemeral worker/webhook TAC keyring setup, and PostgreSQL bigint assertions were corrected. The IMAP and Telegram TC command integration test now passes, including atomic Inbox/Lead/Message/Audit/Outbox/cursor assertions, replay/conflict behaviour and TC-backed read assertions.
+
+Detailed evidence: [CORE W-3 → TC identity bridge and TXCORE PG16/PG17 acceptance](reports/CORE-W3-TC-PG16-PG17-ACCEPTANCE-20270101.md).
+
+**Disposition:** the requested PG16/PG17 acceptance gate is **PASS**. This does not mean production is activated: no real customer W-3/TC crosswalks or Workspace principals were provisioned, no production TAC keys were created, no runtime feature flag was enabled, no shared/staging/production migration was run, and no live IMAP/Telegram consumer was switched. Production/customer-data admission remains **NO-GO** pending evidence-backed real Workspace provisioning, deployment-managed key material, TC read-path cutover without dual-write, and separate production rollout/rollback acceptance.
