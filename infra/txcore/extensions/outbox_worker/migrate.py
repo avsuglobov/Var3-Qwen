@@ -65,15 +65,17 @@ def verify_tc_baseline(conn):
     if ids != expected_ids:
         raise ExtensionError(f"TC source baseline must be exactly {expected_ids}; found {ids}")
     rows = conn.execute(
-        "SELECT id, checksum FROM migration.schema_migrations ORDER BY applied_at, id"
+        "SELECT id, name, checksum FROM migration.schema_migrations ORDER BY applied_at, id"
     ).fetchall()
     if [row[0] for row in rows] != expected_ids:
         raise ExtensionError("database must have the complete TC-0101..TC-0108 migration journal")
-    by_id = dict(rows)
+    by_id = {row[0]: (row[1], row[2]) for row in rows}
     for path in files:
-        expected = hashlib.sha256(path.read_bytes()).hexdigest()
-        if by_id.get(path.name[:7]) != expected:
-            raise ExtensionError(f"TC baseline checksum mismatch: {path.name}")
+        migration_id = path.name[:7]
+        expected_name = path.name[8:-4]
+        expected_checksum = hashlib.sha256(path.read_bytes()).hexdigest()
+        if by_id.get(migration_id) != (expected_name, expected_checksum):
+            raise ExtensionError(f"TC baseline name/checksum mismatch: {path.name}")
     required = conn.execute("""
       SELECT
         to_regclass('app.transactional_outbox') IS NOT NULL,
