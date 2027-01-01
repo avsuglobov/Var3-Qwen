@@ -121,16 +121,16 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     // Service identities are separate from app.users and provisioned only
     // through the DBA-only function in this disposable integration cluster.
     await admin.query(
-      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', now() + interval '30 days')",
-      [workerActorId, tenantId, workspaceId]
+      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days')",
+      [workerActorId, tenantId, workspaceId, KEY_ID]
     );
     await admin.query(
-      "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', now() + interval '30 days')",
-      [webhookActorId, tenantId, workspaceId]
+      "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', $4, now() + interval '30 days')",
+      [webhookActorId, tenantId, workspaceId, KEY_ID]
     );
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', now() + interval '30 days')",
-      [inboundWorkerActorId, tenantId, workspaceId]
+      [inboundWorkerActorId, tenantId, workspaceId, KEY_ID]
     );
     await admin.query(
       "INSERT INTO app.leads (tenant_id, workspace_id, name, channel) VALUES ($1, $2, 'Foreign fixture', 'manual')",
@@ -928,7 +928,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   it("authenticates scoped worker/webhook principals, audits their true type, and serializes revocation", async () => {
     const workerContext = {
       actorId: workerActorId, tenantId, workspaceId,
-      scope: "workspace" as const, principal: "worker" as const
+      scope: "workspace" as const, principal: "worker" as const, tacKeyId: KEY_ID
     };
     let enter!: () => void;
     let release!: () => void;
@@ -1004,7 +1004,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       namespace: "w4.integration.webhook",
       context: {
         actorId: webhookActorId, tenantId, workspaceId,
-        scope: "workspace" as const, principal: "webhook" as const
+        scope: "workspace" as const, principal: "webhook" as const, tacKeyId: KEY_ID
       },
       keyId: KEY_ID,
       idempotencyKey: "webhook-audit-type",
@@ -1024,7 +1024,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
     const inboundWorkerGrant = {
       principalId: inboundWorkerActorId, tenantId, workspaceId,
-      principalType: "worker" as const
+      principalType: "worker" as const, tacKeyId: KEY_ID
     };
     const inboundWorkerContext = workerTransactionContextFromTrustedGrant(inboundWorkerGrant);
     const mailEvent = {
@@ -1101,7 +1101,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
     const webhookGrant = {
       principalId: webhookActorId, tenantId, workspaceId,
-      principalType: "webhook" as const
+      principalType: "webhook" as const, tacKeyId: KEY_ID
     };
     const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
