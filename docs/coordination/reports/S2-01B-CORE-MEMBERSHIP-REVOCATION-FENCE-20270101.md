@@ -30,3 +30,8 @@ The Tenant side-effect fence already serialized an in-flight worker operation wi
 - Verify all human protected-operation call sites actually use the transactional fence; a route-level point-in-time check alone is not a substitute.
 - Review worker pollers that currently call `assertTenantSideEffectAllowed` before asynchronous work; identify which effects need durable outbox conversion or a bounded transaction fence.
 - W-3/TC topology, R1–R4, AUDIT-008/009 and customer-data admission remain open / NO-GO.
+
+
+## Follow-up audit — background handlers and external effects
+
+The subsequent source audit and first fix are recorded in [CORE background handlers and external-effects audit](S2-01B-CORE-BACKGROUND-EFFECTS-AUDIT-20270101.md). CORE HEAD is now `fe9941efce223d3061ca45c57a30464509e0227d`: calendar/Telegram per-Workspace scheduler throttling is fixed with regression tests. Broader inbound mutation, SMTP and workflow transaction boundaries remain open; exact-SHA CI #53104392671 was queued, so no new test PASS is claimed.

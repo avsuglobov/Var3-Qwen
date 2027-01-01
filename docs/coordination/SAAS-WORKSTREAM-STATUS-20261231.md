@@ -168,3 +168,12 @@ The design specifies a per-Tenant service-actor registry, ordinary-membership pr
 **Status remains BLOCKED for durable event delivery / IN PROGRESS for design.** No SQL, migration, worker runtime, producer wiring, PG16/PG17 extension tests or Actions runs were added in this milestone. Exact-SHA lifecycle gates on parent `8b18444...` remain green as previously listed, but they do not validate this new design. Detailed Coordination report: [SECURITY durable outbox migration boundary](reports/SECURITY-DURABLE-OUTBOX-MIGRATION-BOUNDARY-20270101.md), Coordination commit [d995030](https://github.com/avsuglobov/Var3-Qwen/commit/d995030a8be8dec41c14c80c324ec230dabb2832).
 
 Next: complete extension design review, implement isolated service-actor/RLS package, build PG16/PG17 negative harness, then worker and one TX-2 producer vertical slice. No production/staging action; PR #180 remains open and unmerged.
+
+
+## CORE background effects audit — 2027-01-01
+
+CORE branch `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` advanced to `fe9941efce223d3061ca45c57a30464509e0227d` ([commit](https://github.com/avsuglobov/Var3-Qwen/commit/fe9941efce223d3061ca45c57a30464509e0227d)). Fixed a cross-Workspace scheduler bug: calendar and Telegram interval timestamps were global, so the first Workspace could suppress every later Workspace. Added Workspace-keyed interval state and unit regressions for independent Workspace throttling and interval boundaries.
+
+A full source audit now covers CalDAV, IMAP, Telegram poll/webhook, generic inbound webhook, event bus/SMTP/outbound webhook, workflow actions, HTTP and CSV/XLSX exports, and backups. Remaining high-priority bypasses: direct mail/Telegram poll route calls bypass scheduler-only assertions; inbound mail/Telegram/webhook mutations and workflow actions are not fenced at their write boundaries; SMTP is point-check-then-send; CalDAV requires durable outbound PUT plus fenced local apply. PostgreSQL webhook/export delivery already uses durable Outbox; retain and extend revoke/lease/replay tests.
+
+Detailed report: [CORE background handlers and external-effects audit](reports/S2-01B-CORE-BACKGROUND-EFFECTS-AUDIT-20270101.md). Exact-SHA CI #53104392671 was queued at report time. PG16/PG17 acceptance is pending; no PASS claim. Customer-data admission remains NO-GO.
