@@ -8,7 +8,8 @@ import { assertUiAuditDatabase, assertUiAuditFileFixture } from "./ui-audit-db-s
 
 const require = createRequire(import.meta.url);
 const ADMIN = { login: "admin", password: "Password123" };
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+// E2E commands run with working-directory=web; this must match system.check.mjs .data paths.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 export async function resetUiAuditFixture() {
   if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
