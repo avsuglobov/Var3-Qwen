@@ -73,3 +73,14 @@ The four work packages are now explicitly named and decomposed into ordered stag
 - **COMMERCIAL-01** — [#179](https://github.com/avsuglobov/Var3-Qwen/issues/179): COM-1 current-state audit; COM-2 tariff matrix; COM-3 entitlement contract; COM-4 AI credits/usage ledger; COM-5 subscription lifecycle; COM-6 SaaS/YooKassa boundary; COM-7 evidence.
 
 These are named workstream roles, not verified GitHub user identities. The tickets do not prove an external agent session has been launched or assigned; progress is recognized only after branch-specific commits and Coordination evidence appear.
+
+
+## DESIGN follow-up — 2027-01-01 (latest fixture failure and correction)
+
+The previous DESIGN rerun [UI audit #53093135262](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53093135262) on `40cfa6a53d4d9ce7880b3561eb31393d0bdacce6` completed visual phases P1a–P5 on both PostgreSQL versions, but both system browser jobs failed at `api/data/demo → 503` (PG16 job `164409064770`, PG17 job `164409064899`). Root cause: the audit reset truncates disposable Workspace/Tenant rows; legacy `system.check.mjs` assumed open/demo mode was sufficient and did not provision the durable Workspace↔Tenant mapping required by the protected demo endpoint.
+
+Correction committed on the existing DESIGN branch: [c169d3c](https://github.com/avsuglobov/Var3-Qwen/commit/c169d3c8279a6e6a063fb5bd9a19a526c2ce273d). The test now reuses the guarded `provisionA11yTenant(BASE)` fixture to create the default Workspace, approved disposable Tenant mapping and seed demo data with an admin cookie, then removes the auth file to preserve the legacy open-mode/auth-migration scenarios. Product authorization remains unchanged.
+
+Exact-SHA CI rerun: [#53095587099](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587099), queued at the time of this update. UI-audit rerun and both PG matrix jobs must be independently verified; no PASS claim. Detailed report: [DESIGN E2E tenant fixture correction](reports/DESIGN_ACCESSIBILITY_E2E_TENANT_FIXTURE_20270101.md).
+
+DESIGN status remains **IN PROGRESS**. Do not close accessibility findings until the rerun completes and artifacts are reviewed for touch targets, responsive clipping and axe violations.
