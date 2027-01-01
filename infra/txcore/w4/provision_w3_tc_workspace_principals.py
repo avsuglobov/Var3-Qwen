@@ -252,9 +252,9 @@ def main() -> int:
                  row["approved_by"], row["approval_ref"]),
             ).fetchone()[0]
             conn.execute(
-                """INSERT INTO app.audit_events
-                     (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
-                   VALUES (NULL,NULL,'system',NULL,'w3_tc_user_mapping.approved',
+                """INSERT INTO app.w3_tc_identity_audit
+                     (actor_type, actor_id, action, entity_type, entity_id, payload)
+                   VALUES ('system',NULL,'w3_tc_user_mapping.approved',
                            'w3_tc_user_mapping',%s,%s::jsonb)""",
                 (mapping_id, json.dumps({"source_user_id": row["source_user_id"],
                                           "target_user_id": row["target_user_id"],
