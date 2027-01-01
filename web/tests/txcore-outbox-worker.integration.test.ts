@@ -383,7 +383,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   it("revocation invalidates in-flight claims, blocks delivery/ACK and remains audited", async () => {
     const eventId = await insertOutbox("test.revoke-in-flight");
     const claimant = await app.connect();
-    let token: string;
+    let token = "";
     try {
       await claimant.query("BEGIN");
       await establish(claimant, workerContext);
