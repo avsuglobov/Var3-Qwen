@@ -108,3 +108,35 @@ The existing signed TAC/HMAC, nonce, backend binding, session clear and pool hyg
 6. Publish exact-SHA workflow evidence and a separate Coordination milestone report.
 
 **Current result:** repository boundary and acceptance contract are now explicit; implementation has not started because no compliant extension migration lifecycle exists in the current W-1 runner.
+
+
+## 9. Implementation milestone — 2027-01-01
+
+**Work branch HEAD:** `a96e33cf3827892f62fb34cae8bcfc6257d79e5d`  
+**Status:** IMPLEMENTED / PG16+PG17 ACCEPTANCE PENDING.
+
+The separately versioned extension has now been implemented on this branch:
+
+- `infra/txcore/extensions/outbox_worker/migrate.py` — independent OX registry, TC-0101…TC-0108 source/journal checksum prerequisite, dedicated advisory lock, independent OX journal, ordered-prefix validation, atomic migration+record, idempotent rerun and fail-closed unknown/gap/checksum handling.
+- `migrations/OX-0001-service-actor-outbox-rls.sql` — service actor registry; active-user and no-existing-membership checks; permanent prohibition on tenant/workspace memberships; one-way active→revoked lifecycle; registration/revocation audit; per-Tenant, Tenant-TAC, NULL-Workspace authorization; active user/Tenant/control-fence checks; outbox-only SELECT RLS; producer INSERT-only RLS; no runtime direct UPDATE/DELETE; column-limited helper grants; SECURITY DEFINER claim/authorize/ACK/fail functions.
+- Revocation atomically invalidates all Tenant in-flight claims and clears their tokens. The worker revalidates the token immediately before calling the external handler. A side effect already started outside PostgreSQL cannot be retroactively cancelled; stable receiver idempotency remains mandatory.
+- `web/lib/server/workers/outbox-worker.ts` — per-Tenant batch worker, fresh TAC for every DB transaction, SKIP LOCKED claim through SQL API, external handler outside the transaction, pre-delivery authorization, token-fenced ACK/fail, bounded retry and dead-letter.
+- `web/lib/server/tx/tm.ts` — optional caller-supplied stable UUID for outbox events, with UUID/type validation.
+- `web/lib/server/tx/commands/create-contact.ts` — first TX-2 producer vertical slice: contact + audit + outbox event with identical stable event/outbox UUID + operation receipt/commit.
+- `web/tests/txcore-outbox-worker.integration.test.ts` — live PostgreSQL tests for active/revoked actors, no-membership registration/insert negatives, cross-Tenant visibility, unrelated business-table denial, registry secrecy, direct UPDATE denial, concurrent SKIP LOCKED claims, stale ACK after lease reclaim, bounded retry/dead-letter, revocation of in-flight claims, audit history, TX-2 commit/replay/rollback.
+- `.github/workflows/ci.yml` — applies OX extension after TC-W4 setup in the existing isolated PG16/PG17 TXCORE matrix, tests the migration runner and its idempotent rerun, then runs the new integration suite.
+
+### Important security refinement
+
+Worker state changes are not direct app-role UPDATEs. Runtime UPDATE on `app.transactional_outbox` is revoked. The existing `aiws_rls_helper` (already the sole BYPASSRLS helper in the TC baseline) receives only the necessary outbox columns and owns the narrow SECURITY DEFINER worker functions. Its additional SELECT grants are column-limited; the existing helper users grant is not broadened. No new LOGIN, manager membership, or BYPASSRLS role was created.
+
+### Acceptance state
+
+The exact branch SHA above has fresh GitHub Actions workflows queued/running, including CI and the W-4 TC/TX PostgreSQL acceptance matrix. No PASS is claimed until both PG16 and PG17 extension jobs complete and their logs are inspected. The CI acceptance includes the existing TC PostgreSQL integration suite plus the new extension suite.
+
+### Remaining limitations
+
+- The worker is a batch execution library with an injected delivery callback. A production scheduler/process lifecycle and concrete SMTP/webhook/workflow adapters are not enabled here.
+- Only the new `contacts.create` TX-2 producer is migrated. Existing legacy `emitEvent` call sites remain outside the durable outbox contract.
+- Service actor provisioning is an administrative operation documented in the extension README; no production identity was created.
+- No staging/production migration or dispatch, customer data, or secret was touched.
