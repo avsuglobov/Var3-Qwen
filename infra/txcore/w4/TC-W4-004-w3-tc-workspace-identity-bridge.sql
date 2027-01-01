@@ -195,6 +195,81 @@ ALTER FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) OWNER TO aiws_r
 REVOKE ALL ON FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) TO aiws_app;
 
+-- An approved identity crosswalk is part of the service authorization
+-- boundary. Revoking the crosswalk blocks new work immediately and serializes
+-- against already-running worker transactions via a row-level share lock.
+CREATE OR REPLACE FUNCTION app.fn_worker_scope_allows(p_tenant uuid, p_workspace uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $
+  SELECT p_tenant IS NOT NULL AND p_workspace IS NOT NULL
+     AND p_tenant = app.fn_session_tenant_id()
+     AND p_workspace = app.fn_session_workspace_id()
+     AND EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
+     AND EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active')
+     AND app.fn_w3_tc_workspace_mapping_exists(p_tenant, p_workspace)
+     AND EXISTS (
+       SELECT 1 FROM app.worker_principals wp
+       JOIN app.actor_context_keys k ON k.key_id=wp.tac_key_id AND k.enabled AND k.retired_at IS NULL
+        WHERE wp.principal_id=app.fn_session_actor_id()
+          AND wp.tenant_id=p_tenant AND wp.workspace_id=p_workspace
+          AND wp.status='active' AND wp.revoked_at IS NULL AND wp.expires_at>now()
+     )
+$;
+ALTER FUNCTION app.fn_worker_scope_allows(uuid, uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_scope_allows(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_worker_scope_allows(uuid, uuid) TO aiws_app;
+
+CREATE OR REPLACE FUNCTION app.fn_worker_assert_active(
+  p_principal uuid, p_tenant uuid, p_workspace uuid
+)
+RETURNS bigint
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $
+DECLARE v_generation bigint; v_mapping uuid;
+BEGIN
+  IF p_principal IS DISTINCT FROM app.fn_session_actor_id()
+     OR p_tenant IS DISTINCT FROM app.fn_session_tenant_id()
+     OR p_workspace IS DISTINCT FROM app.fn_session_workspace_id()
+     OR app.fn_session_scope() IS DISTINCT FROM 'workspace' THEN
+    RAISE EXCEPTION 'worker TAC scope does not match the established session'
+      USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
+     OR NOT EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active') THEN
+    RAISE EXCEPTION 'worker Tenant or Workspace is not active'
+      USING ERRCODE = '42501';
+  END IF;
+  SELECT m.mapping_id INTO v_mapping
+    FROM app.w3_tc_workspace_mappings m
+   WHERE m.target_tenant_id=p_tenant AND m.target_workspace_id=p_workspace
+     AND m.mapping_state='approved'
+   FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'worker W-3 identity mapping is not approved'
+      USING ERRCODE = '42501';
+  END IF;
+  SELECT wp.generation INTO v_generation
+    FROM app.worker_principals wp
+    JOIN app.actor_context_keys k
+      ON k.key_id=wp.tac_key_id AND k.enabled AND k.retired_at IS NULL
+   WHERE wp.principal_id=p_principal AND wp.tenant_id=p_tenant
+     AND wp.workspace_id=p_workspace AND wp.status='active'
+     AND wp.revoked_at IS NULL AND wp.expires_at>now()
+   FOR SHARE OF wp, k;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'worker principal is expired or revoked'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN v_generation;
+END;
+$;
+ALTER FUNCTION app.fn_worker_assert_active(uuid, uuid, uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_assert_active(uuid, uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_worker_assert_active(uuid, uuid, uuid) TO aiws_app;
+
 -- Resolve the authenticated W-3 identity only when BOTH the user and
 -- Workspace crosswalks are approved and the target TC memberships are active.
 -- W-3 authorization must already have succeeded; these parameters are never
