@@ -446,3 +446,35 @@ Exact-SHA CI [#53156870255](https://github.com/avsuglobov/Var3-Qwen/actions/runs
 - Overall CI remained IN_PROGRESS at update time; only the OX/TXCORE PG16/PG17 acceptance scope is marked PASS.
 
 **Status: OX-0003 provisioning/readiness integration — PASS (PG16 + PG17); full PR CI pending.** Runtime remains disabled, no production/staging DB or real service actor was touched, and PR #180 remains unmerged. Detailed report: [SECURITY OX-0003 permission correction and PG16/PG17 acceptance](reports/SECURITY-OX0003-SERVICE-ACTOR-PROVISIONING-READINESS-20270101.md).
+
+
+## Targeted remediation — TXCORE SECURITY, DESIGN UI audit, CORE W-4 — 2027-01-01
+
+### SECURITY — TXCORE outbox journal permission failure fixed and verified
+
+- Root cause: `infra/txcore/extensions/outbox_worker/migrate.py::bootstrap_journal()` revoked `USAGE` on `txcore_extension` and `SELECT` on `txcore_extension.schema_migrations` from `aiws_rls_helper` on every invocation. Once OX-0003 was already recorded, subsequent bootstrap/`--list` calls did not re-run OX-0003, leaving the SECURITY DEFINER readiness function without its journal privileges.
+- Fix in `security/ASYNC-TENANT-ISOLATION-20270101`: bootstrap now reapplies only the required narrow grants to `aiws_rls_helper` after the revokes. It does not grant journal access to runtime or service-admin roles.
+- Regression in `web/tests/txcore-outbox-worker.integration.test.ts`: invoke the extension runner a second time and assert helper schema USAGE + journal SELECT remain available.
+- Branch HEAD: `a538691e4fa175bc9f67997ea5dd1a75d7d92064`.
+- Exact-HEAD CI `53156870255`: SUCCESS; TXCORE cluster isolation passed on PG16 and PG17, including the outbox worker integration test (15/15 each). W-4 TC/TX run `53156870524`: SUCCESS on PG17 (PR matrix policy). W-3.1 `53156870144`: SUCCESS; security drift `53156870384`: SUCCESS.
+- The earlier `permission denied for schema txcore_extension` failure is resolved on this SHA. This does not close AUDIT-008/009 as a whole.
+
+### DESIGN — UI audit failure diagnosed; regression test corrected, re-run still required
+
+- Failed exact prior run `53152543549`: both PG16 and PG17 failed in `web/e2e/system.check.mjs:840` after the API-key disable action, with a 5-second `page.waitForFunction` timeout.
+- The old assertion only waited for the query-backed row attribute; it did not first verify that the PATCH request had returned successfully, so API failure and delayed query refresh were indistinguishable.
+- Fix in `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230`, commit `ec765ed9c33a5bb20882654afea9ae9459a59076`: capture the key ID, await the exact PATCH response, fail with its HTTP status/body on error, then wait for both row `data-enabled=off` and switch `aria-checked=false` with a 15-second bounded wait.
+- No UI-audit run exists on the fixed HEAD. This workflow is manual-dispatch-only for DESIGN and the branch has no PR; available GitHub connection does not expose a workflow-dispatch action. Therefore the diagnosis and code change are recorded, but accessibility acceptance remains UNVERIFIED / OPEN. Manual run: Actions → UI-аудит → branch `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230` → mode `full`.
+- Touch-target, responsive clipping, axe and manual NVDA/VoiceOver findings remain open until the complete audit artifacts are reviewed.
+
+### CORE — current W-4 exact-HEAD acceptance PASS
+
+- The first W-4 run on SHA `591c2005d404ec5967b85697169513d819d95c0e` exposed: (1) untyped JSON parameter `$6` in inbound lead creation (`42P18`); (2) test setup resolving a webhook grant before loading its TAC key; (3) PostgreSQL `bigint` generation returned by node-postgres as string while the test expected a number. The same branch also had test fixture mocks missing required `scopeGenerationEpoch`.
+- Fixes: cast the inbound external ID to `text` in `web/lib/server/tx/commands/inbound.ts`; load only the webhook TAC key before constructing the grant; compare generation as the PostgreSQL bigint string; add `scopeGenerationEpoch` to API/auth fixtures.
+- Latest keyring-isolation follow-up commit: `fd4e50c3c4cfff4848c1862f978bd811125dfdde` (`test(txcore): load only webhook TAC key for mapping revocation test`).
+- Exact-HEAD W-4 run `53157631242`: SUCCESS, PG16 and PG17 both passed. In each matrix job, `tests/txcore-postgres.integration.test.ts` passed 19/19; the additional 8 test files passed 67/67. This is the current CORE W-4 acceptance result.
+
+### Scope and restrictions
+
+- Changes are confined to the existing SECURITY, DESIGN and CORE branches listed above; no main merge, new branch, PR creation, production change, customer data or payment activation was performed.
+- DESIGN full UI audit is the only remaining requested verification step; it requires manual workflow dispatch. CORE W-4 and the targeted SECURITY TXCORE regression are green on their exact SHAs.
