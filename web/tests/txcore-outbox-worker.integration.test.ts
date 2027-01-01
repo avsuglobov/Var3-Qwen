@@ -260,7 +260,24 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
 
       await client.query("BEGIN");
       await client.query("SET LOCAL ROLE aiws_service_actor_admin");
-      const revoked = await client.query(
+      const replay = await client.query(
+        "SELECT app.fn_register_outbox_service_actor($1,$2,'ci-replay') AS changed",
+        [tenantId, actorId]
+      );
+      expect(replay.rows[0].changed).toBe(false);
+      await client.query("SAVEPOINT cross_tenant_reassignment");
+      await expect(client.query(
+        "SELECT app.fn_register_outbox_service_actor($1,$2,'wrong-tenant')",
+        [foreignTenantId, actorId]
+      )).rejects.toMatchObject({ code: "23505" });
+      await client.query("ROLLBACK TO SAVEPOINT cross_tenant_reassignment");
+      await client.query("COMMIT");
+
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE aiws_service_actor_admin");
+      const revoked = await client.query(`SELECT app.fn_revoke_outbox_service_actor($1,$2,'ci-revocation') AS changed`,
+        [tenantId, actorId]
+      );
         "SELECT app.fn_revoke_outbox_service_actor($1,$2,'ci-revocation') AS changed",
         [tenantId, actorId]
       );
