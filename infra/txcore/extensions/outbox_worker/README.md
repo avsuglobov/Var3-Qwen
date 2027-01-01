@@ -10,8 +10,9 @@ TC-0101…TC-0108 W-1 registry and is never applied by the W-1 runner.
   immutable event payload, and token-fenced SQL worker API.
 - migrate.py — independent, checksummed, ordered, atomic migration runner.
 - test_migrate.py — migration registry unit tests.
-- web/lib/server/workers/outbox-worker.ts — worker runtime; claims and
-  transitions only through the SECURITY DEFINER functions.
+- web/lib/server/workers/outbox-worker.ts — batch runtime plus graceful
+  long-running loop; claims and transitions only through the SECURITY DEFINER
+  functions, with AbortSignal propagation to delivery handlers.
 - web/tests/txcore-outbox-worker.integration.test.ts — live PG integration.
 
 ## Apply to a disposable database
@@ -89,9 +90,11 @@ BYPASSRLS role, manager membership, or broad business-table grant is introduced.
 - The event UUID is the outbox primary key and is passed as the receiver
   idempotency key. Delivery is at-least-once, never exactly-once. A callback
   must deduplicate by that stable UUID.
-- External delivery runs outside database transactions. A process crash after
-  the side effect but before ACK can cause replay; receiver deduplication is
-  mandatory.
+- External delivery runs outside database transactions. The worker loop
+  supports idle/error backoff and graceful shutdown: it stops new claims,
+  releases not-yet-dispatched claims for retry, and passes AbortSignal to active
+  handlers. A process crash after the side effect but before ACK can cause replay;
+  receiver deduplication is mandatory.
 
 ## Producer vertical slice
 
