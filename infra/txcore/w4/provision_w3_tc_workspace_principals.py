@@ -65,7 +65,9 @@ def load_manifest(path: Path) -> tuple[list[dict], list[dict]]:
         row["source_tenant_id"] = require_uuid(row.get("source_tenant_id"), f"mappings[{i}].source_tenant_id")
         row["target_tenant_id"] = require_uuid(row.get("target_tenant_id"), f"mappings[{i}].target_tenant_id")
         row["target_workspace_id"] = require_uuid(row.get("target_workspace_id"), f"mappings[{i}].target_workspace_id")
-        row["source_workspace_id"] = require_text(row.get("source_workspace_id"), f"mappings[{i}].source_workspace_id", 128)
+        row["source_workspace_id"] = require_text(row.get("source_workspace_id"), f"mappings[{i}].source_workspace_id", 64)
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", row["source_workspace_id"]):
+            raise ValueError(f"mappings[{i}].source_workspace_id is outside the W-3 worker Workspace ID format")
         if row["source_workspace_id"].casefold() in {"default", "default-workspace"}:
             raise ValueError("default/system Workspace cannot be approved or provisioned")
         epoch = row.get("source_generation_epoch")
@@ -104,7 +106,9 @@ def load_manifest(path: Path) -> tuple[list[dict], list[dict]]:
             raise ValueError(f"principals[{i}] must be an object")
         row["principal_id"] = require_uuid(row.get("principal_id"), f"principals[{i}].principal_id")
         row["source_tenant_id"] = require_uuid(row.get("source_tenant_id"), f"principals[{i}].source_tenant_id")
-        row["source_workspace_id"] = require_text(row.get("source_workspace_id"), f"principals[{i}].source_workspace_id", 128)
+        row["source_workspace_id"] = require_text(row.get("source_workspace_id"), f"principals[{i}].source_workspace_id", 64)
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", row["source_workspace_id"]):
+            raise ValueError(f"principals[{i}].source_workspace_id is outside the W-3 worker Workspace ID format")
         row["target_tenant_id"] = require_uuid(row.get("target_tenant_id"), f"principals[{i}].target_tenant_id")
         row["target_workspace_id"] = require_uuid(row.get("target_workspace_id"), f"principals[{i}].target_workspace_id")
         if (row["source_tenant_id"], row["source_workspace_id"]) not in mapping_keys:
