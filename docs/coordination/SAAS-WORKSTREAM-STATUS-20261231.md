@@ -150,3 +150,8 @@ This refresh supersedes the earlier live recheck above for branch HEADs and work
 3. **CORE:** continue event identity, redelivery and revoke-vs-in-flight race work; preserve the green latest HEAD and require fresh exact-SHA gates for every new commit.
 
 No finding is closed solely because aggregate CI is green. No merge, production rollout, customer-data admission or payment activation is authorized by this status update.
+
+
+### Durable delivery — TAC reuse refinement (2027-01-01)
+
+Further source inspection established that existing `fn_actor_establish()` already permits active `app.users` identities to establish signed Tenant-scope TAC and deliberately does not require membership at establishment. Thus the worker can reuse current HMAC/nonce/backend-bound TAC; no TAC protocol change is needed. The missing authorization boundary is a per-Tenant service-actor registry plus outbox-only RLS policies and structural denial of ordinary tenant/workspace memberships for registered service actors. Worker implementation remains not started; additive migration/harness integration and PG16/PG17 tests remain required. See [TAC reuse and migration boundary report](reports/SECURITY-DURABLE-EVENT-DELIVERY-TAC-REUSE-20270101.md), Coordination commit [10cf649](https://github.com/avsuglobov/Var3-Qwen/commit/10cf64919cc0ce8ce7dd76578cd34a7d167ab17e).
