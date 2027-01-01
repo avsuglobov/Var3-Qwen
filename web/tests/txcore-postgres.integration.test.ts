@@ -129,7 +129,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [webhookActorId, tenantId, workspaceId, KEY_ID]
     );
     await admin.query(
-      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', now() + interval '30 days')",
+      "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days')",
       [inboundWorkerActorId, tenantId, workspaceId, KEY_ID]
     );
     await admin.query(
