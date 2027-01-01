@@ -123,7 +123,12 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
   for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId]] as const) {
     if (typeof value !== "string" || !UUID_RE.test(value)) throw new Error("Trusted service grant " + label + " must be a canonical UUID");
   }
-  if (typeof grant.tacKeyId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(grant.tacKeyId)) throw new Error("Trusted service grant tacKeyId is invalid");
+  const keyPattern = grant.principalType === "worker"
+    ? /^tac-20[0-9]{4}-(dev|test|staging|production)-2[0-9]{3}$/
+    : /^tac-20[0-9]{4}-(dev|test|staging|production)-3[0-9]{3}$/;
+  if (typeof grant.tacKeyId !== "string" || !keyPattern.test(grant.tacKeyId)) {
+    throw new Error("Trusted service grant tacKeyId is outside its reserved TAC key range");
+  }
   return { actorId: grant.principalId, tenantId: grant.tenantId, workspaceId: grant.workspaceId, scope: "workspace", principal: grant.principalType, tacKeyId: grant.tacKeyId };
 }
 
