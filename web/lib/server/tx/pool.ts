@@ -53,6 +53,9 @@ export async function getTransactionPool(): Promise<TxPool> {
       "to_regclass('app.transactional_outbox') AS outbox_table, " +
       "to_regclass('app.worker_principals') AS worker_principals_table, " +
       "to_regclass('app.worker_source_cursors') AS worker_cursor_table, " +
+      "to_regclass('app.contacts_telegram_chat_id_uk') AS telegram_contact_index, " +
+      "to_regprocedure('app.fn_worker_principal_create(uuid,uuid,uuid,text,timestamptz)') AS worker_create_fn, " +
+      "to_regprocedure('app.fn_worker_principal_revoke(uuid)') AS worker_revoke_fn, " +
       "to_regprocedure('app.fn_worker_assert_active(uuid,uuid,uuid)') AS worker_assert_fn, " +
       "to_regprocedure('app.fn_session_actor_type()') AS actor_type_fn, " +
       "session_user AS session_user, " +
@@ -66,6 +69,7 @@ export async function getTransactionPool(): Promise<TxPool> {
       "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='leads' AND policyname='worker_workspace_app' AND 'aiws_app'=ANY(roles)) AS worker_leads_policy, " +
       "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='transactional_inbox' AND policyname='worker_workspace_app' AND 'aiws_app'=ANY(roles)) AS worker_inbox_policy, " +
       "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='worker_source_cursors' AND policyname='worker_workspace_app' AND 'aiws_app'=ANY(roles)) AS worker_cursor_policy, " +
+      "(SELECT count(DISTINCT tablename) = 12 FROM pg_policies WHERE schemaname='app' AND policyname='worker_workspace_app' AND 'aiws_app'=ANY(roles) AND tablename = ANY(ARRAY['operations','operation_receipts','transactional_inbox','transactional_outbox','audit_events','contacts','leads','conversations','messages','email_messages','channel_messages','worker_source_cursors'])) AS worker_policy_set, " +
       "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.operations') AND c.relrowsecurity AND c.relforcerowsecurity) AS operations_rls, " +
       "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.operation_receipts') AND c.relrowsecurity AND c.relforcerowsecurity) AS receipts_rls, " +
       "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.audit_events') AND c.relrowsecurity AND c.relforcerowsecurity) AS audit_rls, " +
@@ -77,7 +81,7 @@ export async function getTransactionPool(): Promise<TxPool> {
     if (Object.values(row).some((value) => value === null || value === undefined)) {
       throw new Error("Transaction Core schema is incomplete; runtime remains unavailable");
     }
-    if (row.safe_login !== true || row.is_app_member !== true || row.not_migrator !== true || row.no_key_read !== true || row.no_worker_principal_read !== true || !row.worker_principals_table || !row.worker_cursor_table || !row.worker_assert_fn || !row.actor_type_fn || row.worker_leads_policy !== true || row.worker_inbox_policy !== true || row.worker_cursor_policy !== true || row.tenant_fence_policy !== true || row.workspace_fence_policy !== true || row.operations_rls !== true || row.receipts_rls !== true || row.audit_rls !== true || row.outbox_rls !== true || row.tenant_control_rls !== true || row.workspace_control_rls !== true || row.session_user === "postgres") {
+    if (row.safe_login !== true || row.is_app_member !== true || row.not_migrator !== true || row.no_key_read !== true || row.no_worker_principal_read !== true || !row.worker_principals_table || !row.worker_cursor_table || !row.telegram_contact_index || !row.worker_create_fn || !row.worker_revoke_fn || !row.worker_assert_fn || !row.actor_type_fn || row.worker_policy_set !== true || row.worker_leads_policy !== true || row.worker_inbox_policy !== true || row.worker_cursor_policy !== true || row.tenant_fence_policy !== true || row.workspace_fence_policy !== true || row.operations_rls !== true || row.receipts_rls !== true || row.audit_rls !== true || row.outbox_rls !== true || row.tenant_control_rls !== true || row.workspace_control_rls !== true || row.session_user === "postgres") {
       throw new Error("Transaction Core pool must use a non-privileged LOGIN member of aiws_app; runtime remains unavailable");
     }
   } finally {
