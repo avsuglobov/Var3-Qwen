@@ -1026,7 +1026,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
     const inboundWorkerGrant = {
       principalId: inboundWorkerActorId, tenantId, workspaceId,
-      principalType: "worker" as const, tacKeyId: SERVICE_SERVICE_KEY_ID
+      principalType: "worker" as const, tacKeyId: SERVICE_KEY_ID
     };
     const inboundWorkerContext = workerTransactionContextFromTrustedGrant(inboundWorkerGrant);
     const mailEvent = {
@@ -1035,7 +1035,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
       fromName: "Mail Customer", toAddress: "sales@example.test",
       subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z"
     };
-    const mail = await executeInboundMailCommand(app, inboundWorkerGrant, SERVICE_SERVICE_KEY_ID, mailEvent);
+    const mail = await executeInboundMailCommand(app, inboundWorkerGrant, SERVICE_KEY_ID, mailEvent);
     expect(mail.kind).toBe("committed");
     if (mail.kind !== "committed") throw new Error("Expected IMAP command to commit");
     expect(mail.result.duplicate).toBe(false);
@@ -1090,7 +1090,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
       updateId: 100, fromUser: "Telegram Customer", username: "tg_customer",
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z"
     };
-    const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, SERVICE_SERVICE_KEY_ID, telegramEvent);
+    const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, SERVICE_KEY_ID, telegramEvent);
     expect(telegram.kind).toBe("committed");
     if (telegram.kind !== "committed") throw new Error("Expected Telegram command to commit");
     expect(telegram.result.duplicate).toBe(false);
@@ -1103,9 +1103,9 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
 
     const webhookGrant = {
       principalId: webhookActorId, tenantId, workspaceId,
-      principalType: "webhook" as const, tacKeyId: SERVICE_SERVICE_KEY_ID
+      principalType: "webhook" as const, tacKeyId: SERVICE_KEY_ID
     };
-    const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, SERVICE_SERVICE_KEY_ID, {
+    const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, SERVICE_KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
       fromUser: "Webhook Customer", username: "webhook_customer",
       text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z"
@@ -1114,7 +1114,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
     const webhookContext = workerTransactionContextFromTrustedGrant(webhookGrant);
     const webhookCursorRead = await executeCommand(app, {
       namespace: "w4.integration.webhook_cursor_read",
-      context: webhookContext, keyId: SERVICE_SERVICE_KEY_ID,
+      context: webhookContext, keyId: SERVICE_KEY_ID,
       idempotencyKey: "webhook-cursor-read",
       payload: { read: true },
       execute: async (tx) => {
@@ -1170,7 +1170,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
     );
     expect(webhookAudit.rows).toEqual([{ actor_type: "webhook" }]);
 
-    const tcRead = await readInboundWorkspaceWithPool(app, inboundWorkerContext, SERVICE_SERVICE_KEY_ID, 100);
+    const tcRead = await readInboundWorkspaceWithPool(app, inboundWorkerContext, SERVICE_KEY_ID, 100);
     expect(tcRead.emails).toHaveLength(2);
     expect(tcRead.telegram).toHaveLength(3);
     expect(tcRead.messages).toHaveLength(5);
