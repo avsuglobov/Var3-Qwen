@@ -52,8 +52,9 @@ def load_manifest(path: Path) -> tuple[list[dict], list[dict]]:
         raise ValueError("unsupported W-3/TC provisioning manifest contract")
     mappings = data.get("mappings")
     principals = data.get("principals")
-    if not isinstance(mappings, list) or not mappings or not isinstance(principals, list) or not principals:
-        raise ValueError("manifest must contain non-empty mappings and principals arrays")
+    users = data.get("users", [])
+    if not isinstance(mappings, list) or not mappings or not isinstance(principals, list) or not principals or not isinstance(users, list):
+        raise ValueError("manifest must contain non-empty mappings/principals arrays and an optional users array")
 
     mapping_keys: set[tuple[str, str]] = set()
     target_workspaces: set[str] = set()
@@ -76,6 +77,20 @@ def load_manifest(path: Path) -> tuple[list[dict], list[dict]]:
             raise ValueError("duplicate source mapping or target Workspace in manifest")
         mapping_keys.add(key)
         target_workspaces.add(row["target_workspace_id"])
+
+    user_sources: set[str] = set()
+    user_targets: set[str] = set()
+    for i, row in enumerate(users, 1):
+        if not isinstance(row, dict):
+            raise ValueError(f"users[{i}] must be an object")
+        row["source_user_id"] = require_text(row.get("source_user_id"), f"users[{i}].source_user_id", 128)
+        row["target_user_id"] = require_uuid(row.get("target_user_id"), f"users[{i}].target_user_id")
+        for field in ("evidence_ref", "approved_by", "approval_ref"):
+            row[field] = require_text(row.get(field), f"users[{i}].{field}")
+        if row["source_user_id"] in user_sources or row["target_user_id"] in user_targets:
+            raise ValueError("duplicate source or target User identity mapping")
+        user_sources.add(row["source_user_id"])
+        user_targets.add(row["target_user_id"])
 
     principal_ids: set[str] = set()
     key_ids: set[str] = set()
@@ -143,6 +158,19 @@ def main() -> int:
                 row["target_tenant_id"], row["target_workspace_id"], "approved"
             ):
                 raise RuntimeError("source Workspace already has a conflicting or non-approved mapping")
+        for row in users:
+            target = conn.execute(
+                "SELECT 1 FROM app.users WHERE id=%s AND status='active'",
+                (row["target_user_id"],),
+            ).fetchone()
+            if not target:
+                raise RuntimeError("target TC user is missing or inactive")
+            existing = conn.execute(
+                "SELECT target_user_id, mapping_state FROM app.w3_tc_user_mappings WHERE source_user_id=%s",
+                (row["source_user_id"],),
+            ).fetchone()
+            if existing and (str(existing[0]), existing[1]) != (row["target_user_id"], "approved"):
+                raise RuntimeError("source User already has a conflicting or non-approved mapping")
         for row in principals:
             key = conn.execute(
                 "SELECT 1 FROM app.actor_context_keys WHERE key_id=%s AND enabled AND retired_at IS NULL",
@@ -155,7 +183,7 @@ def main() -> int:
 
         if args.check_only:
             conn.rollback()
-            print(f"CHECK PASS: {len(mappings)} explicit Workspace mappings; {len(principals)} principal grants; no writes")
+            print(f"CHECK PASS: {len(mappings)} Workspace mappings; {len(users)} User mappings; {len(principals)} principal grants; no writes")
             return 0
 
         for row in mappings:
@@ -197,6 +225,37 @@ def main() -> int:
                              "evidence_ref": row["evidence_ref"], "approved_by": row["approved_by"],
                              "approval_ref": row["approval_ref"]})),
             )
+        for row in users:
+            existing = conn.execute(
+                """SELECT target_user_id, mapping_state, evidence_ref, approved_by, approval_ref
+                     FROM app.w3_tc_user_mappings WHERE source_user_id=%s FOR UPDATE""",
+                (row["source_user_id"],),
+            ).fetchone()
+            expected = (row["target_user_id"], "approved", row["evidence_ref"], row["approved_by"], row["approval_ref"])
+            if existing:
+                actual = (str(existing[0]), existing[1], existing[2], existing[3], existing[4])
+                if actual != expected:
+                    raise RuntimeError("existing User mapping differs from the approved manifest")
+                continue
+            mapping_id = conn.execute(
+                """INSERT INTO app.w3_tc_user_mappings
+                     (source_user_id, target_user_id, mapping_state, mapping_generation,
+                      evidence_ref, approved_by, approval_ref, approved_at)
+                   VALUES (%s,%s,'approved',1,%s,%s,%s,now()) RETURNING mapping_id""",
+                (row["source_user_id"], row["target_user_id"], row["evidence_ref"],
+                 row["approved_by"], row["approval_ref"]),
+            ).fetchone()[0]
+            conn.execute(
+                """INSERT INTO app.audit_events
+                     (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
+                   VALUES (NULL,NULL,'system',NULL,'w3_tc_user_mapping.approved',
+                           'w3_tc_user_mapping',%s,%s::jsonb)""",
+                (mapping_id, json.dumps({"source_user_id": row["source_user_id"],
+                                          "target_user_id": row["target_user_id"],
+                                          "evidence_ref": row["evidence_ref"],
+                                          "approved_by": row["approved_by"],
+                                          "approval_ref": row["approval_ref"]})),
+            )
         for row in principals:
             conn.execute(
                 """SELECT app.fn_worker_principal_create(
@@ -205,7 +264,7 @@ def main() -> int:
                  row["principal_type"], row["tac_key_id"], row["expires_at"],
                  row["evidence_ref"], row["approved_by"], row["approval_ref"]),
             )
-    print(f"PROVISIONED: {len(mappings)} W-3→TC Workspace mappings and {len(principals)} scoped principals")
+    print(f"PROVISIONED: {len(mappings)} Workspace mappings, {len(users)} User mappings and {len(principals)} scoped principals")
     return 0
 
 
