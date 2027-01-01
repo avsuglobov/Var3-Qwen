@@ -80,6 +80,12 @@ def verify_tc_baseline(conn):
       SELECT
         to_regclass('app.transactional_outbox') IS NOT NULL,
         to_regclass('app.actor_sessions') IS NOT NULL,
+        to_regclass('app.users') IS NOT NULL,
+        to_regclass('app.tenants') IS NOT NULL,
+        to_regclass('app.tenant_control') IS NOT NULL,
+        to_regclass('app.tenant_memberships') IS NOT NULL,
+        to_regclass('app.workspace_memberships') IS NOT NULL,
+        to_regclass('app.audit_events') IS NOT NULL,
         to_regprocedure('app.fn_actor_establish(text,text,timestamptz,uuid,uuid,uuid,text,text)') IS NOT NULL,
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname='aiws_app'),
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname='aiws_rls_helper'),
