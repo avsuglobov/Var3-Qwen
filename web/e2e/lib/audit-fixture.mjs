@@ -133,15 +133,15 @@ async function provisionAuditTenant(base, cookie) {
     const separator = pair.indexOf("=");
     if (separator > 0) browserCookies.set(pair.slice(0, separator), pair);
   }
-  return [...browserCookies.values()];
+  return { browserCookies: [...browserCookies.values()], userId, workspaceId };
 }
 
-export async function provisionA11yTenant(base) {
+export async function provisionA11yTenant(base, { includeIdentity = false } = {}) {
   const cookie = await bootstrapAdmin(base);
-  const browserCookies = await provisionAuditTenant(base, cookie);
+  const fixture = await provisionAuditTenant(base, cookie);
   const demo = await fetch(base + "/api/data/demo", { method: "POST", headers: { cookie } });
   if (!demo.ok) throw new Error("a11y demo seed → " + demo.status + " " + (await demo.text()).slice(0, 160));
-  return browserCookies;
+  return includeIdentity ? fixture : fixture.browserCookies;
 }
 
 // Backward-compatible name for the dedicated accessibility suite.
