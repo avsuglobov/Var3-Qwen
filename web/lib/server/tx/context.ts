@@ -75,3 +75,27 @@ export async function resolveTransactionContextFromRequest(req: Request): Promis
   }
   return transactionContextFromTenantAuthorization(resolved);
 }
+
+
+/** Immutable descriptor loaded from trusted server configuration, never request data. */
+export interface TrustedWorkerGrant {
+  principalId: string;
+  tenantId: string;
+  workspaceId: string;
+  principalType: "worker" | "webhook";
+}
+
+export interface WorkerTransactionContext extends VerifiedTacContext {
+  principal: "worker" | "webhook";
+}
+
+/** Build a worker TAC context from a provisioned grant; PostgreSQL revalidates it on every TX. */
+export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGrant): WorkerTransactionContext {
+  if (!grant || (grant.principalType !== "worker" && grant.principalType !== "webhook")) {
+    throw new Error("A provisioned worker or webhook grant is required");
+  }
+  for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId]] as const) {
+    if (typeof value !== "string" || !UUID_RE.test(value)) throw new Error("Trusted service grant " + label + " must be a canonical UUID");
+  }
+  return { actorId: grant.principalId, tenantId: grant.tenantId, workspaceId: grant.workspaceId, scope: "workspace", principal: grant.principalType };
+}
