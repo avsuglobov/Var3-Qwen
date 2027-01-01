@@ -987,6 +987,11 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       payload: { value: "after revoke" }, execute: async () => ({ leadId: randomUUID() })
     })).rejects.toMatchObject({ classification: "security" });
 
+    await expect(admin.query(
+      "UPDATE app.worker_principals SET workspace_id=$1 WHERE principal_id=$2",
+      [otherWorkspaceId, webhookActorId]
+    )).rejects.toMatchObject({ code: "23514" });
+
     const webhookResult = await executeCommand(app, {
       namespace: "w4.integration.webhook",
       context: {
