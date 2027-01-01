@@ -74,7 +74,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'worker-fixture')", [workspaceId, tenantId]);
     try {
       const { resolveActiveTenantWorkerWorkspace } = await import("@/lib/server/tenant-context");
-      await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toEqual({ workspaceId, tenantId });
+      await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toEqual({ workspaceId, tenantId, scopeGenerationEpoch: 1 });
       await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1", [workspaceId]);
       await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
       await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='worker-fixture' WHERE workspace_id=$1", [workspaceId]);
