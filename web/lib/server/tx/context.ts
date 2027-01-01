@@ -143,3 +143,96 @@ export function trustedWorkerGrantFromEnvironment(): TrustedWorkerGrant {
   workerTransactionContextFromTrustedGrant(grant);
   return grant;
 }
+
+
+interface WorkerGrantDescriptor {
+  sourceTenantId: string;
+  sourceWorkspaceId: string;
+  principalId: string;
+  principalType: "worker" | "webhook";
+  tacKeyId: string;
+}
+
+/** Parse deployment-injected per-Workspace grant descriptors; contains no TAC secrets. */
+function workerGrantDescriptors(): WorkerGrantDescriptor[] {
+  const raw = process.env.AIWS_WORKER_GRANTS_JSON;
+  if (!raw) throw new Error("AIWS_WORKER_GRANTS_JSON is not configured");
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw new Error("AIWS_WORKER_GRANTS_JSON is invalid JSON"); }
+  if (!parsed || typeof parsed !== "object" || (parsed as { version?: unknown }).version !== 1 ||
+      !Array.isArray((parsed as { grants?: unknown }).grants)) {
+    throw new Error("AIWS_WORKER_GRANTS_JSON must use version 1 and a grants array");
+  }
+  const grants = (parsed as { grants: unknown[] }).grants.map((item, index): WorkerGrantDescriptor => {
+    if (!item || typeof item !== "object") throw new Error("Invalid worker grant descriptor " + index);
+    const row = item as Record<string, unknown>;
+    const principalType = row.principalType;
+    if (principalType !== "worker" && principalType !== "webhook") throw new Error("Invalid worker principal type");
+    const sourceTenantId = String(row.sourceTenantId ?? "");
+    const sourceWorkspaceId = String(row.sourceWorkspaceId ?? "");
+    const principalId = String(row.principalId ?? "");
+    const tacKeyId = String(row.tacKeyId ?? "");
+    if (![sourceTenantId, principalId].every((value) => UUID_RE.test(value)) ||
+        !sourceWorkspaceId.trim() || sourceWorkspaceId.length > 128 ||
+        ["default", "default-workspace"].includes(sourceWorkspaceId.trim().toLowerCase())) {
+      throw new Error("Invalid source scope or principal UUID in worker grant descriptor");
+    }
+    const keyPattern = principalType === "worker"
+      ? /^tac-[0-9]{6}-inbound-worker-[0-9]+$/
+      : /^tac-[0-9]{6}-inbound-webhook-[0-9]+$/;
+    if (!keyPattern.test(tacKeyId)) throw new Error("Worker grant uses the wrong dedicated TAC key namespace");
+    return { sourceTenantId, sourceWorkspaceId, principalId, principalType, tacKeyId };
+  });
+  const seen = new Set<string>();
+  for (const grant of grants) {
+    const key = grant.sourceTenantId + ":" + grant.sourceWorkspaceId + ":" + grant.principalType;
+    if (seen.has(key)) throw new Error("Duplicate per-Workspace worker grant descriptor");
+    seen.add(key);
+  }
+  return grants;
+}
+
+/**
+ * Resolve a service grant for one currently-authorized W-3 Workspace. The
+ * target TC Tenant/Workspace UUIDs come only from the approved DB crosswalk;
+ * deployment configuration supplies only principal UUID/type and TAC key ID.
+ */
+export async function trustedWorkerGrantForW3Workspace(
+  sourceTenantId: string,
+  sourceWorkspaceId: string,
+  sourceGenerationEpoch: number,
+  principalType: "worker" | "webhook"
+): Promise<TrustedWorkerGrant> {
+  if (!UUID_RE.test(sourceTenantId) || !sourceWorkspaceId || sourceWorkspaceId === "default" ||
+      !Number.isSafeInteger(sourceGenerationEpoch) || sourceGenerationEpoch < 1) {
+    throw new Error("A current approved W-3 Tenant/Workspace scope is required");
+  }
+  const descriptor = workerGrantDescriptors().find((grant) =>
+    grant.sourceTenantId === sourceTenantId &&
+    grant.sourceWorkspaceId === sourceWorkspaceId &&
+    grant.principalType === principalType
+  );
+  if (!descriptor) throw new Error("No dedicated " + principalType + " grant is configured for this W-3 Workspace");
+
+  const pool = await getTransactionPool();
+  const client = await pool.connect();
+  try {
+    const mapped = await client.query(
+      "SELECT tenant_id, workspace_id FROM app.fn_w3_tc_workspace_resolve($1,$2,$3)",
+      [sourceTenantId, sourceWorkspaceId, sourceGenerationEpoch]
+    );
+    const row = mapped.rows[0];
+    if (!row) throw new Error("W-3 Workspace has no approved active TC identity mapping");
+    const grant: TrustedWorkerGrant = {
+      principalId: descriptor.principalId,
+      tenantId: String(row.tenant_id),
+      workspaceId: String(row.workspace_id),
+      principalType: descriptor.principalType,
+      tacKeyId: descriptor.tacKeyId
+    };
+    workerTransactionContextFromTrustedGrant(grant);
+    return grant;
+  } finally {
+    await releaseTacClient(client);
+  }
+}
