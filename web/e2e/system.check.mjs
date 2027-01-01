@@ -24,7 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
-import { provisionA11yTenant, resetUiAuditFixture } from "./lib/audit-fixture.mjs";
+import { provisionA11yTenant, resetUiAuditControlPlane, resetUiAuditFixture } from "./lib/audit-fixture.mjs";
 
 const { check, done } = reporter();
 
@@ -645,9 +645,11 @@ async function main() {
     await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
     const stReset = await fetch(BASE + "/api/auth/status").then((r) => r.json());
     check("этап 18: reset + isolated server restart restores open mode and clears login limiter", stReset.mode === "open" && stReset.unlocked === true);
-    // The stage-18 /api/data/reset intentionally removes Workspace/Tenant control-plane rows.
-    // Recreate the isolated approved Tenant mapping after that destructive scenario so the
-    // later API-key E2E starts from a valid Workspace, while returning the legacy suite to open mode.
+    // Stage 18's first-admin bootstrap has already created a fresh admin Workspace;
+    // earlier fixture workspaces can still exist because /api/data/reset clears business
+    // data, not the SaaS control plane. Reset only the disposable PostgreSQL control-plane
+    // tables before bootstrapping the next isolated admin, avoiding duplicate admin Workspaces.
+    await resetUiAuditControlPlane();
     await provisionA11yTenant(BASE);
     fs.rmSync(".data/secrets.json", { force: true });
 
