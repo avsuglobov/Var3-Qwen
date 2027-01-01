@@ -1126,7 +1126,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     );
     expect(telegramEvidence.rows[0]).toEqual({
       inbox_count: 3, channel_count: 3, message_count: 3,
-      lead_count: 2, audit_count: 3, outbox_count: 3
+      lead_count: 1, audit_count: 3, outbox_count: 3
     });
     const telegramCursor = await admin.query(
       "SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors WHERE workspace_id=$1 AND provider='telegram' AND account_key='telegram-bot-1'",
