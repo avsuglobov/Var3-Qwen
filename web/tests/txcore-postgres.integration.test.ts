@@ -1298,6 +1298,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       principalType: "webhook",
       tacKeyId: WEBHOOK_KEY_ID
     });
+    switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const assertion = issueWorkerTacAssertion(grant, WEBHOOK_KEY_ID);
     await admin.query(
       `UPDATE app.w3_tc_workspace_mappings
