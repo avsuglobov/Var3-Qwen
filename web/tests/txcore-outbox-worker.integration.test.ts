@@ -152,10 +152,14 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       expect((await client.query("SELECT id FROM app.contacts")).rowCount).toBe(0);
       expect((await client.query("SELECT id FROM app.audit_events")).rowCount).toBe(0);
       expect((await client.query("SELECT id FROM app.users")).rows.map((row) => row.id)).toEqual([serviceActorId]);
+      await client.query("SAVEPOINT registry_read_denied");
       await expect(client.query("SELECT * FROM app.outbox_service_actors")).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT registry_read_denied");
+      await client.query("SAVEPOINT outbox_payload_write_denied");
       await expect(client.query(
         "UPDATE app.transactional_outbox SET payload='{}'::jsonb WHERE id=$1", [own]
       )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT outbox_payload_write_denied");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
@@ -330,7 +334,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       await releaseTacClient(client);
     }
     await expect(admin.query(
-      "UPDATE app.tenant_memberships SET status='active' WHERE tenant_id=$1 AND user_id=$2",
+      "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
       [tenantId, serviceActorId]
     )).rejects.toMatchObject({ code: "42501" });
   });
