@@ -372,7 +372,8 @@ CREATE FUNCTION app.fn_worker_principal_create(
 RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $$
+AS $
+DECLARE v_mapping uuid;
 BEGIN
   IF session_user <> 'postgres' THEN
     RAISE EXCEPTION 'worker principal provisioning requires the approved database administrator'
@@ -395,6 +396,18 @@ BEGIN
      OR EXISTS (SELECT 1 FROM app.users WHERE id=p_principal) THEN
     RAISE EXCEPTION 'invalid or unmapped service principal identity, type, or expiry'
       USING ERRCODE = '22023';
+  END IF;
+  SELECT mapping_id INTO v_mapping
+    FROM app.w3_tc_workspace_mappings
+   WHERE target_tenant_id=p_tenant AND target_workspace_id=p_workspace;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'worker principal requires an approved W-3 identity mapping'
+      USING ERRCODE = '42501';
+  END IF;
+  PERFORM pg_advisory_xact_lock_shared(hashtextextended(v_mapping::text, 2));
+  IF NOT EXISTS (SELECT 1 FROM app.w3_tc_workspace_mappings WHERE mapping_id=v_mapping AND mapping_state='approved') THEN
+    RAISE EXCEPTION 'worker principal W-3 identity mapping was revoked'
+      USING ERRCODE = '42501';
   END IF;
   INSERT INTO app.worker_principals
     (principal_id, tenant_id, workspace_id, principal_type, tac_key_id, expires_at)
