@@ -213,6 +213,7 @@ export async function executeInboundMailCommand(
 ): Promise<CommandResult<InboundDomainResult>> {
   const context = workerTransactionContextFromTrustedGrant(grant);
   serviceContext(context);
+  if (context.principal !== "worker") throw new Error("IMAP polling requires a worker principal, not a webhook principal");
   const accountId = required(event.accountId, "IMAP account", MAX_ACCOUNT_KEY);
   const folder = required(event.folder, "IMAP folder", 500);
   const uidValidity = required(event.uidValidity, "IMAP UIDVALIDITY", 64);
@@ -324,6 +325,9 @@ export async function executeInboundTelegramCommand(
 ): Promise<CommandResult<InboundDomainResult>> {
   const context = workerTransactionContextFromTrustedGrant(grant);
   serviceContext(context);
+  if (context.principal === "webhook" && event.updateId !== undefined) {
+    throw new Error("Webhook deliveries cannot advance the Telegram polling cursor");
+  }
   const accountId = required(event.accountId, "Telegram account", MAX_ACCOUNT_KEY);
   const chatId = required(event.chatId, "Telegram chat id", 300);
   const messageId = required(event.messageId, "Telegram message id", MAX_EXTERNAL_ID);
