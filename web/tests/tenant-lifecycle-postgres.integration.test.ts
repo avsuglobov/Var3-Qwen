@@ -832,4 +832,91 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
     }
   });
+
+  it("serializes an in-flight Tenant operation before suspension commits and denies later work", async () => {
+    const { withTenantSideEffectFence } = await import("@/lib/server/tenant-side-effect-fence");
+    const { changeTenantStatus } = await import("@/lib/server/tenant-control-plane");
+    const tenantId = randomUUID();
+    const operatorId = "fence-revoke-operator-" + randomUUID();
+    const workspaceId = "ws-fence-revoke-" + randomUUID().replaceAll("-", "").slice(0, 20);
+    await pool.query(
+      "INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Fence revoke fixture','active','active')",
+      [tenantId]
+    );
+    await pool.query(
+      "INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Fence revoke fixture',$2,'free')",
+      [workspaceId, workspaceId]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'fence-revoke-fixture')",
+      [workspaceId, tenantId]
+    );
+    await pool.query(
+      "INSERT INTO saas_platform_operator_grants (user_id,status,granted_by) VALUES ($1,'active','fence-revoke-test')",
+      [operatorId]
+    );
+
+    let entered!: () => void;
+    let release!: () => void;
+    const enteredFence = new Promise<void>((resolve) => { entered = resolve; });
+    const releaseFence = new Promise<void>((resolve) => { release = resolve; });
+    const operation = withTenantSideEffectFence({
+      tenantId,
+      workspaceId,
+      sideEffect: async (client) => {
+        entered();
+        await releaseFence;
+        await client.query("UPDATE workspaces SET name=name WHERE id=$1", [workspaceId]);
+      }
+    });
+
+    let probe: import("pg").PoolClient | undefined;
+    let revokeSettled = false;
+    try {
+      await enteredFence;
+      probe = await pool.connect();
+      await probe.query("BEGIN");
+      await expect(probe.query(
+        "SELECT id FROM saas_tenants WHERE id=$1 FOR UPDATE NOWAIT",
+        [tenantId]
+      )).rejects.toMatchObject({ code: "55P03" });
+      await probe.query("ROLLBACK");
+
+      const revocation = changeTenantStatus({
+        actorUserId: operatorId,
+        tenantId,
+        status: "suspended"
+      }).then(() => { revokeSettled = true; });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(revokeSettled).toBe(false);
+
+      release();
+      await expect(operation).resolves.toBeUndefined();
+      await expect(revocation).resolves.toBeUndefined();
+      expect(revokeSettled).toBe(true);
+
+      await expect(withTenantSideEffectFence({
+        tenantId,
+        workspaceId,
+        sideEffect: async () => undefined
+      })).rejects.toMatchObject({ code: "forbidden" });
+
+      const state = await pool.query(
+        "SELECT status,generation_epoch FROM saas_tenants WHERE id=$1",
+        [tenantId]
+      );
+      expect(state.rows[0].status).toBe("suspended");
+    } finally {
+      release();
+      if (probe) {
+        await probe.query("ROLLBACK").catch(() => undefined);
+        probe.release();
+      }
+      await pool.query("DELETE FROM saas_platform_operator_grants WHERE user_id=$1", [operatorId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
+    }
+  });
+
 });
