@@ -20,7 +20,7 @@ import type { Pool, PoolClient } from "pg";
  */
 
 /** Версия схемы (для будущих пошаговых миграций). */
-export const PG_SCHEMA_VERSION = 9;
+export const PG_SCHEMA_VERSION = 10;
 
 /**
  * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
@@ -1332,6 +1332,108 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       next_attempt_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+
+    -- Provider delivery inbox and cursors. The unique source key is scoped to a Workspace
+    -- and provider account; receipt + domain writes + cursor advancement must share one tx.
+    CREATE TABLE IF NOT EXISTS inbound_delivery_inbox (
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      provider TEXT NOT NULL CHECK (provider IN ('imap','telegram','webhook')),
+      source_id TEXT NOT NULL CHECK (length(btrim(source_id)) BETWEEN 1 AND 500),
+      delivery_kind TEXT NOT NULL CHECK (delivery_kind IN ('uid','message_id','update_id','message_id_telegram','delivery_id')),
+      payload_sha256 TEXT NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}
+    CREATE TABLE IF NOT EXISTS saas_tenant_lifecycle_inbox (
+      consumer_name TEXT NOT NULL CHECK (length(btrim(consumer_name)) BETWEEN 1 AND 200),
+      event_id TEXT NOT NULL CHECK (length(btrim(event_id)) BETWEEN 1 AND 200),
+      event_type TEXT NOT NULL CHECK (length(btrim(event_type)) BETWEEN 1 AND 200),
+      tenant_id UUID REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      payload_sha256 TEXT NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
+      processed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (consumer_name, event_id),
+      CHECK (processed_at IS NULL OR processed_at >= created_at)
+    );
+    CREATE INDEX IF NOT EXISTS saas_tenant_lifecycle_inbox_tenant_idx
+      ON saas_tenant_lifecycle_inbox (tenant_id, processed_at);
+
+    -- Durable outbound delivery queue. Sensitive fields are AES-GCM ciphertext.
+    CREATE TABLE IF NOT EXISTS outbound_delivery_outbox (
+      id UUID PRIMARY KEY,
+      tenant_id UUID REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
+      kind TEXT NOT NULL CHECK (kind IN ('webhook','export')),
+      idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 200),
+      destination_hash TEXT NOT NULL CHECK (length(destination_hash)=64 AND destination_hash !~ '[^a-f0-9]'),
+      destination_ciphertext TEXT NOT NULL,
+      secret_ciphertext TEXT,
+      secret_hash TEXT CHECK (secret_hash IS NULL OR (length(secret_hash)=64 AND secret_hash !~ '[^a-f0-9]')),
+      payload_hash TEXT NOT NULL CHECK (length(payload_hash)=64 AND payload_hash !~ '[^a-f0-9]'),
+      payload_ciphertext TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','delivered','dead','cancelled')),
+      attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+      max_attempts INTEGER NOT NULL DEFAULT 12 CHECK (max_attempts BETWEEN 1 AND 50),
+      available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      lease_owner TEXT,
+      lease_until TIMESTAMPTZ,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      delivered_at TIMESTAMPTZ,
+      UNIQUE (workspace_id, kind, idempotency_key, destination_hash),
+      FOREIGN KEY (tenant_id, workspace_id) REFERENCES saas_tenant_workspaces (tenant_id, workspace_id) ON DELETE RESTRICT,
+      CHECK ((tenant_id IS NULL) OR workspace_id <> 'default'),
+      CHECK ((status = 'processing' AND lease_owner IS NOT NULL AND lease_until IS NOT NULL) OR (status <> 'processing' AND lease_owner IS NULL AND lease_until IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS outbound_delivery_claim_idx ON outbound_delivery_outbox (available_at, created_at) WHERE status IN ('pending','processing');
+    CREATE INDEX IF NOT EXISTS outbound_delivery_tenant_idx ON outbound_delivery_outbox (tenant_id, workspace_id, status, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS outbound_delivery_single_pending_export_idx ON outbound_delivery_outbox (workspace_id) WHERE kind = 'export' AND status IN ('pending','processing');
+    CREATE TABLE IF NOT EXISTS pg_schema_meta (
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}),
+      received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      processed_at TIMESTAMPTZ,
+      PRIMARY KEY (workspace_id, provider, source_id),
+      CHECK (processed_at IS NULL OR processed_at >= received_at)
+    );
+    CREATE INDEX IF NOT EXISTS inbound_delivery_inbox_pending_idx
+      ON inbound_delivery_inbox (workspace_id, provider, received_at) WHERE processed_at IS NULL;
+
+    CREATE TABLE IF NOT EXISTS inbound_source_cursors (
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      provider TEXT NOT NULL CHECK (provider IN ('imap','telegram','webhook')),
+      account_key TEXT NOT NULL CHECK (length(btrim(account_key)) BETWEEN 1 AND 300),
+      cursor_value JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (workspace_id, provider, account_key)
+    );
+
+    -- Outbound adapters share the existing encrypted, leased delivery state machine.
+    ALTER TABLE outbound_delivery_outbox DROP CONSTRAINT IF EXISTS outbound_delivery_outbox_kind_check;
+    ALTER TABLE outbound_delivery_outbox ADD CONSTRAINT outbound_delivery_outbox_kind_check
+      CHECK (kind IN ('webhook','export','smtp','telegram','caldav'));
 
     -- Transactional inbox for lifecycle consumers. A receipt commits with its DB effects.
     CREATE TABLE IF NOT EXISTS saas_tenant_lifecycle_inbox (
