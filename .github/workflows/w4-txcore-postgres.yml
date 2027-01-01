@@ -5,9 +5,6 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches:
-      - core/CORE-TENANT-ISOLATION-REGRESSION-20261230
   pull_request:
     branches: [main]
     paths:
@@ -49,7 +46,7 @@ on:
       - "infra/saas/w4/W4-004-ai-settlement-idempotency.sql"
       - ".github/workflows/w4-txcore-postgres.yml"
   push:
-    branches: [main]
+    branches: [main, core/CORE-TENANT-ISOLATION-REGRESSION-20261230]
     paths:
       - "infra/txcore/migrations/**"
       - "infra/txcore/migrate.py"
