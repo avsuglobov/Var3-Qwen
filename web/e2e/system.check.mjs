@@ -654,9 +654,8 @@ async function main() {
     // data, not the SaaS control plane. Reset only the disposable PostgreSQL control-plane
     // tables before bootstrapping the next isolated admin, avoiding duplicate admin Workspaces.
     await resetUiAuditControlPlane();
-    await provisionA11yTenant(BASE);
-    const stage18Auth = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".data", "secrets.json"), "utf8"));
-    tenantAdminUserIdForApiKey = stage18Auth.auth?.users?.find((user) => user.login === "admin")?.id;
+    const stage18TenantFixture = await provisionA11yTenant(BASE, { includeIdentity: true });
+    tenantAdminUserIdForApiKey = stage18TenantFixture.userId;
     if (typeof tenantAdminUserIdForApiKey !== "string" || !tenantAdminUserIdForApiKey) {
       throw new Error("этап 18: provisioned Tenant admin ID is missing");
     }
