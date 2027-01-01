@@ -736,4 +736,40 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       [input.consumer, eventId]
     );
   });
+
+  it("serializes concurrent duplicate lifecycle deliveries by consumer and event identity", async () => {
+    const { consumeTenantLifecycleEvent } = await import("@/lib/server/tenant-control-plane");
+    const eventId = "lifecycle-inbox-concurrent-" + randomUUID();
+    const componentKey = "lifecycle-inbox-concurrent-" + randomUUID();
+    const handle = async (client: { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> }) => {
+      await client.query(
+        "INSERT INTO saas_support_status_components (id,component_key,display_name,status) VALUES ($1,$2,$3,'operational')",
+        [randomUUID(), componentKey, "Concurrent lifecycle inbox fixture"]
+      );
+    };
+    const delivery = () => consumeTenantLifecycleEvent({
+      consumer: "integration-test",
+      eventId,
+      eventType: "tenant.lifecycle.concurrent-test",
+      payload: { generation: 3, tenantId: "concurrent-fixture" },
+      handle
+    });
+
+    try {
+      const results = await Promise.all([delivery(), delivery()]);
+      expect(results.filter((result) => result.processed)).toHaveLength(1);
+      expect(results.filter((result) => result.replayed)).toHaveLength(1);
+      const rows = await pool.query(
+        "SELECT count(*)::int AS count FROM saas_support_status_components WHERE component_key=$1",
+        [componentKey]
+      );
+      expect(rows.rows[0].count).toBe(1);
+    } finally {
+      await pool.query("DELETE FROM saas_support_status_components WHERE component_key=$1", [componentKey]);
+      await pool.query(
+        "DELETE FROM saas_tenant_lifecycle_inbox WHERE consumer_name='integration-test' AND event_id=$1",
+        [eventId]
+      );
+    }
+  });
 });
