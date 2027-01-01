@@ -66,6 +66,40 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
+  it("deduplicates concurrent first-Tenant registration for the same account", async () => {
+    const actorUserId = "w4-register-race-" + randomUUID();
+    const attempts = await Promise.all([
+      registerTenant({ actorUserId, name: "Synthetic registration race A" }),
+      registerTenant({ actorUserId, name: "Synthetic registration race B" })
+    ]);
+
+    expect(attempts.map((item) => item.tenantId).filter((id, index, all) => all.indexOf(id) === index)).toHaveLength(1);
+    expect(attempts.map((item) => item.replayed).sort()).toEqual([false, true]);
+    expect(attempts[0].status).toBe("pending");
+    expect(attempts[1].status).toBe("pending");
+
+    const tenants = await pool.query(
+      `SELECT t.id, t.status, tm.role, tm.status AS membership_status
+         FROM saas_tenants t
+         JOIN saas_tenant_memberships tm ON tm.tenant_id = t.id
+        WHERE tm.user_id = $1 AND tm.role = 'tenant_admin'`,
+      [actorUserId]
+    );
+    expect(tenants.rows).toHaveLength(1);
+    expect(tenants.rows[0]).toMatchObject({
+      id: attempts[0].tenantId,
+      status: "pending",
+      role: "tenant_admin",
+      membership_status: "active"
+    });
+
+    const audit = await pool.query(
+      "SELECT action FROM saas_control_plane_audit WHERE tenant_id = $1 AND action = 'tenant.registration.pending'",
+      [attempts[0].tenantId]
+    );
+    expect(audit.rows).toHaveLength(1);
+  });
+
   it("registers, activates exactly once under concurrency, then provisions the first approved Workspace", async () => {
     const tenantAdminId = "w4-greenfield-admin-" + randomUUID();
     const operatorId = "w4-greenfield-operator-" + randomUUID();
