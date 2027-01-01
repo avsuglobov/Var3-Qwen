@@ -133,6 +133,24 @@ const WEBHOOK_KEY_ID = "tac-202701-inbound-webhook-3";
       [workspaceId, tenantId, actorId, foreignWorkspaceId, foreignTenantId, foreignActorId]
     );
 
+    await admin.query(
+      `INSERT INTO app.w3_tc_workspace_mappings
+         (source_tenant_id, source_workspace_id, source_generation_epoch,
+          target_tenant_id, target_workspace_id, mapping_state, mapping_generation,
+          evidence_ref, approved_by, approval_ref, approved_at)
+       VALUES ($1, $2, 1, $1, $3, 'approved', 1, 'synthetic-evidence:w4-bridge',
+               'synthetic-owner', 'synthetic-approval:w4-bridge', now())`,
+      [tenantId, workspaceId, workspaceId]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_user_mappings
+         (source_user_id, target_user_id, mapping_state, mapping_generation,
+          evidence_ref, approved_by, approval_ref, approved_at)
+       VALUES ($1, $2, 'approved', 1, 'synthetic-evidence:w4-user',
+               'synthetic-owner', 'synthetic-approval:w4-user', now())`,
+      [actorId, actorId]
+    );
+
     // Service identities are separate from app.users and provisioned only
     // through the DBA-only function in this disposable integration cluster.
     await admin.query(
@@ -203,6 +221,24 @@ const WEBHOOK_KEY_ID = "tac-202701-inbound-webhook-3";
     expectedTenantGeneration,
     expectedWorkspaceGeneration,
     execute
+  });
+
+  it("resolves W-3 source identities only through approved TC crosswalks and memberships", async () => {
+    const mapped = await app.query(
+      "SELECT actor_id, tenant_id, workspace_id FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      [tenantId, workspaceId, actorId]
+    );
+    expect(mapped.rows).toEqual([{ actor_id: actorId, tenant_id: tenantId, workspace_id: workspaceId }]);
+    const wrongGeneration = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,2,$3)",
+      [tenantId, workspaceId, actorId]
+    );
+    expect(wrongGeneration.rows).toHaveLength(0);
+    const wrongSource = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      [foreignTenantId, workspaceId, actorId]
+    );
+    expect(wrongSource.rows).toHaveLength(0);
   });
 
   it("uses a non-superuser LOGIN in aiws_app and denies TAC secret table access", async () => {
