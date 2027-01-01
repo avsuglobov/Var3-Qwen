@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 
-const workspaceRows = new Map([
+const workspaceRows = vi.hoisted(() => new Map([
   ["aiws-ws:ws-worker-a", JSON.stringify({ id: "ws-worker-a", name: "Worker A", slug: "worker-a", plan: "free", createdAt: "2026-01-01T00:00:00.000Z" })],
   ["aiws-ws:ws-worker-b", JSON.stringify({ id: "ws-worker-b", name: "Worker B", slug: "worker-b", plan: "free", createdAt: "2026-01-02T00:00:00.000Z" })]
-]);
+]));
 
 vi.mock("@/lib/server/store", () => ({
   getServerStore: () => ({
