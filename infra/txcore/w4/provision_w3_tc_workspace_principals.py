@@ -19,8 +19,8 @@ from pathlib import Path
 
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 KEY_RE = {
-    "worker": re.compile(r"^tac-[0-9]{6}-inbound-worker-[0-9]+$"),
-    "webhook": re.compile(r"^tac-[0-9]{6}-inbound-webhook-[0-9]+$"),
+    "worker": re.compile(r"^tac-20[0-9]{4}-(dev|test|staging|production)-2[0-9]{3}$"),
+    "webhook": re.compile(r"^tac-20[0-9]{4}-(dev|test|staging|production)-3[0-9]{3}$"),
 }
 
 
