@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,7 +43,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     actorId: foreignServiceActorId, tenantId: foreignTenantId, workspaceId: null, scope: "tenant"
   };
 
-  async function establish(client: Awaited<ReturnType<Pool["connect"]>>, context: VerifiedTacContext) {
+  async function establish(client: PoolClient, context: VerifiedTacContext) {
     const assertion = issueTacAssertion(context, KEY_ID);
     await client.query(
       "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
