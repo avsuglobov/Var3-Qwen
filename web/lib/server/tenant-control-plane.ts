@@ -357,6 +357,7 @@ export async function provisionTenantWorkspace(input: {
           AND tm.user_id = $2
           AND tm.role = 'tenant_admin'
           AND tm.status = 'active'
+          AND tm.scope_generation_epoch = t.generation_epoch
         WHERE t.id = $1
           AND t.status = 'active'
         FOR UPDATE OF t, tm`,

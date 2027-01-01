@@ -59,12 +59,16 @@ export async function provisionFirstTenantWorkspace(input: {
     const existing = await client.query(
       `SELECT w.id, w.name, w.slug
          FROM saas_tenant_workspaces tw
+         INNER JOIN saas_tenants t
+           ON t.id = tw.tenant_id
+          AND t.status = 'active'
          INNER JOIN workspaces w ON w.id = tw.workspace_id
         WHERE tw.tenant_id = $1
           AND tw.mapping_state = 'approved'
+          AND tw.scope_generation_epoch = t.generation_epoch
           AND tw.workspace_id <> 'default'
         ORDER BY w.created_at, w.id
-        FOR UPDATE OF tw, w`,
+        FOR UPDATE OF tw, t, w`,
       [tenantId]
     );
     if (existing.rows.length > 1) {
