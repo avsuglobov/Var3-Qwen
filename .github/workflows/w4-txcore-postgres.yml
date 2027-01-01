@@ -195,7 +195,7 @@ jobs:
         run: node scripts/provision-postgres-test.mjs
       - name: Apply TC-0101..TC-0108 to isolated TXCORE database
         run: TX_MIGRATE_DSN="$TXCORE_TEST_ADMIN_URL" python infra/txcore/migrate.py
-      - name: Apply TC-W4-001..TC-W4-003 to isolated TXCORE database
+      - name: Apply TC-W4-001..TC-W4-004 to isolated TXCORE database
         run: |
           python - <<'PY'
           import os, psycopg
@@ -205,6 +205,7 @@ jobs:
               "infra/txcore/w4/TC-W4-001-tenant-control-fence-read-policy.sql",
               "infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql",
               "infra/txcore/w4/TC-W4-003-worker-principals.sql",
+              "infra/txcore/w4/TC-W4-004-w3-tc-workspace-identity-bridge.sql",
           ):
               with psycopg.connect(dsn) as conn:
                   conn.execute(Path(path).read_text())
