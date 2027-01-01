@@ -848,7 +848,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     const pendingAck = await admin.query(
       "SELECT status,claim_token FROM app.transactional_outbox WHERE id=$1", [eventId]
     );
-    expect(pendingAck.rows[0].status).toBe("processing");
+    expect(pendingAck.rows[0].status).toBe("delivering");
     expect(pendingAck.rows[0].claim_token).not.toBeNull();
 
     // Simulate lease expiry before restart; the second process receives a new
