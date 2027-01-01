@@ -10,6 +10,9 @@
 -- the principal row, so revoke serializes behind an in-flight TX-2 commit.
 -- The TAC canonical v1 byte contract is unchanged: the signed actor UUID is
 -- resolved to a user OR an active service principal by this DB function.
+-- These Workspace-scoped inbound principals are intentionally distinct from
+-- SECURITY OX-0001's Tenant-scoped Outbox delivery actors. They do not create
+-- app.users rows or Tenant/Workspace memberships and cannot claim/deliver Outbox.
 
 CREATE TABLE app.worker_principals (
   principal_id uuid PRIMARY KEY,
