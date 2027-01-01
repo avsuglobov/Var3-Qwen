@@ -45,6 +45,67 @@ CREATE TABLE app.w3_tc_workspace_mappings (
 CREATE INDEX w3_tc_workspace_mapping_active_idx
   ON app.w3_tc_workspace_mappings(source_tenant_id, source_workspace_id, mapping_state);
 
+CREATE TABLE app.w3_tc_user_mappings (
+  mapping_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  source_user_id text NOT NULL CHECK (char_length(source_user_id) BETWEEN 1 AND 128),
+  target_user_id uuid NOT NULL UNIQUE REFERENCES app.users(id) ON DELETE RESTRICT,
+  mapping_state text NOT NULL DEFAULT 'pending_review'
+    CHECK (mapping_state IN ('pending_review', 'approved', 'revoked')),
+  mapping_generation bigint NOT NULL DEFAULT 1 CHECK (mapping_generation > 0),
+  evidence_ref text,
+  approved_by text,
+  approval_ref text,
+  approved_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz,
+  CONSTRAINT w3_tc_user_source_uk UNIQUE (source_user_id),
+  CONSTRAINT w3_tc_user_mapping_review_ck CHECK (
+    (mapping_state = 'pending_review' AND approved_by IS NULL AND approval_ref IS NULL AND approved_at IS NULL AND revoked_at IS NULL)
+    OR
+    (mapping_state = 'approved' AND evidence_ref IS NOT NULL AND approved_by IS NOT NULL AND approval_ref IS NOT NULL AND approved_at IS NOT NULL AND revoked_at IS NULL)
+    OR
+    (mapping_state = 'revoked' AND evidence_ref IS NOT NULL AND approved_by IS NOT NULL AND approval_ref IS NOT NULL AND approved_at IS NOT NULL AND revoked_at IS NOT NULL)
+  )
+);
+ALTER TABLE app.w3_tc_user_mappings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.w3_tc_user_mappings FORCE ROW LEVEL SECURITY;
+ALTER TABLE app.w3_tc_user_mappings OWNER TO aiws_migrator;
+REVOKE ALL ON app.w3_tc_user_mappings FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
+GRANT SELECT ON app.w3_tc_user_mappings TO aiws_rls_helper;
+
+CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_user_mapping()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = app, pg_temp
+AS $
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'W-3/TC user mappings are retained; revoke instead of delete'
+      USING ERRCODE = '55000';
+  END IF;
+  IF NEW.mapping_id IS DISTINCT FROM OLD.mapping_id
+     OR NEW.source_user_id IS DISTINCT FROM OLD.source_user_id
+     OR NEW.target_user_id IS DISTINCT FROM OLD.target_user_id
+     OR OLD.mapping_state <> 'pending_review'
+     OR NEW.mapping_state NOT IN ('approved', 'revoked')
+     OR NEW.mapping_generation <> OLD.mapping_generation + 1 THEN
+    RAISE EXCEPTION 'user identity mapping is immutable; only pending→approved is permitted'
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.mapping_state = 'approved' AND
+     (NEW.evidence_ref IS NULL OR NEW.approved_by IS NULL OR NEW.approval_ref IS NULL OR NEW.approved_at IS NULL) THEN
+    RAISE EXCEPTION 'approval evidence is required'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE TRIGGER w3_tc_user_mapping_immutable
+  BEFORE UPDATE OR DELETE ON app.w3_tc_user_mappings
+  FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_user_mapping();
+ALTER FUNCTION app.fn_guard_w3_tc_user_mapping() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_user_mapping() FROM PUBLIC;
+
 ALTER TABLE app.w3_tc_workspace_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings OWNER TO aiws_migrator;
@@ -129,6 +190,40 @@ $$;
 ALTER FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_w3_tc_workspace_mapping_exists(uuid, uuid) TO aiws_app;
+
+-- Resolve the authenticated W-3 identity only when BOTH the user and
+-- Workspace crosswalks are approved and the target TC memberships are active.
+-- W-3 authorization must already have succeeded; these parameters are never
+-- sourced from request-body data.
+CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_resolve(
+  p_source_tenant uuid, p_source_workspace text, p_source_generation bigint, p_source_user text
+)
+RETURNS TABLE(actor_id uuid, tenant_id uuid, workspace_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $
+  SELECT um.target_user_id, wm.target_tenant_id, wm.target_workspace_id
+    FROM app.w3_tc_workspace_mappings wm
+    JOIN app.w3_tc_user_mappings um
+      ON um.source_user_id = p_source_user AND um.mapping_state = 'approved'
+    JOIN app.users u ON u.id = um.target_user_id AND u.status = 'active'
+    JOIN app.tenant_memberships tm
+      ON tm.tenant_id = wm.target_tenant_id AND tm.user_id = um.target_user_id AND tm.status = 'active'
+    JOIN app.workspace_memberships wsm
+      ON wsm.workspace_id = wm.target_workspace_id AND wsm.tenant_id = wm.target_tenant_id
+     AND wsm.user_id = um.target_user_id AND wsm.status = 'active'
+    JOIN app.tenant_control tc
+      ON tc.tenant_id = wm.target_tenant_id AND tc.status = 'active'
+    JOIN app.workspace_control wc
+      ON wc.workspace_id = wm.target_workspace_id AND wc.tenant_id = wm.target_tenant_id AND wc.status = 'active'
+   WHERE wm.source_tenant_id = p_source_tenant
+     AND wm.source_workspace_id = p_source_workspace
+     AND wm.source_generation_epoch = p_source_generation
+     AND wm.mapping_state = 'approved'
+$;
+ALTER FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) TO aiws_app;
 
 -- Do not provision inbound workers for a TC Workspace without an approved W-3
 -- source mapping. Replace the function body from W4-003 with this tightened
