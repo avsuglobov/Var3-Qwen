@@ -117,10 +117,10 @@ BEGIN
     INTO v_functions_ok
     FROM pg_proc p
    WHERE p.oid = ANY(ARRAY[
-     to_regprocedure('app.fn_outbox_claim(uuid,text,integer,integer)'),
-     to_regprocedure('app.fn_outbox_authorize_delivery(uuid,uuid,uuid)'),
-     to_regprocedure('app.fn_outbox_ack(uuid,uuid,uuid)'),
-     to_regprocedure('app.fn_outbox_fail(uuid,uuid,uuid,text)')
+     to_regprocedure('app.fn_outbox_claim(uuid,text,integer,integer)')::oid,
+     to_regprocedure('app.fn_outbox_authorize_delivery(uuid,uuid,uuid)')::oid,
+     to_regprocedure('app.fn_outbox_ack(uuid,uuid,uuid)')::oid,
+     to_regprocedure('app.fn_outbox_fail(uuid,uuid,uuid,text)')::oid
    ]);
 
   RETURN
@@ -136,6 +136,9 @@ BEGIN
     AND NOT has_table_privilege(session_user,'app.outbox_service_actors','SELECT')
     AND NOT has_table_privilege(session_user,'app.outbox_service_actors','INSERT')
     AND NOT has_table_privilege(session_user,'app.outbox_service_actors','UPDATE')
+    AND NOT has_table_privilege(session_user,'app.outbox_service_actors','DELETE')
+    AND EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname='aiws_app'
+      AND NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcanlogin)
     AND app.fn_session_actor_id() = p_actor
     AND app.fn_session_scope() = 'tenant'
     AND app.fn_session_workspace_id() IS NULL
