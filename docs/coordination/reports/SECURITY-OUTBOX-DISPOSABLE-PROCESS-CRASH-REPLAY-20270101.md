@@ -31,16 +31,19 @@ The existing `createContactWithOutbox()` TX-2 producer remains the bounded domai
 
 ## Validation
 
-Exact current HEAD `0a04a70d431f5d9f417241f4228f167050f54459`:
+Current SECURITY HEAD: `0a04a70d431f5d9f417241f4228f167050f54459`.
 
-- [W-4 TC/TX acceptance #53160130442](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130442), PG17 job [164618604166](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130442/job/164618604166): SUCCESS.
-- [W-3.1 integration #53160130403](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130403), job [164618604218](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130403/job/164618604218): SUCCESS.
-- [Transactional Core drift-check #53160130487](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130487), job [164618613341](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130487/job/164618613341): SUCCESS.
-- [UI type/lint/unit/build acceptance #53160130420](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130420), job [164618693428](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130420/job/164618693428): TypeScript, ESLint, full Vitest suite, focused workspace tests and color checks SUCCESS; production build was still running at this report timestamp.
-- [Full CI #53160474445](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445): queued. Exact TXCORE matrix jobs: PG16 [164619665620](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665620), PG17 [164619665571](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665571), both queued. These jobs run the OX migration and the live `txcore-outbox-worker.integration.test.ts` on their own disposable database.
-- UI audit #53160130418 and UI W-4 static acceptance #53160130420 were still active; unrelated to the process crash/replay test result.
+Exact-current-HEAD workflows:
+- [Full CI #53160474445](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445): active/queued. The authoritative OX integration jobs are PG16 [164619665620](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665620) and PG17 [164619665571](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665571); both are QUEUED at this report timestamp. These run the OX migration and live `txcore-outbox-worker.integration.test.ts` on their own disposable database.
+- [W-4 TC/TX acceptance #53160474454](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474454), PG17 job [164619665940](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474454/job/164619665940): QUEUED.
+- [W-3.1 integration #53160474467](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474467), job [164619665466](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474467/job/164619665466): IN PROGRESS.
+- [Transactional Core drift-check #53160474659](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474659), job [164619666351](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474659/job/164619666351): IN PROGRESS.
+- [UI type/lint/unit/build acceptance #53160474468](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474468), job [164619665399](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474468/job/164619665399): IN PROGRESS. A prior-SHA run #53160130420 completed TypeScript, ESLint, full Vitest, focused Workspace tests, color checks and production build successfully; it is not substituted for current-HEAD validation.
+- [UI audit #53160474492](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474492), job [164619824045](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474492/job/164619824045): IN PROGRESS.
 
-Do not mark crash/replay PG16/PG17 PASS until the exact-SHA TXCORE matrix jobs finish and their logs show the new process test passing. Earlier OX-0003 PG16/PG17 success on SHA `a538691e...` does not substitute for this new test.
+Prior SHA `bb3f388e...` W-4 TC/TX acceptance, W-3.1 and drift-check passed, but those results are explicitly not counted as exact-current-HEAD acceptance after the test-only actor-order correction. Earlier OX-0003 PG16/PG17 success on SHA `a538691e...` also does not substitute for the new process crash/replay test.
+
+Do not mark crash/replay PG16/PG17 PASS until both exact-current-HEAD TXCORE jobs finish and their logs show the new process test passing.
 
 ## Safety and blockers
 
