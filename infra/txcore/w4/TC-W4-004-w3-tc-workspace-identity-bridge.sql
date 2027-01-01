@@ -90,6 +90,14 @@ ALTER TABLE app.w3_tc_identity_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit OWNER TO aiws_migrator;
 REVOKE ALL ON app.w3_tc_identity_audit FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper;
+CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_append_only()
+RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
+BEGIN RAISE EXCEPTION 'W-3/TC identity audit is append-only' USING ERRCODE='55000'; END;
+$$;
+ALTER FUNCTION app.fn_w3_tc_identity_audit_append_only() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_append_only() FROM PUBLIC;
+CREATE TRIGGER w3_tc_identity_audit_append_only BEFORE UPDATE OR DELETE ON app.w3_tc_identity_audit
+  FOR EACH ROW EXECUTE FUNCTION app.fn_w3_tc_identity_audit_append_only();
 
 CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_user_mapping()
 RETURNS trigger
@@ -98,34 +106,33 @@ SET search_path = app, pg_temp
 AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'W-3/TC user mappings are retained; revoke instead of delete'
-      USING ERRCODE = '55000';
+    RAISE EXCEPTION 'W-3/TC user mappings are retained; revoke instead of delete' USING ERRCODE = '55000';
   END IF;
   IF NEW.mapping_id IS DISTINCT FROM OLD.mapping_id
      OR NEW.source_user_id IS DISTINCT FROM OLD.source_user_id
      OR NEW.target_user_id IS DISTINCT FROM OLD.target_user_id
-     OR NOT (
-       (OLD.mapping_state = 'pending_review' AND NEW.mapping_state = 'approved')
-       OR (OLD.mapping_state = 'approved' AND NEW.mapping_state = 'revoked')
-     )
+     OR NOT ((OLD.mapping_state='pending_review' AND NEW.mapping_state='approved')
+             OR (OLD.mapping_state='approved' AND NEW.mapping_state='revoked'))
      OR NEW.mapping_generation <> OLD.mapping_generation + 1 THEN
-    RAISE EXCEPTION 'user identity mapping is immutable; only pending→approved or approved→revoked is permitted'
-      USING ERRCODE = '23514';
+    RAISE EXCEPTION 'user identity mapping is immutable; only pending→approved or approved→revoked is permitted' USING ERRCODE = '23514';
   END IF;
-  IF NEW.mapping_state IN ('approved', 'revoked') AND
+  IF NEW.mapping_state IN ('approved','revoked') AND
      (NEW.evidence_ref IS NULL OR NEW.approved_by IS NULL OR NEW.approval_ref IS NULL OR NEW.approved_at IS NULL) THEN
-    RAISE EXCEPTION 'approval evidence is required'
-      USING ERRCODE = '23514';
+    RAISE EXCEPTION 'approval evidence is required' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.mapping_state='revoked' THEN
+    INSERT INTO app.w3_tc_identity_audit(actor_type,actor_id,action,entity_type,entity_id,payload)
+    VALUES ('system',NULL,'w3_tc_user_mapping.revoked','w3_tc_user_mapping',NEW.mapping_id,
+      jsonb_build_object('source_user_id',NEW.source_user_id,'target_user_id',NEW.target_user_id,
+                         'evidence_ref',NEW.evidence_ref,'approved_by',NEW.approved_by,'approval_ref',NEW.approval_ref));
   END IF;
   RETURN NEW;
 END;
 $$;
-CREATE TRIGGER w3_tc_user_mapping_immutable
-  BEFORE UPDATE OR DELETE ON app.w3_tc_user_mappings
+CREATE TRIGGER w3_tc_user_mapping_immutable BEFORE UPDATE OR DELETE ON app.w3_tc_user_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_user_mapping();
 ALTER FUNCTION app.fn_guard_w3_tc_user_mapping() OWNER TO aiws_migrator;
 REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_user_mapping() FROM PUBLIC;
-
 ALTER TABLE app.w3_tc_workspace_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings OWNER TO aiws_migrator;
@@ -138,38 +145,36 @@ LANGUAGE plpgsql
 SET search_path = app, pg_temp
 AS $$
 BEGIN
-  IF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'W-3/TC identity mappings are retained; revoke instead of delete'
-      USING ERRCODE = '55000';
-  END IF;
+  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'W-3/TC identity mappings are retained; revoke instead of delete' USING ERRCODE='55000'; END IF;
   IF NEW.mapping_id IS DISTINCT FROM OLD.mapping_id
      OR NEW.source_tenant_id IS DISTINCT FROM OLD.source_tenant_id
      OR NEW.source_workspace_id IS DISTINCT FROM OLD.source_workspace_id
      OR NEW.source_generation_epoch IS DISTINCT FROM OLD.source_generation_epoch
      OR NEW.target_tenant_id IS DISTINCT FROM OLD.target_tenant_id
      OR NEW.target_workspace_id IS DISTINCT FROM OLD.target_workspace_id
-     OR NOT (
-       (OLD.mapping_state = 'pending_review' AND NEW.mapping_state = 'approved')
-       OR (OLD.mapping_state = 'approved' AND NEW.mapping_state = 'revoked')
-     )
+     OR NOT ((OLD.mapping_state='pending_review' AND NEW.mapping_state='approved')
+             OR (OLD.mapping_state='approved' AND NEW.mapping_state='revoked'))
      OR NEW.mapping_generation <> OLD.mapping_generation + 1 THEN
-    RAISE EXCEPTION 'identity mapping is immutable; only pending→approved or approved→revoked is permitted'
-      USING ERRCODE = '23514';
+    RAISE EXCEPTION 'identity mapping is immutable; only pending→approved or approved→revoked is permitted' USING ERRCODE='23514';
   END IF;
-  IF NEW.mapping_state IN ('approved', 'revoked') AND
+  IF NEW.mapping_state IN ('approved','revoked') AND
      (NEW.evidence_ref IS NULL OR NEW.approved_by IS NULL OR NEW.approval_ref IS NULL OR NEW.approved_at IS NULL) THEN
-    RAISE EXCEPTION 'approval evidence is required'
-      USING ERRCODE = '23514';
+    RAISE EXCEPTION 'approval evidence is required' USING ERRCODE='23514';
+  END IF;
+  IF NEW.mapping_state='revoked' THEN
+    INSERT INTO app.audit_events(tenant_id,workspace_id,actor_type,actor_id,action,entity_type,entity_id,payload)
+    VALUES (NEW.target_tenant_id,NEW.target_workspace_id,'system',NULL,'w3_tc_workspace_mapping.revoked',
+      'w3_tc_workspace_mapping',NEW.mapping_id,
+      jsonb_build_object('source_tenant_id',NEW.source_tenant_id,'source_workspace_id',NEW.source_workspace_id,
+                         'evidence_ref',NEW.evidence_ref,'approved_by',NEW.approved_by,'approval_ref',NEW.approval_ref));
   END IF;
   RETURN NEW;
 END;
 $$;
 ALTER FUNCTION app.fn_guard_w3_tc_workspace_mapping() OWNER TO aiws_migrator;
 REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_workspace_mapping() FROM PUBLIC;
-CREATE TRIGGER w3_tc_workspace_mapping_immutable
-  BEFORE UPDATE OR DELETE ON app.w3_tc_workspace_mappings
+CREATE TRIGGER w3_tc_workspace_mapping_immutable BEFORE UPDATE OR DELETE ON app.w3_tc_workspace_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_workspace_mapping();
-
 -- A pending row can be approved exactly once by the database owner. The
 -- deployment/import process must separately validate source W-3 generation.
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_workspace_resolve(
