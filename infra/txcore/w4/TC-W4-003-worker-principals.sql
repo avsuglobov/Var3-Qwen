@@ -203,6 +203,20 @@ ALTER FUNCTION app.fn_session_actor_type() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_session_actor_type() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_session_actor_type() TO aiws_app;
 
+-- Only polling workers may mutate provider cursors. Webhook principals can
+-- ingest a delivery but cannot move long-poll cursors or suppress later events.
+CREATE OR REPLACE FUNCTION app.fn_worker_poll_scope_allows(p_tenant uuid, p_workspace uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $
+  SELECT app.fn_worker_scope_allows(p_tenant, p_workspace)
+     AND app.fn_session_actor_type() = 'worker'
+$;
+ALTER FUNCTION app.fn_worker_poll_scope_allows(uuid, uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_poll_scope_allows(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_worker_poll_scope_allows(uuid, uuid) TO aiws_app;
+
 -- Preserve the exact TAC v1 canonical bytes/signature/nonce/session contract.
 -- Only the trusted identity resolver is widened from active users to active,
 -- exact-scope service principals. The caller cannot choose actor_type.
@@ -316,8 +330,7 @@ BEGIN
        AND c.table_name = ANY (ARRAY[
          'operations', 'operation_receipts', 'transactional_inbox',
          'transactional_outbox', 'audit_events', 'contacts', 'leads',
-         'conversations', 'messages', 'email_messages', 'channel_messages',
-         'worker_source_cursors'
+         'conversations', 'messages', 'email_messages', 'channel_messages'
        ])
      GROUP BY c.table_name
   LOOP
@@ -331,6 +344,12 @@ BEGIN
   END LOOP;
 END
 $worker_policies$;
+
+DROP POLICY IF EXISTS worker_source_cursor_app ON app.worker_source_cursors;
+CREATE POLICY worker_source_cursor_app ON app.worker_source_cursors
+  FOR ALL TO aiws_app
+  USING (app.fn_worker_poll_scope_allows(tenant_id, workspace_id))
+  WITH CHECK (app.fn_worker_poll_scope_allows(tenant_id, workspace_id));
 
 -- Control rows are readable/lockable as TX fencing inputs but never writable.
 DROP POLICY IF EXISTS worker_tenant_control_read ON app.tenant_control;
