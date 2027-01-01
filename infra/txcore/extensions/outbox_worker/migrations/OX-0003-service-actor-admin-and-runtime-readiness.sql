@@ -89,6 +89,32 @@ REVOKE ALL ON FUNCTION app.fn_revoke_outbox_service_actor(uuid,uuid,text)
 GRANT EXECUTE ON FUNCTION app.fn_revoke_outbox_service_actor(uuid,uuid,text)
   TO aiws_service_actor_admin;
 
+-- Keep the private migration journal behind its owner. The runtime-facing
+-- readiness function delegates this exact-manifest comparison to this narrow
+-- helper; neither aiws_app nor aiws_rls_helper receives journal/schema access.
+CREATE OR REPLACE FUNCTION app.fn_outbox_journal_manifest_matches(p_manifest jsonb)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, txcore_extension, pg_temp
+AS $ox3_journal$
+  SELECT count(*) = 3
+     AND bool_and(j.name = CASE j.id
+       WHEN 'OX-0001' THEN 'service-actor-outbox-rls'
+       WHEN 'OX-0002' THEN 'service-actor-membership-race-serialization'
+       WHEN 'OX-0003' THEN 'service-actor-admin-and-runtime-readiness'
+       ELSE '' END)
+     AND bool_and(j.checksum = (p_manifest->>j.id)::char(64))
+     AND (SELECT count(*) = 3 FROM txcore_extension.schema_migrations)
+    FROM txcore_extension.schema_migrations j
+   WHERE j.id IN ('OX-0001','OX-0002','OX-0003');
+$ox3_journal$;
+ALTER FUNCTION app.fn_outbox_journal_manifest_matches(jsonb) OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_outbox_journal_manifest_matches(jsonb)
+  FROM PUBLIC, aiws_app, aiws_operator, aiws_readonly, aiws_grant_admin,
+       aiws_rls_helper;
+GRANT EXECUTE ON FUNCTION app.fn_outbox_journal_manifest_matches(jsonb)
+  TO aiws_rls_helper;
+
 -- Called only after fn_actor_establish() on the same connection. The supplied
 -- manifest is compiled into the worker and compared against the private OX
 -- journal by the existing helper role. The app role receives only this boolean
@@ -119,18 +145,7 @@ BEGIN
     RETURN false;
   END IF;
 
-  SELECT count(*) = 3
-     AND bool_and(j.name = CASE j.id
-       WHEN 'OX-0001' THEN 'service-actor-outbox-rls'
-       WHEN 'OX-0002' THEN 'service-actor-membership-race-serialization'
-       WHEN 'OX-0003' THEN 'service-actor-admin-and-runtime-readiness'
-       ELSE '' END)
-     AND bool_and(j.checksum = (v_manifest->>j.id)::char(64))
-    INTO v_journal_ok
-    FROM txcore_extension.schema_migrations j
-   WHERE j.id IN ('OX-0001','OX-0002','OX-0003');
-  v_journal_ok := v_journal_ok AND
-    (SELECT count(*) = 3 FROM txcore_extension.schema_migrations);
+  v_journal_ok := app.fn_outbox_journal_manifest_matches(v_manifest);
 
   SELECT count(*) = 4
      AND bool_and(pg_get_userbyid(p.proowner) = 'aiws_rls_helper')
