@@ -1281,8 +1281,9 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         WHERE wp.principal_id=$1`,
       [workerActorId]
     );
+    // node-postgres returns PostgreSQL bigint as a decimal string.
     expect(revokedState.rows).toEqual([
-      { status: "revoked", generation: 2, enabled: false, retired_at: expect.anything() }
+      { status: "revoked", generation: "2", enabled: false, retired_at: expect.anything() }
     ]);
     await expect(executeCommand(app, {
       ...revokeFence, idempotencyKey: "worker-command-after-key-revocation",
