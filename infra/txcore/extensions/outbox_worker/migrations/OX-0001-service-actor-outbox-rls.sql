@@ -126,8 +126,27 @@ GRANT SELECT ON app.actor_sessions, app.users, app.tenant_memberships,
   app.workspace_memberships TO aiws_rls_helper;
 GRANT EXECUTE ON FUNCTION app.fn_outbox_service_actor_allows(uuid) TO aiws_app;
 
--- Additional permissive policies are narrowly scoped to the outbox table only.
--- The original tenant/workspace membership policies remain unchanged.
+-- Replace the generic FOR ALL policy on this one table. Ordinary application
+-- actors retain INSERT-only producer authority; only registered service actors
+-- receive SELECT/UPDATE. Support operators receive no outbox rows.
+DROP POLICY IF EXISTS tenant_workspace_app ON app.transactional_outbox;
+DROP POLICY IF EXISTS operator_grant_read ON app.transactional_outbox;
+DROP POLICY IF EXISTS operator_grant_write ON app.transactional_outbox;
+DROP POLICY IF EXISTS outbox_producer_insert ON app.transactional_outbox;
+CREATE POLICY outbox_producer_insert ON app.transactional_outbox
+  FOR INSERT TO aiws_app
+  WITH CHECK (
+    app.fn_actor_is_tenant_member(app.fn_session_actor_id(), tenant_id)
+    AND (
+      (app.fn_session_scope() = 'tenant'
+        AND app.fn_actor_has_tenant_role(app.fn_session_actor_id(), tenant_id, 'manager'))
+      OR
+      (workspace_id = app.fn_session_workspace_id()
+        AND app.fn_actor_is_workspace_member(
+          app.fn_session_actor_id(), workspace_id, tenant_id))
+    )
+  );
+
 DROP POLICY IF EXISTS outbox_service_actor_read ON app.transactional_outbox;
 CREATE POLICY outbox_service_actor_read ON app.transactional_outbox
   FOR SELECT TO aiws_app
