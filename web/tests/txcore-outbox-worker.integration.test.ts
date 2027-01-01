@@ -171,6 +171,10 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     await app?.end();
     await provisioner?.end();
     if (provisionerRole) {
+      const database = await admin?.query("SELECT current_database() AS name").catch(() => null);
+      if (database?.rows[0]?.name) {
+        await admin?.query(`REVOKE CONNECT ON DATABASE ${JSON.stringify(database.rows[0].name)} FROM ${JSON.stringify(provisionerRole)}`).catch(() => undefined);
+      }
       await admin?.query(`REVOKE aiws_service_actor_admin FROM ${JSON.stringify(provisionerRole)}`).catch(() => undefined);
       await admin?.query(`DROP ROLE IF EXISTS ${JSON.stringify(provisionerRole)}`).catch(() => undefined);
     }
