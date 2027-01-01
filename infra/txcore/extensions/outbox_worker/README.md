@@ -17,7 +17,7 @@ TC-0101…TC-0108 W-1 registry and is never applied by the W-1 runner.
 - migrate.py — independent, checksummed, ordered, atomic migration runner.
 - service_actor_admin.py — register/revoke CLI; calls only the OX-0003 API and
   never performs direct registry DML.
-- test_migrate.py — migration registry unit tests.
+- test_migrate.py and test_service_actor_admin.py — migration registry and CLI unit tests.
 - web/lib/server/workers/outbox-worker.ts — batch runtime plus graceful
   long-running loop; claims and transitions only through the SECURITY DEFINER
   functions, with AbortSignal propagation to delivery handlers.
@@ -54,10 +54,9 @@ production.
 1. Provision an active app.users identity through the separately approved
    administrative identity workflow. It must have no tenant or workspace
    membership in any Tenant.
-2. An authorized deployment principal inserts one row into
-   app.outbox_service_actors(tenant_id, actor_id, created_by). The trigger
-   rejects inactive users and any existing membership; registration is audited
-   in app.audit_events.
+2. No application, worker, or operator principal writes the registry directly.
+   Registration and revocation are available only through the narrow OX-0003
+   functions described below; the registry itself remains inaccessible.
 3. A database administrator provisions a separate LOGIN deployment principal
    and grants it membership in the NOLOGIN group `aiws_service_actor_admin`.
    The principal must be non-superuser and NOBYPASSRLS. Grant CONNECT to the
