@@ -75,6 +75,8 @@ BYPASSRLS role, manager membership, or broad business-table grant is introduced.
 - Service-actor revocation, service-user disable, Tenant suspension/closure,
   and Tenant-control deactivation atomically invalidate outstanding claims
   for the affected Tenant, clear tokens and return rows to failed/dead state.
+  Disabling the service user's app.users identity also permanently revokes its
+  registry row (with audit); re-enabling the user does not reactivate the actor.
   The worker checks the claim token and actor/Tenant status again immediately
   before invoking a handler.
   An external side effect already in progress cannot be retroactively cancelled;
