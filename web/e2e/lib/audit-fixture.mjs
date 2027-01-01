@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const ADMIN = { login: "admin", password: "Password123" };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
-export async function resetA11yFixture() {
+export async function resetUiAuditFixture() {
   if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
     throw new Error("UI a11y audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)");
   }
@@ -138,3 +138,6 @@ export async function provisionA11yTenant(base) {
   if (!demo.ok) throw new Error("a11y demo seed → " + demo.status + " " + (await demo.text()).slice(0, 160));
   return browserCookies;
 }
+
+// Backward-compatible name for the dedicated accessibility suite.
+export const resetA11yFixture = resetUiAuditFixture;
