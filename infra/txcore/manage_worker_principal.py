@@ -3,7 +3,7 @@
 
 The DSN is read only from TXCORE_WORKER_ADMIN_DSN; it is never accepted on argv
 or printed. This utility provisions identity metadata only, never TAC secrets.
-Run only against an explicitly approved database after TC-W4-003 deployment.
+Run only against an explicitly approved database after TC-W4-004 and an approved W-3 crosswalk.
 """
 from __future__ import annotations
 
@@ -42,6 +42,9 @@ def main() -> int:
     parser.add_argument("--type", choices=("worker", "webhook"))
     parser.add_argument("--tac-key-id")
     parser.add_argument("--expires-at", type=parse_expiry)
+    parser.add_argument("--evidence-ref")
+    parser.add_argument("--approved-by")
+    parser.add_argument("--approval-ref")
     args = parser.parse_args()
 
     dsn = os.environ.get("TXCORE_WORKER_ADMIN_DSN")
@@ -50,8 +53,8 @@ def main() -> int:
 
     if args.action == "create":
         args.principal_id = args.principal_id or str(uuid.uuid4())
-        if not args.tenant_id or not args.workspace_id or not args.type or not args.tac_key_id:
-            parser.error("create requires --tenant-id, --workspace-id, --type and --tac-key-id")
+        if not args.tenant_id or not args.workspace_id or not args.type or not args.tac_key_id or not args.evidence_ref or not args.approved_by or not args.approval_ref:
+            parser.error("create requires scope, type, TAC key ID and explicit --evidence-ref/--approved-by/--approval-ref")
         expires_at = args.expires_at or (datetime.now(timezone.utc) + timedelta(days=30))
         if expires_at <= datetime.now(timezone.utc):
             parser.error("--expires-at must be in the future")
@@ -66,8 +69,9 @@ def main() -> int:
                 raise RuntimeError("DB session_user must be postgres; refusing non-DBA provisioning")
             if args.action == "create":
                 created = conn.execute(
-                    "SELECT app.fn_worker_principal_create(%s, %s, %s, %s, %s, %s)",
-                    (args.principal_id, args.tenant_id, args.workspace_id, args.type, args.tac_key_id, expires_at),
+                    "SELECT app.fn_worker_principal_create(%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (args.principal_id, args.tenant_id, args.workspace_id, args.type, args.tac_key_id,
+                     expires_at, args.evidence_ref, args.approved_by, args.approval_ref),
                 ).fetchone()[0]
                 print(f"created principal_id={created} type={args.type} "
                       f"tenant_id={args.tenant_id} workspace_id={args.workspace_id} "
