@@ -275,9 +275,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
 
       await client.query("BEGIN");
       await client.query("SET LOCAL ROLE aiws_service_actor_admin");
-      const revoked = await client.query(`SELECT app.fn_revoke_outbox_service_actor($1,$2,'ci-revocation') AS changed`,
-        [tenantId, actorId]
-      );
+      const revoked = await client.query(
         "SELECT app.fn_revoke_outbox_service_actor($1,$2,'ci-revocation') AS changed",
         [tenantId, actorId]
       );
@@ -294,7 +292,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "SELECT status,revoked_by FROM app.outbox_service_actors WHERE tenant_id=$1 AND actor_id=$2",
       [tenantId, actorId]
     );
-    expect(state.rows[0]).toEqual({ status: "revoked", revoked_by: "ci-revocation" });
+    expect(state.rows[0]).toEqual({ status: "revoked", revoked_by: provisionerRole + ":ci-revocation" });
     const audit = await admin.query(
       "SELECT action FROM app.audit_events WHERE entity_type='outbox_service_actor' AND entity_id=$1 ORDER BY occurred_at",
       [actorId]
@@ -332,7 +330,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "SELECT status,revoked_by FROM app.outbox_service_actors WHERE tenant_id=$1 AND actor_id=$2",
       [tenantId, actorId]
     );
-    expect(state.rows[0]).toEqual({ status: "revoked", revoked_by: "ci-cli-revocation" });
+    expect(state.rows[0]).toEqual({ status: "revoked", revoked_by: provisionerRole + ":ci-cli-revocation" });
   });
 
   it("uses the service registry for outbox-only tenant visibility and blocks memberships", async () => {
