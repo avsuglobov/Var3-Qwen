@@ -113,31 +113,112 @@ CREATE TRIGGER outbox_service_actor_audit
   AFTER INSERT OR UPDATE ON app.outbox_service_actors
   FOR EACH ROW EXECUTE FUNCTION app.fn_audit_outbox_service_actor();
 
--- Revocation fences every outstanding claim for this Tenant in the same
--- transaction. A replacement service actor can safely reclaim failed rows.
+-- Any loss of authorization fences outstanding claims in the same transaction.
+-- This is shared by actor revocation, user disable and Tenant/control suspension.
+CREATE OR REPLACE FUNCTION app.fn_invalidate_outbox_tenant_claims(
+  p_tenant uuid, p_reason text
+)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF p_tenant IS NULL OR p_reason !~ '^[a-z][a-z0-9_]{0,63}$' THEN
+    RAISE EXCEPTION 'invalid outbox invalidation parameters' USING ERRCODE = '22023';
+  END IF;
+  UPDATE app.transactional_outbox
+     SET status=CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'failed' END,
+         next_attempt_at=now(),
+         locked_by=NULL, claim_token=NULL, lease_until=NULL,
+         last_error=p_reason
+   WHERE tenant_id=p_tenant AND status='delivering';
+END;
+$$;
+ALTER FUNCTION app.fn_invalidate_outbox_tenant_claims(uuid,text) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_invalidate_outbox_tenant_claims(uuid,text) FROM PUBLIC,
+  aiws_app, aiws_operator, aiws_readonly, aiws_grant_admin;
+
 CREATE OR REPLACE FUNCTION app.fn_invalidate_outbox_claims_on_revoke()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $$
 BEGIN
   IF OLD.status = 'active' AND NEW.status = 'revoked' THEN
-    UPDATE app.transactional_outbox
-       SET status=CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'failed' END,
-           next_attempt_at=now(),
-           locked_by=NULL, claim_token=NULL, lease_until=NULL,
-           last_error='service_actor_revoked'
-     WHERE tenant_id=NEW.tenant_id AND status='delivering';
+    PERFORM app.fn_invalidate_outbox_tenant_claims(NEW.tenant_id,'service_actor_revoked');
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 ALTER FUNCTION app.fn_invalidate_outbox_claims_on_revoke() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_invalidate_outbox_claims_on_revoke() FROM PUBLIC, aiws_app,
   aiws_operator, aiws_readonly, aiws_grant_admin;
 CREATE TRIGGER outbox_service_actor_revoke_claims
   AFTER UPDATE OF status ON app.outbox_service_actors
   FOR EACH ROW EXECUTE FUNCTION app.fn_invalidate_outbox_claims_on_revoke();
+
+CREATE OR REPLACE FUNCTION app.fn_invalidate_outbox_claims_on_user_disable()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+DECLARE r record;
+BEGIN
+  IF OLD.status = 'active' AND NEW.status = 'disabled' THEN
+    FOR r IN
+      SELECT tenant_id FROM app.outbox_service_actors
+       WHERE actor_id=NEW.id AND status='active'
+    LOOP
+      PERFORM app.fn_invalidate_outbox_tenant_claims(r.tenant_id,'service_actor_user_disabled');
+    END LOOP;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+ALTER FUNCTION app.fn_invalidate_outbox_claims_on_user_disable() OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_invalidate_outbox_claims_on_user_disable() FROM PUBLIC, aiws_app,
+  aiws_operator, aiws_readonly, aiws_grant_admin;
+CREATE TRIGGER outbox_service_actor_user_disable
+  AFTER UPDATE OF status ON app.users
+  FOR EACH ROW EXECUTE FUNCTION app.fn_invalidate_outbox_claims_on_user_disable();
+
+CREATE OR REPLACE FUNCTION app.fn_invalidate_outbox_claims_on_tenant_status()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF OLD.status = 'active' AND NEW.status <> 'active' THEN
+    PERFORM app.fn_invalidate_outbox_tenant_claims(NEW.id,'tenant_status_inactive');
+  END IF;
+  RETURN NEW;
+END;
+$$;
+ALTER FUNCTION app.fn_invalidate_outbox_claims_on_tenant_status() OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_invalidate_outbox_claims_on_tenant_status() FROM PUBLIC, aiws_app,
+  aiws_operator, aiws_readonly, aiws_grant_admin;
+CREATE TRIGGER outbox_service_actor_tenant_status
+  AFTER UPDATE OF status ON app.tenants
+  FOR EACH ROW EXECUTE FUNCTION app.fn_invalidate_outbox_claims_on_tenant_status();
+
+CREATE OR REPLACE FUNCTION app.fn_invalidate_outbox_claims_on_tenant_control()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+BEGIN
+  IF OLD.status = 'active' AND NEW.status <> 'active' THEN
+    PERFORM app.fn_invalidate_outbox_tenant_claims(NEW.tenant_id,'tenant_control_inactive');
+  END IF;
+  RETURN NEW;
+END;
+$$;
+ALTER FUNCTION app.fn_invalidate_outbox_claims_on_tenant_control() OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_invalidate_outbox_claims_on_tenant_control() FROM PUBLIC, aiws_app,
+  aiws_operator, aiws_readonly, aiws_grant_admin;
+CREATE TRIGGER outbox_service_actor_tenant_control_status
+  AFTER UPDATE OF status ON app.tenant_control
+  FOR EACH ROW EXECUTE FUNCTION app.fn_invalidate_outbox_claims_on_tenant_control();
 
 -- Membership checks are independent of actor status: a revoked service identity
 -- remains reserved and can never be converted into a human/member principal.
