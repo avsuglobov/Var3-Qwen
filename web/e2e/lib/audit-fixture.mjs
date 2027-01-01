@@ -11,7 +11,7 @@ const ADMIN = { login: "admin", password: "Password123" };
 // E2E commands run with working-directory=web; this must match system.check.mjs .data paths.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
-export async function resetUiAuditFixture() {
+export async function resetUiAuditControlPlane() {
   if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
     throw new Error("UI a11y audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)");
   }
@@ -34,6 +34,10 @@ export async function resetUiAuditFixture() {
   } finally {
     await pool.end();
   }
+}
+
+export async function resetUiAuditFixture() {
+  await resetUiAuditControlPlane();
   // Remove only this workflow run's workspace-local file fixture; reject symlinks/out-of-workspace paths.
   const dataDir = assertUiAuditFileFixture({ root: ROOT, dataDir: path.join(ROOT, ".data") });
   rmSync(dataDir, { force: true, recursive: true });
