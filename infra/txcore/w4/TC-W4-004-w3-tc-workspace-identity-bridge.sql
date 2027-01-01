@@ -230,11 +230,13 @@ REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) F
 GRANT EXECUTE ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) TO aiws_app;
 
 -- Do not provision inbound workers for a TC Workspace without an approved W-3
--- source mapping. Replace the function body from W4-003 with this tightened
--- version; DBA-only and key material still arrives out-of-band.
-CREATE OR REPLACE FUNCTION app.fn_worker_principal_create(
+-- source mapping. Every principal grant also carries explicit approval evidence.
+-- The old six-argument DBA function is removed so it cannot bypass this contract.
+DROP FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz);
+CREATE FUNCTION app.fn_worker_principal_create(
   p_principal uuid, p_tenant uuid, p_workspace uuid,
-  p_type text, p_key_id text, p_expires_at timestamptz
+  p_type text, p_key_id text, p_expires_at timestamptz,
+  p_evidence_ref text, p_approved_by text, p_approval_ref text
 )
 RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER
@@ -248,7 +250,42 @@ BEGIN
   IF p_principal IS NULL OR p_tenant IS NULL OR p_workspace IS NULL
      OR p_type NOT IN ('worker', 'webhook')
      OR p_key_id IS NULL
-     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+$')
+     OR p_evidence_ref IS NULL OR btrim(p_evidence_ref) = ''
+     OR p_approved_by IS NULL OR btrim(p_approved_by) = ''
+     OR p_approval_ref IS NULL OR btrim(p_approval_ref) = ''
+     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+
+     OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
+     OR NOT EXISTS (
+       SELECT 1 FROM app.actor_context_keys k
+        WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL
+     )
+     OR p_expires_at <= now()
+     OR p_expires_at > now() + interval '90 days'
+     OR NOT EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
+     OR NOT EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active')
+     OR NOT app.fn_w3_tc_workspace_mapping_exists(p_tenant, p_workspace)
+     OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
+    RAISE EXCEPTION 'invalid or unmapped service principal identity, type, or expiry'
+      USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO app.worker_principals
+    (principal_id, tenant_id, workspace_id, principal_type, tac_key_id, expires_at)
+  VALUES (p_principal, p_tenant, p_workspace, p_type, p_key_id, p_expires_at);
+  INSERT INTO app.audit_events
+    (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
+  VALUES
+    (p_tenant, p_workspace, 'system', NULL, 'worker_principal.created',
+     'worker_principal', p_principal,
+     jsonb_build_object('principal_type', p_type, 'tac_key_id', p_key_id, 'expires_at', p_expires_at,
+                        'evidence_ref', p_evidence_ref, 'approved_by', p_approved_by,
+                        'approval_ref', p_approval_ref));
+  RETURN p_principal;
+END;
+$$;
+ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz, text, text, text)
+  OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz, text, text, text) FROM PUBLIC, aiws_app;
+)
      OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
      OR NOT EXISTS (
        SELECT 1 FROM app.actor_context_keys k
