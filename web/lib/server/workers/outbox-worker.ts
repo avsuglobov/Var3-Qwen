@@ -10,7 +10,7 @@ export interface OutboxDelivery {
   idempotencyKey: string;
 }
 
-export type OutboxDeliveryHandler = (event: OutboxDelivery) => Promise<void>;
+export type OutboxDeliveryHandler = (event: OutboxDelivery, signal?: AbortSignal) => Promise<void>;
 
 export interface OutboxWorkerOptions {
   pool: TxPool;
@@ -19,6 +19,7 @@ export interface OutboxWorkerOptions {
   workerId: string;
   limit?: number;
   leaseSeconds?: number;
+  signal?: AbortSignal;
   deliver: OutboxDeliveryHandler;
 }
 
@@ -94,7 +95,7 @@ function safeErrorCode(error: unknown): string {
  */
 export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<OutboxWorkerResult> {
   const { limit, leaseSeconds } = validateOptions(options);
-  const { pool, context, keyId, workerId, deliver } = options;
+  const { pool, context, keyId, workerId, deliver, signal } = options;
 
   const claimed = await workerTransaction(pool, context, keyId, async (client) => {
     const result = await client.query(
@@ -120,12 +121,25 @@ export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<
       continue;
     }
     try {
+      if (signal?.aborted) {
+        const released = await workerTransaction(pool, context, keyId, async (client) =>
+          client.query(
+            "SELECT app.fn_outbox_fail($1,$2,$3,$4) AS status",
+            [context.tenantId, row.id, row.claim_token, "worker_shutdown"]
+          )
+        );
+        const status = released.rows[0]?.status;
+        if (status === "dead") result.dead += 1;
+        else if (status === "failed") result.failed += 1;
+        else result.stale += 1;
+        continue;
+      }
       await deliver({
         id: row.id,
         eventType: row.event_type,
         payload: row.payload,
         idempotencyKey: row.id
-      });
+      }, signal);
       const acked = await workerTransaction(pool, context, keyId, async (client) =>
         client.query(
           "SELECT app.fn_outbox_ack($1,$2,$3) AS acked",
@@ -148,4 +162,51 @@ export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<
     }
   }
   return result;
+}
+
+
+export interface OutboxWorkerLoopOptions extends OutboxWorkerOptions {
+  signal: AbortSignal;
+  idlePollMs?: number;
+  errorBackoffMs?: number;
+  onError?: (error: unknown) => void;
+}
+
+function waitForPoll(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
+/**
+ * Long-running worker loop suitable for a dedicated process/scheduler.
+ * Shutdown stops new claims, releases any not-yet-dispatched claim as retryable,
+ * and passes the AbortSignal to handlers already being invoked.
+ */
+export async function runOutboxWorkerLoop(options: OutboxWorkerLoopOptions): Promise<void> {
+  const { signal, idlePollMs = 1_000, errorBackoffMs = 5_000, onError, ...workerOptions } = options;
+  if (!Number.isInteger(idlePollMs) || idlePollMs < 100 || idlePollMs > 60_000) {
+    throw new Error("Outbox idle poll must be 100..60000 ms");
+  }
+  if (!Number.isInteger(errorBackoffMs) || errorBackoffMs < 100 || errorBackoffMs > 60_000) {
+    throw new Error("Outbox error backoff must be 100..60000 ms");
+  }
+
+  while (!signal.aborted) {
+    try {
+      const result = await deliverOutboxBatch({ ...workerOptions, signal });
+      if (result.claimed === 0) await waitForPoll(idlePollMs, signal);
+    } catch (error) {
+      try { onError?.(error); } catch { /* logging must not stop the worker loop */ }
+      if (!signal.aborted) await waitForPoll(errorBackoffMs, signal);
+    }
+  }
 }
