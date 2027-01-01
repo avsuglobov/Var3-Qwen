@@ -113,6 +113,32 @@ CREATE TRIGGER outbox_service_actor_audit
   AFTER INSERT OR UPDATE ON app.outbox_service_actors
   FOR EACH ROW EXECUTE FUNCTION app.fn_audit_outbox_service_actor();
 
+-- Revocation fences every outstanding claim for this Tenant in the same
+-- transaction. A replacement service actor can safely reclaim failed rows.
+CREATE OR REPLACE FUNCTION app.fn_invalidate_outbox_claims_on_revoke()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $
+BEGIN
+  IF OLD.status = 'active' AND NEW.status = 'revoked' THEN
+    UPDATE app.transactional_outbox
+       SET status=CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'failed' END,
+           next_attempt_at=now(),
+           locked_by=NULL, claim_token=NULL, lease_until=NULL,
+           last_error='service_actor_revoked'
+     WHERE tenant_id=NEW.tenant_id AND status='delivering';
+  END IF;
+  RETURN NEW;
+END;
+$;
+ALTER FUNCTION app.fn_invalidate_outbox_claims_on_revoke() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_invalidate_outbox_claims_on_revoke() FROM PUBLIC, aiws_app,
+  aiws_operator, aiws_readonly, aiws_grant_admin;
+CREATE TRIGGER outbox_service_actor_revoke_claims
+  AFTER UPDATE OF status ON app.outbox_service_actors
+  FOR EACH ROW EXECUTE FUNCTION app.fn_invalidate_outbox_claims_on_revoke();
+
 -- Membership checks are independent of actor status: a revoked service identity
 -- remains reserved and can never be converted into a human/member principal.
 CREATE OR REPLACE FUNCTION app.fn_reject_service_actor_membership()
@@ -260,6 +286,23 @@ $$;
 ALTER FUNCTION app.fn_outbox_claim(uuid,text,integer,integer) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_outbox_claim(uuid,text,integer,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_outbox_claim(uuid,text,integer,integer) TO aiws_app;
+
+CREATE OR REPLACE FUNCTION app.fn_outbox_authorize_delivery(
+  p_tenant uuid, p_event uuid, p_token uuid
+)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $
+  SELECT app.fn_outbox_service_actor_allows(p_tenant) AND EXISTS (
+    SELECT 1 FROM app.transactional_outbox o
+     WHERE o.id=p_event AND o.tenant_id=p_tenant
+       AND o.status='delivering' AND o.claim_token=p_token
+  )
+$;
+ALTER FUNCTION app.fn_outbox_authorize_delivery(uuid,uuid,uuid) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_outbox_authorize_delivery(uuid,uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_outbox_authorize_delivery(uuid,uuid,uuid) TO aiws_app;
 
 CREATE OR REPLACE FUNCTION app.fn_outbox_ack(p_tenant uuid, p_event uuid, p_token uuid)
 RETURNS boolean
