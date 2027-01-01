@@ -1144,7 +1144,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       "SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors WHERE workspace_id=$1 AND provider='imap' AND account_key='imap-account-1:INBOX'",
       [workspaceId]
     );
-    expect(mailCursor.rows).toEqual([{ cursor_epoch: "77", cursor_order: 10 }]);
+    expect(mailCursor.rows).toEqual([{ cursor_epoch: "77", cursor_order: "10" }]);
 
     const telegramEvent = {
       accountId: "telegram-bot-1", chatId: "chat-900", messageId: "1",
@@ -1226,7 +1226,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       "SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors WHERE workspace_id=$1 AND provider='telegram' AND account_key='telegram-bot-1'",
       [workspaceId]
     );
-    expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram", cursor_order: 100 }]);
+    expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram", cursor_order: "100" }]);
     const webhookAudit = await admin.query(
       "SELECT actor_type FROM app.audit_events WHERE action='channel.telegram.ingested' AND entity_id=$1",
       [webhookTelegram.kind === "committed" ? webhookTelegram.result.providerMessageId : null]
