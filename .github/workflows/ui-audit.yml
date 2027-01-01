@@ -60,7 +60,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }})
+    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }}, PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
