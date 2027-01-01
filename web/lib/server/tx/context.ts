@@ -83,10 +83,12 @@ export interface TrustedWorkerGrant {
   tenantId: string;
   workspaceId: string;
   principalType: "worker" | "webhook";
+  tacKeyId: string;
 }
 
 export interface WorkerTransactionContext extends VerifiedTacContext {
   principal: "worker" | "webhook";
+  tacKeyId: string;
 }
 
 /** Build a worker TAC context from a provisioned grant; PostgreSQL revalidates it on every TX. */
@@ -97,7 +99,8 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
   for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId]] as const) {
     if (typeof value !== "string" || !UUID_RE.test(value)) throw new Error("Trusted service grant " + label + " must be a canonical UUID");
   }
-  return { actorId: grant.principalId, tenantId: grant.tenantId, workspaceId: grant.workspaceId, scope: "workspace", principal: grant.principalType };
+  if (typeof grant.tacKeyId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(grant.tacKeyId)) throw new Error("Trusted service grant tacKeyId is invalid");
+  return { actorId: grant.principalId, tenantId: grant.tenantId, workspaceId: grant.workspaceId, scope: "workspace", principal: grant.principalType, tacKeyId: grant.tacKeyId };
 }
 
 /** Read one immutable grant injected by the deployment secret/configuration manager. */
@@ -110,7 +113,8 @@ export function trustedWorkerGrantFromEnvironment(): TrustedWorkerGrant {
     principalId: process.env.AIWS_WORKER_PRINCIPAL_ID ?? "",
     tenantId: process.env.AIWS_WORKER_TENANT_ID ?? "",
     workspaceId: process.env.AIWS_WORKER_WORKSPACE_ID ?? "",
-    principalType
+    principalType,
+    tacKeyId: process.env.AIWS_WORKER_TAC_KEY_ID ?? ""
   };
   workerTransactionContextFromTrustedGrant(grant);
   return grant;
