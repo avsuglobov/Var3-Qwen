@@ -29,6 +29,8 @@ REVOKE ALL ON app.outbox_service_actors FROM PUBLIC, aiws_app, aiws_operator,
   aiws_readonly, aiws_grant_admin;
 GRANT SELECT (tenant_id, actor_id, status, revoked_at)
   ON app.outbox_service_actors TO aiws_rls_helper;
+GRANT UPDATE (status, revoked_at, revoked_by)
+  ON app.outbox_service_actors TO aiws_rls_helper;
 
 -- Registry entries are permanent identities: revocation does not make an actor
 -- eligible for ordinary memberships again. Registration is allowed only for an
@@ -162,15 +164,13 @@ RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
 AS $$
-DECLARE r record;
 BEGIN
   IF OLD.status = 'active' AND NEW.status = 'disabled' THEN
-    FOR r IN
-      SELECT tenant_id FROM app.outbox_service_actors
-       WHERE actor_id=NEW.id AND status='active'
-    LOOP
-      PERFORM app.fn_invalidate_outbox_tenant_claims(r.tenant_id,'service_actor_user_disabled');
-    END LOOP;
+    -- Disabling the identity permanently revokes its service registration;
+    -- registry triggers audit the revocation and invalidate all live claims.
+    UPDATE app.outbox_service_actors
+       SET status='revoked', revoked_at=statement_timestamp(), revoked_by='user_disabled'
+     WHERE actor_id=NEW.id AND status='active';
   END IF;
   RETURN NEW;
 END;
