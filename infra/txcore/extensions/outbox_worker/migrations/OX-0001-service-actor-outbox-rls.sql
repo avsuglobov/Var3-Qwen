@@ -27,7 +27,7 @@ CREATE POLICY outbox_service_actors_migrator ON app.outbox_service_actors
   FOR ALL TO aiws_migrator USING (true) WITH CHECK (true);
 REVOKE ALL ON app.outbox_service_actors FROM PUBLIC, aiws_app, aiws_operator,
   aiws_readonly, aiws_grant_admin;
-GRANT SELECT (tenant_id, actor_id, status, revoked_at)
+GRANT SELECT (tenant_id, actor_id, status, created_at, revoked_at)
   ON app.outbox_service_actors TO aiws_rls_helper;
 GRANT UPDATE (status, revoked_at, revoked_by)
   ON app.outbox_service_actors TO aiws_rls_helper;
