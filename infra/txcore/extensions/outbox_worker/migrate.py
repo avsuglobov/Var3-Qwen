@@ -96,6 +96,7 @@ def verify_tc_baseline(conn):
 def bootstrap_journal(conn):
     with conn.transaction():
         conn.execute("CREATE SCHEMA IF NOT EXISTS txcore_extension AUTHORIZATION aiws_migrator")
+        conn.execute("ALTER SCHEMA txcore_extension OWNER TO aiws_migrator")
         conn.execute("""
           CREATE TABLE IF NOT EXISTS txcore_extension.schema_migrations (
             id text PRIMARY KEY CHECK (id ~ '^OX-[0-9]{4}$'),
