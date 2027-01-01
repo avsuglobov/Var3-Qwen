@@ -38,3 +38,11 @@ Changed only `web/e2e/system.check.mjs`:
 ## Scope and safety
 
 No changes to product authorization, API routes, database schema, production/customer data, secrets, payments, `main`, merges, PRs or branch topology. Existing DESIGN branch only.
+
+## Workflow IDs confirmed
+
+After the report was first committed, the push triggered the full UI audit:
+- [UI audit #53095587114](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587114), exact SHA `c169d3c8279a6e6a063fb5bd9a19a526c2ce273d`; PG16 job `164416713935`, PG17 job `164416714190`. Both were still in progress at the latest poll; no failed steps had appeared.
+- [CI #53095587099](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53095587099), same exact SHA; security E2E job `164416713900` had started, remaining matrix/quality jobs were queued.
+
+The rerun is active, not complete. The exact system E2E step and subsequent accessibility regressions still need log-level confirmation.
