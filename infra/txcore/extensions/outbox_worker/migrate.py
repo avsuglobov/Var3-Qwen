@@ -131,14 +131,8 @@ def run(dsn: str, list_only: bool = False) -> int:
     locked = False
     try:
         verify_tc_baseline(conn)
-        bootstrap_journal(conn)
-        applied = check_journal(conn, registry)
-        pending = [item for item in registry if item["id"] not in applied]
-        print(f"outbox extension journal: {len(applied)} applied, {len(pending)} pending")
-        if list_only:
-            for item in pending:
-                print(f"  pending {item['id']} {item['name']} sha256={item['checksum']}")
-            return 0
+        # Lock BEFORE journal bootstrap: concurrent first-run processes must
+        # not race CREATE SCHEMA/TABLE IF NOT EXISTS catalog operations.
         for attempt in range(1, LOCK_ATTEMPTS + 1):
             if conn.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_KEY,)).fetchone()[0]:
                 locked = True
@@ -147,8 +141,17 @@ def run(dsn: str, list_only: bool = False) -> int:
             time.sleep(LOCK_SLEEP)
         if not locked:
             raise ExtensionError("another outbox extension migration runner holds the advisory lock")
+
         verify_tc_baseline(conn)
+        bootstrap_journal(conn)
         applied = check_journal(conn, registry)
+        pending = [item for item in registry if item["id"] not in applied]
+        print(f"outbox extension journal: {len(applied)} applied, {len(pending)} pending")
+        if list_only:
+            for item in pending:
+                print(f"  pending {item['id']} {item['name']} sha256={item['checksum']}")
+            return 0
+
         for item in registry:
             if item["id"] in applied:
                 continue
