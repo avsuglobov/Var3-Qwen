@@ -1109,6 +1109,35 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z"
     });
     expect(webhookTelegram.kind).toBe("committed");
+    const webhookContext = workerTransactionContextFromTrustedGrant(webhookGrant);
+    const webhookCursorRead = await executeCommand(app, {
+      namespace: "w4.integration.webhook_cursor_read",
+      context: webhookContext, keyId: KEY_ID,
+      idempotencyKey: "webhook-cursor-read",
+      payload: { read: true },
+      execute: async (tx) => {
+        const rows = await tx.client.query("SELECT count(*)::int AS count FROM app.worker_source_cursors");
+        return { count: rows.rows[0].count };
+      }
+    });
+    expect(webhookCursorRead.kind).toBe("committed");
+    if (webhookCursorRead.kind !== "committed") throw new Error("Expected webhook cursor read probe");
+    expect(webhookCursorRead.result.count).toBe(0);
+    await expect(executeCommand(app, {
+      namespace: "w4.integration.webhook_cursor_write",
+      context: webhookContext, keyId: KEY_ID,
+      idempotencyKey: "webhook-cursor-write",
+      payload: { write: true },
+      execute: async (tx) => {
+        await tx.client.query(
+          `INSERT INTO app.worker_source_cursors
+             (tenant_id, workspace_id, provider, account_key, cursor_epoch, cursor_order, cursor_value)
+           VALUES ($1,$2,'telegram','webhook-must-not-write','telegram',999,'{"updateId":999}'::jsonb)`,
+          [tenantId, workspaceId]
+        );
+        return { written: true };
+      }
+    })).rejects.toMatchObject({ classification: "security" });
     await expect(executeInboundTelegramCommand(app, webhookGrant, KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-2",
       updateId: 999, text: "Must not move polling cursor",
