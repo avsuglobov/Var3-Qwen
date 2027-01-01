@@ -241,6 +241,15 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     expect(rows.rows[0].event_id).toBe(rows.rows[0].payload_event_id);
     expect(rows.rows[0].action).toBe("contact.created");
     expect(rows.rows[0].created_in_operation).not.toBeNull();
+    const receipt = await admin.query(
+      `SELECT o.status, count(r.operation_id)::int AS receipts
+         FROM app.operations o
+         LEFT JOIN app.operation_receipts r ON r.operation_id=o.operation_id
+        WHERE o.operation_id=$1
+        GROUP BY o.status`,
+      [rows.rows[0].created_in_operation]
+    );
+    expect(receipt.rows[0]).toEqual({ status: "committed", receipts: 1 });
     const delivered = await deliverOutboxBatch({
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-contact-event",
       deliver: async (event) => {
