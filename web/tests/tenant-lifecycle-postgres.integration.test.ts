@@ -1000,7 +1000,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
 
       release();
       await expect(operation).resolves.toBeUndefined();
-      await expect(revocation).resolves.toBeDefined();
+      await expect(revocation).resolves.toBeUndefined();
       expect(revokeSettled).toBe(true);
       await expect(runWithWorkspace(workspaceId, () => withTenantSideEffectFence({
         tenantId,
