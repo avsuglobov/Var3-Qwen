@@ -86,13 +86,15 @@ BEGIN
   IF NEW.mapping_id IS DISTINCT FROM OLD.mapping_id
      OR NEW.source_user_id IS DISTINCT FROM OLD.source_user_id
      OR NEW.target_user_id IS DISTINCT FROM OLD.target_user_id
-     OR OLD.mapping_state <> 'pending_review'
-     OR NEW.mapping_state NOT IN ('approved', 'revoked')
+     OR NOT (
+       (OLD.mapping_state = 'pending_review' AND NEW.mapping_state = 'approved')
+       OR (OLD.mapping_state = 'approved' AND NEW.mapping_state = 'revoked')
+     )
      OR NEW.mapping_generation <> OLD.mapping_generation + 1 THEN
-    RAISE EXCEPTION 'user identity mapping is immutable; only pending→approved is permitted'
+    RAISE EXCEPTION 'user identity mapping is immutable; only pending→approved or approved→revoked is permitted'
       USING ERRCODE = '23514';
   END IF;
-  IF NEW.mapping_state = 'approved' AND
+  IF NEW.mapping_state IN ('approved', 'revoked') AND
      (NEW.evidence_ref IS NULL OR NEW.approved_by IS NULL OR NEW.approval_ref IS NULL OR NEW.approved_at IS NULL) THEN
     RAISE EXCEPTION 'approval evidence is required'
       USING ERRCODE = '23514';
@@ -128,13 +130,15 @@ BEGIN
      OR NEW.source_generation_epoch IS DISTINCT FROM OLD.source_generation_epoch
      OR NEW.target_tenant_id IS DISTINCT FROM OLD.target_tenant_id
      OR NEW.target_workspace_id IS DISTINCT FROM OLD.target_workspace_id
-     OR OLD.mapping_state <> 'pending_review'
-     OR NEW.mapping_state NOT IN ('approved', 'revoked')
+     OR NOT (
+       (OLD.mapping_state = 'pending_review' AND NEW.mapping_state = 'approved')
+       OR (OLD.mapping_state = 'approved' AND NEW.mapping_state = 'revoked')
+     )
      OR NEW.mapping_generation <> OLD.mapping_generation + 1 THEN
-    RAISE EXCEPTION 'identity mapping is immutable; only pending→approved is permitted'
+    RAISE EXCEPTION 'identity mapping is immutable; only pending→approved or approved→revoked is permitted'
       USING ERRCODE = '23514';
   END IF;
-  IF NEW.mapping_state = 'approved' AND
+  IF NEW.mapping_state IN ('approved', 'revoked') AND
      (NEW.evidence_ref IS NULL OR NEW.approved_by IS NULL OR NEW.approval_ref IS NULL OR NEW.approved_at IS NULL) THEN
     RAISE EXCEPTION 'approval evidence is required'
       USING ERRCODE = '23514';
