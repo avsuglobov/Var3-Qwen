@@ -107,6 +107,8 @@ BEGIN
     INTO v_journal_ok
     FROM txcore_extension.schema_migrations j
    WHERE j.id IN ('OX-0001','OX-0002','OX-0003');
+  v_journal_ok := v_journal_ok AND
+    (SELECT count(*) = 3 FROM txcore_extension.schema_migrations);
 
   SELECT count(*) = 4
      AND bool_and(pg_get_userbyid(p.proowner) = 'aiws_rls_helper')
