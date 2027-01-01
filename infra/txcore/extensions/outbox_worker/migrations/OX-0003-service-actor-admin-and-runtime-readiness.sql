@@ -21,7 +21,7 @@ CREATE OR REPLACE FUNCTION app.fn_register_outbox_service_actor(
 RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, txcore_extension, pg_temp
-AS $
+AS $ox3_register$
 DECLARE
   v_tenant uuid;
   v_status text;
@@ -49,7 +49,7 @@ BEGIN
   VALUES (p_tenant,p_actor,p_created_by);
   RETURN true;
 END;
-$;
+$ox3_register$;
 ALTER FUNCTION app.fn_register_outbox_service_actor(uuid,uuid,text) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_register_outbox_service_actor(uuid,uuid,text)
   FROM PUBLIC, aiws_app, aiws_operator, aiws_readonly, aiws_grant_admin,
