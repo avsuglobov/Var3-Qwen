@@ -5,7 +5,7 @@ Work branch: `security/ASYNC-TENANT-ISOLATION-20270101`
 Work branch HEAD: `3836ce8c9c4a9777a91029beb8f8dd7b40ee42d2`  
 PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), OPEN / UNMERGED  
 Coordination baseline at report creation: `adaba8ebfede1eb773236765af498ee3b5b103ac`  
-Status: **IN PROGRESS — implementation committed; exact-SHA PG16/PG17 CI pending**
+Status: **TESTED — OX-0002 and both race cases PASS on PostgreSQL 16 and 17; broader CI still running**
 
 ## Task and scope
 
@@ -66,7 +66,7 @@ No PG16/PG17 test result is claimed yet. The workflow run exists, but its TXCORE
 
 ## Findings, severity and remaining gates
 
-- **PROVISION-02 / HIGH — implementation addressed, reproduction pending:** OX-0001 reciprocal checks lacked shared serialization. OX-0002 introduces a common per-identity row lock. Must obtain both race tests passing on PG16 and PG17 before marking closed.
+- **PROVISION-02 / HIGH — CLOSED for the registration/membership race:** OX-0001 reciprocal checks lacked shared serialization. OX-0002 introduces a common per-identity row lock; both two-session race cases now pass on PG16 and PG17.
 - Runtime pool OX journal/checksum/function/grant/service-actor readiness remains a separate HIGH gate from the earlier readiness report.
 - Dedicated least-privilege service-actor provisioning command/principal remains open.
 - No concrete worker process/secret loader/health configuration or production adapter is authorized or enabled.
@@ -79,3 +79,16 @@ No PG16/PG17 test result is claimed yet. The workflow run exists, but its TXCORE
 3. Only after both versions pass, mark PROVISION-02 verified and proceed to provisioning command and OX-aware runtime readiness. Keep runtime disabled until those independent gates pass.
 
 No merge or production/staging action is authorized by this milestone.
+
+
+## Exact-SHA PG16/PG17 result update — 2027-01-01
+
+CI [#53147243472](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472) on exact head `3836ce8c9c4a9777a91029beb8f8dd7b40ee42d2` has completed both TXCORE matrix jobs successfully:
+
+- PostgreSQL 16 job [164578163823](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472/job/164578163823) — **SUCCESS**. The extension runner unit tests reported 4/4; OX-0002 applied; reapply and `--list` passed; TC integration 15/15; outbox worker integration 9/9; OX-0002 race integration 2/2.
+- PostgreSQL 17 job [164578163825](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472/job/164578163825) — **SUCCESS**. The extension runner unit tests reported 4/4; OX-0002 applied; reapply and `--list` passed; TC integration 15/15; outbox worker integration 9/9; OX-0002 race integration 2/2.
+- Both live race cases are explicitly present in logs: registration wins and concurrent membership INSERT is rejected; membership wins and concurrent service-actor registration is rejected.
+- Both TXCORE jobs include disposable PostgreSQL service versions 16 and 17, full TC baseline, W4 prerequisite migrations and the separate OX extension runner.
+
+Therefore **PROVISION-02's registration-vs-membership race is TESTED / PASS on PG16 and PG17**. The overall CI run #53147243472 remains IN PROGRESS while unrelated security E2E, quality and isolated suite jobs finish; no overall CI PASS is claimed yet. Other independent gates remain open: dedicated least-privilege service-actor provisioning, OX-aware TXCORE runtime readiness, worker process configuration and real route/adapters.
+
