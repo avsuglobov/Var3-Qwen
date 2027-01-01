@@ -40,6 +40,7 @@ def main() -> int:
     parser.add_argument("--tenant-id", type=lambda v: parse_uuid(v, "tenant-id"))
     parser.add_argument("--workspace-id", type=lambda v: parse_uuid(v, "workspace-id"))
     parser.add_argument("--type", choices=("worker", "webhook"))
+    parser.add_argument("--tac-key-id")
     parser.add_argument("--expires-at", type=parse_expiry)
     args = parser.parse_args()
 
@@ -49,8 +50,8 @@ def main() -> int:
 
     if args.action == "create":
         args.principal_id = args.principal_id or str(uuid.uuid4())
-        if not args.tenant_id or not args.workspace_id or not args.type:
-            parser.error("create requires --tenant-id, --workspace-id and --type")
+        if not args.tenant_id or not args.workspace_id or not args.type or not args.tac_key_id:
+            parser.error("create requires --tenant-id, --workspace-id, --type and --tac-key-id")
         expires_at = args.expires_at or (datetime.now(timezone.utc) + timedelta(days=30))
         if expires_at <= datetime.now(timezone.utc):
             parser.error("--expires-at must be in the future")
@@ -65,12 +66,12 @@ def main() -> int:
                 raise RuntimeError("DB session_user must be postgres; refusing non-DBA provisioning")
             if args.action == "create":
                 created = conn.execute(
-                    "SELECT app.fn_worker_principal_create(%s, %s, %s, %s, %s)",
-                    (args.principal_id, args.tenant_id, args.workspace_id, args.type, expires_at),
+                    "SELECT app.fn_worker_principal_create(%s, %s, %s, %s, %s, %s)",
+                    (args.principal_id, args.tenant_id, args.workspace_id, args.type, args.tac_key_id, expires_at),
                 ).fetchone()[0]
                 print(f"created principal_id={created} type={args.type} "
                       f"tenant_id={args.tenant_id} workspace_id={args.workspace_id} "
-                      f"expires_at={expires_at.isoformat()}")
+                      f"tac_key_id={args.tac_key_id} expires_at={expires_at.isoformat()}")
             else:
                 revoked = conn.execute(
                     "SELECT app.fn_worker_principal_revoke(%s)",
