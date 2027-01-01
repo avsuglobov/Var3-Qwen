@@ -8,12 +8,17 @@ TC-0101…TC-0108 W-1 registry and is never applied by the W-1 runner.
 - migrations/OX-0001-service-actor-outbox-rls.sql — per-Tenant service actor
   registry, permanent membership prohibition, audit triggers, outbox-only RLS,
   immutable event payload, and token-fenced SQL worker API.
+- migrations/OX-0002-service-actor-membership-race-serialization.sql — shared
+  per-identity row mutex serializing actor registration against tenant/workspace
+  membership INSERT/UPDATE, closing the READ COMMITTED write-skew window.
 - migrate.py — independent, checksummed, ordered, atomic migration runner.
 - test_migrate.py — migration registry unit tests.
 - web/lib/server/workers/outbox-worker.ts — batch runtime plus graceful
   long-running loop; claims and transitions only through the SECURITY DEFINER
   functions, with AbortSignal propagation to delivery handlers.
 - web/tests/txcore-outbox-worker.integration.test.ts — live PG integration.
+- web/tests/txcore-outbox-actor-race.integration.test.ts — two-session race
+  acceptance proving both possible lock winners reject the conflicting operation.
 
 ## Apply to a disposable database
 
