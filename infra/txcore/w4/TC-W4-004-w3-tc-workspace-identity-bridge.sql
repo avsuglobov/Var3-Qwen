@@ -202,7 +202,7 @@ CREATE OR REPLACE FUNCTION app.fn_worker_scope_allows(p_tenant uuid, p_workspace
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $$
   SELECT p_tenant IS NOT NULL AND p_workspace IS NOT NULL
      AND p_tenant = app.fn_session_tenant_id()
      AND p_workspace = app.fn_session_workspace_id()
@@ -216,7 +216,7 @@ AS $
           AND wp.tenant_id=p_tenant AND wp.workspace_id=p_workspace
           AND wp.status='active' AND wp.revoked_at IS NULL AND wp.expires_at>now()
      )
-$;
+$$;
 ALTER FUNCTION app.fn_worker_scope_allows(uuid, uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_worker_scope_allows(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_worker_scope_allows(uuid, uuid) TO aiws_app;
@@ -227,7 +227,7 @@ CREATE OR REPLACE FUNCTION app.fn_worker_assert_active(
 RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $$
 DECLARE v_generation bigint; v_mapping uuid;
 BEGIN
   IF p_principal IS DISTINCT FROM app.fn_session_actor_id()
@@ -265,7 +265,7 @@ BEGIN
   END IF;
   RETURN v_generation;
 END;
-$;
+$$;
 ALTER FUNCTION app.fn_worker_assert_active(uuid, uuid, uuid) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_worker_assert_active(uuid, uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_worker_assert_active(uuid, uuid, uuid) TO aiws_app;
