@@ -284,6 +284,14 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     await expect(provisionFirstWorkspace({ actorUserId: memberId, name: "Must remain denied" }))
       .rejects.toThrow("Active Tenant Admin membership required");
 
+    await pool.query(
+      "UPDATE saas_platform_operator_grants SET status='revoked', revoked_by=$2, revoked_at=now() WHERE user_id=$1",
+      [operatorId, "w4-ci-revocation-test"]
+    );
+    await expect(setMembership({
+      actorUserId: operatorId, tenantId: registered.tenantId, userId: memberId, role: "member", status: "active"
+    })).rejects.toThrow("Active platform operator grant required");
+
     const revoked = await pool.query(
       "SELECT status, version, scope_generation_epoch FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2",
       [registered.tenantId, memberId]
