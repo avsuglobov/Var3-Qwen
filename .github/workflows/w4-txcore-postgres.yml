@@ -136,6 +136,7 @@ jobs:
           python -m py_compile infra/txcore/contracts/tc0201_0205_v1/validate.py
           python -m py_compile infra/txcore/contracts/tc0201_0205_v1/validate_greenfield.py
           python -m py_compile infra/txcore/manage_worker_principal.py
+          python -m py_compile infra/txcore/w4/provision_w3_tc_workspace_principals.py
           python -m unittest discover -s infra/txcore/contracts/tc0201_0205_v1/tests -p 'test_*.py' -v
           python infra/txcore/contracts/tc0201_0205_v1/validate_greenfield.py infra/txcore/contracts/tc0201_0205_v1/greenfield
       - name: Install PostgreSQL migration driver
