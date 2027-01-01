@@ -1,0 +1,408 @@
+import { createHash } from "node:crypto";
+import type { WorkerTransactionContext } from "../context";
+import { executeCommand, type CommandResult, type TxHandle, type TxPool } from "../tm";
+
+export interface InboundMailEvent {
+  accountId: string;
+  folder: string;
+  uidValidity: string;
+  uid: number;
+  messageId: string;
+  fromAddress: string;
+  fromName?: string | null;
+  toAddress?: string | null;
+  subject?: string | null;
+  body?: string | null;
+  receivedAt: string;
+}
+
+export interface InboundTelegramEvent {
+  accountId: string;
+  chatId: string;
+  messageId: string;
+  updateId?: number;
+  fromUser?: string | null;
+  username?: string | null;
+  text?: string | null;
+  occurredAt: string;
+}
+
+export interface InboundDomainResult {
+  duplicate: boolean;
+  inboxId: string;
+  leadId?: string;
+  conversationId?: string;
+  providerMessageId?: string;
+}
+
+const MAX_ACCOUNT_KEY = 300;
+const MAX_EXTERNAL_ID = 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function required(value: string, label: string, max: number): string {
+  const clean = value.trim();
+  if (!clean || clean.length > max) throw new Error("Invalid inbound " + label);
+  return clean;
+}
+
+function validDate(value: string, label: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error("Invalid inbound " + label);
+  return date.toISOString();
+}
+
+function serviceContext(context: WorkerTransactionContext): void {
+  if ((context.principal !== "worker" && context.principal !== "webhook") ||
+      context.scope !== "workspace" || !context.workspaceId ||
+      ![context.actorId, context.tenantId, context.workspaceId].every((v) => UUID_RE.test(v))) {
+    throw new Error("Inbound domain commands require a trusted Workspace-scoped worker/webhook TAC");
+  }
+}
+
+function providerKey(provider: string, externalId: string): string {
+  return provider + ":" + createHash("sha256").update(externalId, "utf8").digest("hex");
+}
+
+async function claimInbox(
+  tx: TxHandle,
+  tenantId: string,
+  workspaceId: string,
+  provider: "imap" | "telegram",
+  externalId: string,
+  payload: unknown
+): Promise<{ id: string; duplicate: boolean }> {
+  const json = JSON.stringify(payload);
+  if (json === undefined) throw new Error("Inbound payload must be JSON serializable");
+  const inserted = await tx.client.query(
+    `INSERT INTO app.transactional_inbox
+       (tenant_id, workspace_id, source, external_event_id, payload)
+     VALUES ($1, $2, $3, $4, $5::jsonb)
+     ON CONFLICT (tenant_id, source, external_event_id) DO NOTHING
+     RETURNING id`,
+    [tenantId, workspaceId, provider, externalId, json]
+  );
+  if (inserted.rows[0]) return { id: String(inserted.rows[0].id), duplicate: false };
+
+  const existing = await tx.client.query(
+    `SELECT id, payload = $5::jsonb AS same_payload, status
+       FROM app.transactional_inbox
+      WHERE tenant_id = $1 AND source = $2 AND external_event_id = $3
+      FOR UPDATE`,
+    [tenantId, provider, externalId, null, json]
+  );
+  const row = existing.rows[0];
+  if (!row || row.same_payload !== true) {
+    throw new Error("Inbound provider identity was reused with a different payload");
+  }
+  if (row.status === "applied") return { id: String(row.id), duplicate: true };
+  if (row.status !== "received") {
+    throw new Error("Inbound inbox event is not in a safely retryable state");
+  }
+  return { id: String(row.id), duplicate: false };
+}
+
+async function markInboxApplied(tx: TxHandle, inboxId: string): Promise<void> {
+  const result = await tx.client.query(
+    `UPDATE app.transactional_inbox
+        SET status = 'applied', processed_at = now(), applied_by_operation = $2
+      WHERE id = $1 AND status = 'received'
+      RETURNING id`,
+    [inboxId, tx.operationId]
+  );
+  if (!result.rows.length) throw new Error("Inbound inbox state changed before commit");
+}
+
+async function advanceCursor(
+  tx: TxHandle,
+  tenantId: string,
+  workspaceId: string,
+  provider: "imap" | "telegram",
+  accountKey: string,
+  epoch: string,
+  order: number,
+  value: unknown
+): Promise<void> {
+  if (!Number.isSafeInteger(order) || order < 0) throw new Error("Invalid monotonic provider cursor");
+  const json = JSON.stringify(value);
+  if (json === undefined) throw new Error("Provider cursor must be JSON serializable");
+  const changed = await tx.client.query(
+    `INSERT INTO app.worker_source_cursors
+       (tenant_id, workspace_id, provider, account_key, cursor_epoch, cursor_order, cursor_value)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+     ON CONFLICT (workspace_id, provider, account_key)
+     DO UPDATE SET cursor_order = EXCLUDED.cursor_order,
+                   cursor_value = EXCLUDED.cursor_value,
+                   updated_at = now()
+       WHERE app.worker_source_cursors.cursor_epoch = EXCLUDED.cursor_epoch
+         AND EXCLUDED.cursor_order >= app.worker_source_cursors.cursor_order
+     RETURNING cursor_epoch, cursor_order`,
+    [tenantId, workspaceId, provider, accountKey, epoch, order, json]
+  );
+  if (changed.rows.length) return;
+  const existing = await tx.client.query(
+    `SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors
+      WHERE workspace_id = $1 AND provider = $2 AND account_key = $3
+      FOR UPDATE`,
+    [workspaceId, provider, accountKey]
+  );
+  if (!existing.rows[0] || existing.rows[0].cursor_epoch !== epoch) {
+    throw new Error("Provider cursor epoch changed; an explicit mailbox/bot cursor reset is required");
+  }
+  // An older delivery may be committed, but it can never move the cursor back.
+}
+
+async function upsertLead(
+  tx: TxHandle,
+  tenantId: string,
+  workspaceId: string,
+  channel: "email" | "telegram",
+  contactId: string,
+  name: string,
+  externalId: string
+): Promise<string> {
+  const result = await tx.client.query(
+    `INSERT INTO app.leads (tenant_id, workspace_id, contact_id, name, channel, data)
+     VALUES ($1, $2, $3, $4, $5, jsonb_build_object('external_id', $6))
+     ON CONFLICT (workspace_id, channel, (data->>'external_id'))
+       WHERE data->>'external_id' IS NOT NULL
+     DO UPDATE SET updated_at = now()
+     RETURNING id`,
+    [tenantId, workspaceId, contactId, name.slice(0, 300), channel, externalId]
+  );
+  if (!result.rows[0]) throw new Error("Could not resolve inbound Lead");
+  return String(result.rows[0].id);
+}
+
+async function upsertConversation(
+  tx: TxHandle,
+  tenantId: string,
+  workspaceId: string,
+  channel: "email" | "telegram",
+  contactId: string,
+  leadId: string,
+  externalId: string
+): Promise<string> {
+  const result = await tx.client.query(
+    `INSERT INTO app.conversations
+       (tenant_id, workspace_id, contact_id, lead_id, channel, external_id)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (workspace_id, channel, external_id) WHERE external_id IS NOT NULL
+     DO UPDATE SET updated_at = now(), lead_id = COALESCE(app.conversations.lead_id, EXCLUDED.lead_id)
+     RETURNING id`,
+    [tenantId, workspaceId, contactId, leadId, channel, externalId]
+  );
+  if (!result.rows[0]) throw new Error("Could not resolve inbound Conversation");
+  return String(result.rows[0].id);
+}
+
+export async function executeInboundMailCommand(
+  pool: TxPool,
+  context: WorkerTransactionContext,
+  keyId: string,
+  event: InboundMailEvent
+): Promise<CommandResult<InboundDomainResult>> {
+  serviceContext(context);
+  const accountId = required(event.accountId, "IMAP account", MAX_ACCOUNT_KEY);
+  const folder = required(event.folder, "IMAP folder", 500);
+  const uidValidity = required(event.uidValidity, "IMAP UIDVALIDITY", 64);
+  if (!Number.isSafeInteger(event.uid) || event.uid <= 0) throw new Error("Invalid IMAP UID");
+  const messageId = required(event.messageId, "Message-ID", MAX_EXTERNAL_ID);
+  const fromAddress = required(event.fromAddress, "sender address", 320).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromAddress)) throw new Error("Invalid sender email address");
+  const body = event.body ?? null;
+  if (body !== null && Buffer.byteLength(body, "utf8") > 100000) throw new Error("IMAP body exceeds TC email_messages limit");
+  const normalized = {
+    ...event, accountId, folder, uidValidity, messageId, fromAddress,
+    receivedAt: validDate(event.receivedAt, "receivedAt"),
+    fromName: event.fromName?.slice(0, 300) ?? null,
+    toAddress: event.toAddress?.slice(0, 2000) ?? null,
+    subject: event.subject?.slice(0, 2000) ?? null,
+    body
+  };
+  const externalId = [accountId, folder, uidValidity, event.uid].join(":");
+  const idempotencyKey = providerKey("imap", externalId);
+
+  return executeCommand(pool, {
+    namespace: "channel.imap.ingest",
+    context, keyId, idempotencyKey, payload: normalized,
+    execute: async (tx) => {
+      const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "imap", externalId, normalized);
+      if (inbox.duplicate) return { duplicate: true, inboxId: inbox.id };
+      const stored = await tx.client.query(
+        `INSERT INTO app.email_messages
+           (tenant_id, workspace_id, account_id, folder, message_id, uid,
+            from_addr, to_addr, subject, body, received_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         ON CONFLICT DO NOTHING RETURNING id`,
+        [context.tenantId, context.workspaceId, accountId, folder, messageId, event.uid,
+         fromAddress, normalized.toAddress, normalized.subject, body, normalized.receivedAt]
+      );
+      if (!stored.rows[0]) {
+        const previous = await tx.client.query(
+          `SELECT id, message_id, folder, uid, from_addr, to_addr, subject, body
+             FROM app.email_messages
+            WHERE workspace_id = $1 AND account_id = $2
+              AND (message_id = $3 OR (folder = $4 AND uid = $5))
+            FOR UPDATE`,
+          [context.workspaceId, accountId, messageId, folder, event.uid]
+        );
+        const old = previous.rows[0];
+        if (!old || old.message_id !== messageId || old.folder !== folder || Number(old.uid) !== event.uid ||
+            old.from_addr !== fromAddress || old.to_addr !== normalized.toAddress ||
+            old.subject !== normalized.subject || old.body !== body) {
+          throw new Error("IMAP provider key collision with different stored message content");
+        }
+        await markInboxApplied(tx, inbox.id);
+        if (event.uid > 0) await advanceCursor(tx, context.tenantId, context.workspaceId!, "imap",
+          accountId + ":" + folder, uidValidity, event.uid, { uidValidity, uid: event.uid });
+        return { duplicate: true, inboxId: inbox.id, providerMessageId: String(old.id) };
+      }
+
+      const contact = await tx.client.query(
+        `INSERT INTO app.contacts (tenant_id, workspace_id, name, email)
+         VALUES ($1,$2,$3,$4)
+         ON CONFLICT (workspace_id, (lower(email))) WHERE email IS NOT NULL
+         DO UPDATE SET updated_at = now()
+         RETURNING id`,
+        [context.tenantId, context.workspaceId, normalized.fromName || fromAddress, fromAddress]
+      );
+      const contactId = String(contact.rows[0].id);
+      const leadId = await upsertLead(tx, context.tenantId, context.workspaceId!, "email",
+        contactId, normalized.fromName || fromAddress, "email:" + fromAddress);
+      const conversationId = await upsertConversation(tx, context.tenantId, context.workspaceId!, "email",
+        contactId, leadId, accountId + ":" + fromAddress);
+      const message = await tx.client.query(
+        `INSERT INTO app.messages (tenant_id, workspace_id, conversation_id, direction, text, data)
+         VALUES ($1,$2,$3,'in',$4,$5::jsonb) RETURNING id`,
+        [context.tenantId, context.workspaceId, conversationId, body,
+         JSON.stringify({ provider: "imap", accountId, folder, uid: event.uid, messageId, subject: normalized.subject })]
+      );
+      await tx.client.query(
+        "UPDATE app.email_messages SET lead_id = $1 WHERE id = $2",
+        [leadId, stored.rows[0].id]
+      );
+      await tx.audit({
+        action: "channel.email.ingested", entityType: "email_message",
+        entityId: String(stored.rows[0].id),
+        payload: { leadId, conversationId, messageId: String(message.rows[0].id), accountId }
+      });
+      await tx.outbox({
+        eventType: "channel.email.received",
+        payload: { emailMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId, conversationId }
+      });
+      await advanceCursor(tx, context.tenantId, context.workspaceId!, "imap",
+        accountId + ":" + folder, uidValidity, event.uid, { uidValidity, uid: event.uid });
+      await markInboxApplied(tx, inbox.id);
+      return {
+        duplicate: false, inboxId: inbox.id, leadId, conversationId,
+        providerMessageId: String(stored.rows[0].id)
+      };
+    }
+  });
+}
+
+export async function executeInboundTelegramCommand(
+  pool: TxPool,
+  context: WorkerTransactionContext,
+  keyId: string,
+  event: InboundTelegramEvent
+): Promise<CommandResult<InboundDomainResult>> {
+  serviceContext(context);
+  const accountId = required(event.accountId, "Telegram account", MAX_ACCOUNT_KEY);
+  const chatId = required(event.chatId, "Telegram chat id", 300);
+  const messageId = required(event.messageId, "Telegram message id", MAX_EXTERNAL_ID);
+  const text = event.text ?? null;
+  if (text !== null && Buffer.byteLength(text, "utf8") > 4096) throw new Error("Telegram text exceeds TC channel_messages limit");
+  if (event.updateId !== undefined && (!Number.isSafeInteger(event.updateId) || event.updateId < 0)) {
+    throw new Error("Invalid Telegram update_id");
+  }
+  const normalized = {
+    ...event, accountId, chatId, messageId, text,
+    occurredAt: validDate(event.occurredAt, "occurredAt"),
+    fromUser: event.fromUser?.slice(0, 300) ?? null,
+    username: event.username?.replace(/^@/, "").slice(0, 100) ?? null
+  };
+  const externalId = [accountId, chatId, messageId].join(":");
+  const idempotencyKey = providerKey("telegram", externalId);
+
+  return executeCommand(pool, {
+    namespace: "channel.telegram.ingest",
+    context, keyId, idempotencyKey, payload: normalized,
+    execute: async (tx) => {
+      const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "telegram", externalId, normalized);
+      if (inbox.duplicate) return { duplicate: true, inboxId: inbox.id };
+      const stored = await tx.client.query(
+        `INSERT INTO app.channel_messages
+           (tenant_id, workspace_id, channel, account_id, external_chat_id,
+            external_message_id, from_user, text, occurred_at)
+         VALUES ($1,$2,'telegram',$3,$4,$5,$6,$7,$8)
+         ON CONFLICT DO NOTHING RETURNING id`,
+        [context.tenantId, context.workspaceId, accountId, chatId, messageId,
+         normalized.fromUser || normalized.username, text, normalized.occurredAt]
+      );
+      if (!stored.rows[0]) {
+        const previous = await tx.client.query(
+          `SELECT id, from_user, text, occurred_at
+             FROM app.channel_messages
+            WHERE workspace_id = $1 AND channel = 'telegram' AND account_id = $2
+              AND external_chat_id = $3 AND external_message_id = $4
+            FOR UPDATE`,
+          [context.workspaceId, accountId, chatId, messageId]
+        );
+        const old = previous.rows[0];
+        if (!old || old.from_user !== (normalized.fromUser || normalized.username) ||
+            old.text !== text || new Date(String(old.occurred_at)).toISOString() !== normalized.occurredAt) {
+          throw new Error("Telegram provider key collision with different stored message content");
+        }
+        await markInboxApplied(tx, inbox.id);
+        if (event.updateId !== undefined) await advanceCursor(tx, context.tenantId, context.workspaceId!, "telegram",
+          accountId, "telegram", event.updateId, { updateId: event.updateId });
+        return { duplicate: true, inboxId: inbox.id, providerMessageId: String(old.id) };
+      }
+
+      const contact = await tx.client.query(
+        `INSERT INTO app.contacts
+           (tenant_id, workspace_id, name, telegram_username, data)
+         VALUES ($1,$2,$3,$4,jsonb_build_object('telegram_chat_id',$5))
+         ON CONFLICT (workspace_id, (data->>'telegram_chat_id'))
+           WHERE data->>'telegram_chat_id' IS NOT NULL
+         DO UPDATE SET telegram_username = COALESCE(EXCLUDED.telegram_username, app.contacts.telegram_username),
+                       updated_at = now()
+         RETURNING id`,
+        [context.tenantId, context.workspaceId, normalized.fromUser || normalized.username || chatId,
+         normalized.username, chatId]
+      );
+      const contactId = String(contact.rows[0].id);
+      const leadId = await upsertLead(tx, context.tenantId, context.workspaceId!, "telegram",
+        contactId, normalized.fromUser || normalized.username || chatId, "telegram:" + chatId);
+      const conversationId = await upsertConversation(tx, context.tenantId, context.workspaceId!, "telegram",
+        contactId, leadId, accountId + ":" + chatId);
+      const message = await tx.client.query(
+        `INSERT INTO app.messages (tenant_id, workspace_id, conversation_id, direction, text, data)
+         VALUES ($1,$2,$3,'in',$4,$5::jsonb) RETURNING id`,
+        [context.tenantId, context.workspaceId, conversationId, text,
+         JSON.stringify({ provider: "telegram", accountId, chatId, messageId, username: normalized.username })]
+      );
+      await tx.client.query(
+        "UPDATE app.channel_messages SET lead_id = $1, conversation_id = $2 WHERE id = $3",
+        [leadId, conversationId, stored.rows[0].id]
+      );
+      await tx.audit({
+        action: "channel.telegram.ingested", entityType: "channel_message",
+        entityId: String(stored.rows[0].id),
+        payload: { leadId, conversationId, messageId: String(message.rows[0].id), accountId, chatId }
+      });
+      await tx.outbox({
+        eventType: "channel.telegram.received",
+        payload: { channelMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId, conversationId }
+      });
+      if (event.updateId !== undefined) await advanceCursor(tx, context.tenantId, context.workspaceId!, "telegram",
+        accountId, "telegram", event.updateId, { updateId: event.updateId });
+      await markInboxApplied(tx, inbox.id);
+      return {
+        duplicate: false, inboxId: inbox.id, leadId, conversationId,
+        providerMessageId: String(stored.rows[0].id)
+      };
+    }
+  });
+}
