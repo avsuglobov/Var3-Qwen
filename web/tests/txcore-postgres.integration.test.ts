@@ -25,13 +25,15 @@ if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !enabled) {
 // TC-W4-001 is applied by the workflow only to its disposable PG16/PG17 cluster.
 describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   const KEY_ID = "tac-202612-test-1";
-const SERVICE_KEY_ID = "tac-202701-test-2";
+const WORKER_KEY_ID = "tac-202701-test-2";
+const WEBHOOK_KEY_ID = "tac-202701-test-3";
   let admin: Pool;
   let app: Pool;
   let hygiene: Pool;
   let keyFileDir = "";
   let secret = Buffer.alloc(0);
-  let serviceSecret = Buffer.alloc(0);
+  let workerSecret = Buffer.alloc(0);
+  let webhookSecret = Buffer.alloc(0);
   let actorId = "";
   let tenantId = "";
   let workspaceId = "";
@@ -70,20 +72,21 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
     hygiene = new Pool({ connectionString: appUrl.toString(), max: 1 });
 
     secret = randomBytes(32);
-    serviceSecret = randomBytes(32);
+    workerSecret = randomBytes(32);
+    webhookSecret = randomBytes(32);
     keyFileDir = mkdtempSync(join(tmpdir(), "aiws-tac-test-"));
     const keyFile = join(keyFileDir, "keyring.json");
     writeFileSync(keyFile, JSON.stringify([
       { key_id: KEY_ID, max_ttl_seconds: 120, secret: secret.toString("hex") },
-      { key_id: SERVICE_KEY_ID, max_ttl_seconds: 120, secret: serviceSecret.toString("hex") }
+      { key_id: WORKER_KEY_ID, max_ttl_seconds: 120, secret: workerSecret.toString("hex") }
     ]), { mode: 0o600 });
     loadTacKeyring(keyFile, "test");
 
     // The test key exists only in this ephemeral cluster and this process-local
     // 0600 keyring file. It is never a GitHub secret or a production credential.
     await admin.query(
-      "INSERT INTO app.actor_context_keys (key_id, secret, max_ttl_seconds, enabled) VALUES ($1, $2, 120, true), ($3, $4, 120, true)",
-      [KEY_ID, secret, SERVICE_KEY_ID, serviceSecret]
+      "INSERT INTO app.actor_context_keys (key_id, secret, max_ttl_seconds, enabled) VALUES ($1, $2, 120, true), ($3, $4, 120, true), ($5, $6, 120, true)",
+      [KEY_ID, secret, WORKER_KEY_ID, workerSecret, WEBHOOK_KEY_ID, webhookSecret]
     );
 
     await admin.query(
@@ -124,15 +127,15 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
     // through the DBA-only function in this disposable integration cluster.
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days')",
-      [workerActorId, tenantId, workspaceId, SERVICE_KEY_ID]
+      [workerActorId, tenantId, workspaceId, WORKER_KEY_ID]
     );
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'webhook', $4, now() + interval '30 days')",
-      [webhookActorId, tenantId, workspaceId, SERVICE_KEY_ID]
+      [webhookActorId, tenantId, workspaceId, WEBHOOK_KEY_ID]
     );
     await admin.query(
       "SELECT app.fn_worker_principal_create($1, $2, $3, 'worker', $4, now() + interval '30 days')",
-      [inboundWorkerActorId, tenantId, workspaceId, SERVICE_KEY_ID]
+      [inboundWorkerActorId, tenantId, workspaceId, WORKER_KEY_ID]
     );
     await admin.query(
       "INSERT INTO app.leads (tenant_id, workspace_id, name, channel) VALUES ($1, $2, 'Foreign fixture', 'manual')",
@@ -930,7 +933,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
   it("authenticates scoped worker/webhook principals, audits their true type, and serializes revocation", async () => {
     const workerContext = {
       actorId: workerActorId, tenantId, workspaceId,
-      scope: "workspace" as const, principal: "worker" as const, tacKeyId: SERVICE_KEY_ID
+      scope: "workspace" as const, principal: "worker" as const, tacKeyId: WORKER_KEY_ID
     };
     let enter!: () => void;
     let release!: () => void;
@@ -939,7 +942,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
     const workerCommand: CommandSpec<{ value: string }, { leadId: string }> = {
       namespace: "w4.integration.worker_ingest",
       context: workerContext,
-      keyId: SERVICE_KEY_ID,
+      keyId: WORKER_KEY_ID,
       idempotencyKey: "worker-revocation-fence",
       payload: { value: "trusted" },
       execute: async (tx) => {
@@ -1006,9 +1009,9 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
       namespace: "w4.integration.webhook",
       context: {
         actorId: webhookActorId, tenantId, workspaceId,
-        scope: "workspace" as const, principal: "webhook" as const, tacKeyId: SERVICE_KEY_ID
+        scope: "workspace" as const, principal: "webhook" as const, tacKeyId: WEBHOOK_KEY_ID
       },
-      keyId: SERVICE_KEY_ID,
+      keyId: WEBHOOK_KEY_ID,
       idempotencyKey: "webhook-audit-type",
       payload: { event: "accepted" },
       execute: async (tx) => {
@@ -1026,7 +1029,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
     const inboundWorkerGrant = {
       principalId: inboundWorkerActorId, tenantId, workspaceId,
-      principalType: "worker" as const, tacKeyId: SERVICE_KEY_ID
+      principalType: "worker" as const, tacKeyId: WORKER_KEY_ID
     };
     const inboundWorkerContext = workerTransactionContextFromTrustedGrant(inboundWorkerGrant);
     const mailEvent = {
@@ -1035,7 +1038,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
       fromName: "Mail Customer", toAddress: "sales@example.test",
       subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z"
     };
-    const mail = await executeInboundMailCommand(app, inboundWorkerGrant, SERVICE_KEY_ID, mailEvent);
+    const mail = await executeInboundMailCommand(app, inboundWorkerGrant, WORKER_KEY_ID, mailEvent);
     expect(mail.kind).toBe("committed");
     if (mail.kind !== "committed") throw new Error("Expected IMAP command to commit");
     expect(mail.result.duplicate).toBe(false);
@@ -1103,7 +1106,7 @@ const SERVICE_KEY_ID = "tac-202701-test-2";
 
     const webhookGrant = {
       principalId: webhookActorId, tenantId, workspaceId,
-      principalType: "webhook" as const, tacKeyId: SERVICE_KEY_ID
+      principalType: "webhook" as const, tacKeyId: WEBHOOK_KEY_ID
     };
     const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, SERVICE_KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
