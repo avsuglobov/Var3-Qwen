@@ -33,6 +33,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   let foreignActorId = "";
   let foreignTenantId = "";
   let foreignWorkspaceId = "";
+  let otherWorkspaceId = "";
   let workerActorId = "";
   let webhookActorId = "";
   let context: ReturnType<typeof transactionContextFromTenantAuthorization>;
@@ -48,6 +49,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     foreignActorId = randomUUID();
     foreignTenantId = randomUUID();
     foreignWorkspaceId = randomUUID();
+    otherWorkspaceId = randomUUID();
     workerActorId = randomUUID();
     webhookActorId = randomUUID();
 
@@ -95,8 +97,16 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [workspaceId, tenantId, foreignWorkspaceId, foreignTenantId]
     );
     await admin.query(
+      "INSERT INTO app.workspaces (id, tenant_id, name, slug, status) VALUES ($1, $2, 'Synthetic Workspace A2', 'w4-a2', 'active')",
+      [otherWorkspaceId, tenantId]
+    );
+    await admin.query(
       "INSERT INTO app.workspace_control (workspace_id, tenant_id, status, generation) VALUES ($1, $2, 'active', 1), ($3, $4, 'active', 1)",
       [workspaceId, tenantId, foreignWorkspaceId, foreignTenantId]
+    );
+    await admin.query(
+      "INSERT INTO app.workspace_control (workspace_id, tenant_id, status, generation) VALUES ($1, $2, 'active', 1)",
+      [otherWorkspaceId, tenantId]
     );
     await admin.query(
       "INSERT INTO app.workspace_memberships (workspace_id, tenant_id, user_id, role, status) VALUES ($1, $2, $3, 'admin', 'active'), ($4, $5, $6, 'admin', 'active')",
@@ -116,6 +126,10 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     await admin.query(
       "INSERT INTO app.leads (tenant_id, workspace_id, name, channel) VALUES ($1, $2, 'Foreign fixture', 'manual')",
       [foreignTenantId, foreignWorkspaceId]
+    );
+    await admin.query(
+      "INSERT INTO app.leads (tenant_id, workspace_id, name, channel) VALUES ($1, $2, 'Other Workspace fixture', 'manual')",
+      [tenantId, otherWorkspaceId]
     );
 
     // W-3 legacy/control-plane schema uses TEXT IDs. This fixture uses UUID
@@ -927,7 +941,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
           "SELECT count(*)::int AS count FROM app.leads WHERE tenant_id = $1",
           [foreignTenantId]
         );
-        const serviceAsUser = await tx.client.query(
+        const otherWorkspace = await tx.client.query(\n          "SELECT count(*)::int AS count FROM app.leads WHERE workspace_id = $1",\n          [otherWorkspaceId]\n        );\n        const serviceAsUser = await tx.client.query(
           "SELECT count(*)::int AS count FROM app.users WHERE id = $1",
           [workerActorId]
         );
