@@ -32,6 +32,31 @@ CREATE TABLE app.worker_principals (
 CREATE INDEX worker_principals_scope_idx
   ON app.worker_principals(tenant_id, workspace_id, status, expires_at);
 
+-- The scope and actor type are immutable. Rotation creates a new principal;
+-- revocation is terminal and never edits the grant in place.
+CREATE OR REPLACE FUNCTION app.fn_guard_worker_principal_identity()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = app, pg_temp
+AS $
+BEGIN
+  IF NEW.principal_id IS DISTINCT FROM OLD.principal_id
+     OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+     OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+     OR NEW.principal_type IS DISTINCT FROM OLD.principal_type
+     OR NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
+    RAISE EXCEPTION 'worker principal identity and scope are immutable'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+ALTER FUNCTION app.fn_guard_worker_principal_identity() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_guard_worker_principal_identity() FROM PUBLIC;
+CREATE TRIGGER worker_principal_identity_immutable
+  BEFORE UPDATE ON app.worker_principals
+  FOR EACH ROW EXECUTE FUNCTION app.fn_guard_worker_principal_identity();
+
 -- Cursor state is part of the same TX-2 commit as Inbox and domain records.
 -- Epoch changes (e.g. IMAP UIDVALIDITY reset) are rejected until an explicit
 -- operator reset; stale deliveries within an epoch cannot regress the cursor.
