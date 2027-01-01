@@ -82,6 +82,17 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       journal: "txcore_extension.schema_migrations"
     });
 
+    // Re-running the extension bootstrap must preserve the helper's narrow
+    // journal grants; otherwise the SECURITY DEFINER readiness function breaks.
+    execFileSync("python", ["../infra/txcore/extensions/outbox_worker/migrate.py", "--dsn", adminUrl!], {
+      stdio: "pipe"
+    });
+    const journalGrants = await admin.query(`
+      SELECT has_schema_privilege('aiws_rls_helper', 'txcore_extension', 'USAGE') AS schema_usage,
+             has_table_privilege('aiws_rls_helper', 'txcore_extension.schema_migrations', 'SELECT') AS journal_select
+    `);
+    expect(journalGrants.rows[0]).toEqual({ schema_usage: true, journal_select: true });
+
     await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-outbox-test-app-login'");
     const databaseName = new URL(adminUrl!).pathname.slice(1).replace(/"/g, '""');
     await admin.query(`GRANT CONNECT ON DATABASE "${databaseName}" TO app_login`);
