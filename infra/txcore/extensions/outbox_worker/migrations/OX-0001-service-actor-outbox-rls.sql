@@ -14,7 +14,9 @@ CREATE TABLE app.outbox_service_actors (
   CHECK (
     (status = 'active' AND revoked_at IS NULL AND revoked_by IS NULL)
     OR
-    (status = 'revoked' AND revoked_at IS NOT NULL AND revoked_by IS NOT NULL)
+    (status = 'revoked' AND revoked_at IS NOT NULL
+      AND length(btrim(revoked_by)) BETWEEN 1 AND 128
+      AND revoked_at >= created_at)
   )
 );
 
@@ -55,6 +57,9 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  IF NEW.status <> 'active' OR NEW.revoked_at IS NOT NULL OR NEW.revoked_by IS NOT NULL THEN
+    RAISE EXCEPTION 'new service actors must start active' USING ERRCODE = '23514';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM app.users u WHERE u.id = NEW.actor_id AND u.status = 'active') THEN
     RAISE EXCEPTION 'service actor must reference an active app user' USING ERRCODE = '23514';
   END IF;
