@@ -60,13 +60,19 @@ test("requires explicit TEST_DATABASE_URL; DATABASE_URL alone is not accepted", 
   assert.throws(() => validateTenantHttpAdminUrl(undefined, { ...pushEnv, DATABASE_URL: validUrlFor(pushEnv) }), /explicit TEST_DATABASE_URL/);
 });
 
-test("accepts main and active CORE pushes plus same-repository CORE pull requests", () => {
+test("accepts main, CORE and security pushes plus same-repository CORE/security pull requests", () => {
   assert.equal(validateTenantHttpAdminUrl(validUrlFor(pushEnv), pushEnv).hostname, "127.0.0.1");
   const corePush = { ...pushEnv, GITHUB_REF: "refs/heads/core/CORE-REAL-HTTP-TENANT-ACCEPTANCE-20261229" };
   assert.equal(isTenantHttpAcceptanceRequired(corePush), true);
   assert.equal(validateTenantHttpAdminUrl(validUrlFor(corePush), corePush).hostname, "127.0.0.1");
+  const securityPush = { ...pushEnv, GITHUB_REF: "refs/heads/security/ASYNC-TENANT-ISOLATION-20270101" };
+  assert.equal(isTenantHttpAcceptanceRequired(securityPush), true);
+  assert.equal(validateTenantHttpAdminUrl(validUrlFor(securityPush), securityPush).hostname, "127.0.0.1");
   assert.equal(isTenantHttpAcceptanceRequired(prEnv), true);
   assert.equal(validateTenantHttpAdminUrl(validUrlFor(prEnv), prEnv).hostname, "127.0.0.1");
+  const securityHeadPr = { ...prEnv, GITHUB_HEAD_REF: "security/ASYNC-TENANT-ISOLATION-20270101" };
+  assert.equal(isTenantHttpAcceptanceRequired(securityHeadPr), true);
+  assert.equal(validateTenantHttpAdminUrl(validUrlFor(securityHeadPr), securityHeadPr).hostname, "127.0.0.1");
   const coreBasePr = { ...prEnv, GITHUB_BASE_REF: "core/CORE-AUDIT-008-009-REMEDIATION-20261229" };
   assert.equal(isTenantHttpAcceptanceRequired(coreBasePr), true);
 });
