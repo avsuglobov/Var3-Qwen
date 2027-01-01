@@ -1426,14 +1426,10 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       provider TEXT NOT NULL CHECK (provider IN ('imap','telegram','webhook')),
       account_key TEXT NOT NULL CHECK (length(btrim(account_key)) BETWEEN 1 AND 300),
       cursor_value JSONB NOT NULL,
+      cursor_order BIGINT,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (workspace_id, provider, account_key)
     );
-
-    -- Outbound adapters share the existing encrypted, leased delivery state machine.
-    ALTER TABLE outbound_delivery_outbox DROP CONSTRAINT IF EXISTS outbound_delivery_outbox_kind_check;
-    ALTER TABLE outbound_delivery_outbox ADD CONSTRAINT outbound_delivery_outbox_kind_check
-      CHECK (kind IN ('webhook','export','smtp','telegram','caldav'));
 
     -- Transactional inbox for lifecycle consumers. A receipt commits with its DB effects.
     CREATE TABLE IF NOT EXISTS saas_tenant_lifecycle_inbox (

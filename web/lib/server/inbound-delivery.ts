@@ -17,6 +17,8 @@ export interface InboundDeliveryInput {
   payload: unknown;
   /** Provider cursor after this delivery; persisted only after apply() succeeds. */
   cursor?: unknown;
+  /** Monotonic numeric ordering (IMAP UID / Telegram update offset); prevents stale workers regressing it. */
+  cursorOrder?: number;
 }
 
 export type InboundDeliveryResult<T> =
@@ -70,15 +72,18 @@ export async function withInboundDeliveryTransaction<T>(
 
       const value = await apply(client);
       if (input.cursor !== undefined) {
+        if (!Number.isSafeInteger(input.cursorOrder) || input.cursorOrder! < 0) throw new Error("A monotonic cursorOrder is required when advancing an inbound cursor");
         const cursor = JSON.stringify(input.cursor);
         if (typeof cursor !== "string") throw new Error("Inbound cursor must be JSON serializable");
         await client.query(
           `INSERT INTO inbound_source_cursors
-             (workspace_id, provider, account_key, cursor_value, updated_at)
-           VALUES ($1,$2,$3,$4::jsonb,now())
+             (workspace_id, provider, account_key, cursor_value, cursor_order, updated_at)
+           VALUES ($1,$2,$3,$4::jsonb,$5,now())
            ON CONFLICT (workspace_id, provider, account_key)
-           DO UPDATE SET cursor_value=excluded.cursor_value, updated_at=now()`,
-          [workspaceId, input.provider, input.accountKey, cursor]
+           DO UPDATE SET cursor_value=excluded.cursor_value, cursor_order=excluded.cursor_order, updated_at=now()
+           WHERE inbound_source_cursors.cursor_order IS NULL
+              OR excluded.cursor_order >= inbound_source_cursors.cursor_order`,
+          [workspaceId, input.provider, input.accountKey, cursor, input.cursorOrder]
         );
       }
       await client.query(
