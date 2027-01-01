@@ -28,6 +28,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   const foreignTenantId = randomUUID();
   const producerActorId = randomUUID();
   const serviceActorId = randomUUID();
+  const foreignServiceActorId = randomUUID();
   const foreignActorId = randomUUID();
   const existingMemberActorId = randomUUID();
   const workspaceId = randomUUID();
@@ -37,6 +38,9 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   };
   const workerContext: VerifiedTacContext = {
     actorId: serviceActorId, tenantId, workspaceId: null, scope: "tenant"
+  };
+  const foreignWorkerContext: VerifiedTacContext = {
+    actorId: foreignServiceActorId, tenantId: foreignTenantId, workspaceId: null, scope: "tenant"
   };
 
   async function establish(client: Awaited<ReturnType<Pool["connect"]>>, context: VerifiedTacContext) {
@@ -95,8 +99,9 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
        VALUES ($1,'outbox-producer','synthetic','synthetic','active'),
               ($2,'outbox-service','synthetic','synthetic','active'),
               ($3,'outbox-foreign','synthetic','synthetic','active'),
-              ($4,'outbox-existing-member','synthetic','synthetic','active')`,
-      [producerActorId, serviceActorId, foreignActorId, existingMemberActorId]
+              ($4,'outbox-existing-member','synthetic','synthetic','active'),
+              ($5,'outbox-foreign-service','synthetic','synthetic','active')`,
+      [producerActorId, serviceActorId, foreignActorId, existingMemberActorId, foreignServiceActorId]
     );
     await admin.query(
       `INSERT INTO app.tenants (id,slug,name,status)
@@ -124,8 +129,8 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       [workspaceId, tenantId, producerActorId]
     );
     await admin.query(
-      "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'disposable-pg-harness')",
-      [tenantId, serviceActorId]
+      "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'disposable-pg-harness'),($3,$4,'disposable-pg-harness')",
+      [tenantId, serviceActorId, foreignTenantId, foreignServiceActorId]
     );
     await admin.query(
       "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
@@ -192,6 +197,10 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
       [tenantId, serviceActorId]
     )).rejects.toMatchObject({ code: "42501" });
+    await expect(admin.query(
+      "INSERT INTO app.workspace_memberships (workspace_id,tenant_id,user_id,role,status) VALUES ($1,$2,$3,'viewer','active')",
+      [workspaceId, tenantId, serviceActorId]
+    )).rejects.toMatchObject({ code: "42501" });
 
     const producer = await app.connect();
     try {
@@ -215,6 +224,33 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-cleanup",
       deliver: async () => undefined
     });
+  });
+
+  it("disables a service user immediately even while its backend TAC session remains established", async () => {
+    const eventId = randomUUID();
+    await admin.query(
+      "INSERT INTO app.transactional_outbox (id,tenant_id,event_type,payload) VALUES ($1,$2,'test.foreign-service',$3::jsonb)",
+      [eventId, foreignTenantId, JSON.stringify({ eventId })]
+    );
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      await establish(client, foreignWorkerContext);
+      expect((await client.query("SELECT id FROM app.transactional_outbox")).rows.map((row) => row.id)).toEqual([eventId]);
+      await admin.query("UPDATE app.users SET status='disabled' WHERE id=$1", [foreignServiceActorId]);
+      expect((await client.query("SELECT id FROM app.transactional_outbox")).rowCount).toBe(0);
+      const authorized = await client.query(
+        "SELECT app.fn_outbox_authorize_delivery($1,$2,$3) AS authorized",
+        [foreignTenantId, eventId, randomUUID()]
+      );
+      expect(authorized.rows[0].authorized).toBe(false);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
   });
 
   it("commits the first producer's domain row, audit and stable outbox UUID in one TX-2 and replays once", async () => {
