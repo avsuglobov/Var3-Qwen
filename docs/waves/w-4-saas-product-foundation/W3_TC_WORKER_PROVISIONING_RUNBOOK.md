@@ -54,7 +54,7 @@ The provisioner accepts a UTF-8 JSON file with this exact top-level shape:
       "target_tenant_id": "<TC Tenant UUID>",
       "target_workspace_id": "<TC Workspace UUID>",
       "principal_type": "worker",
-      "tac_key_id": "tac-YYYYMM-inbound-worker-N",
+      "tac_key_id": "tac-YYYYMM-test-2NNN",
       "expires_at": "<ISO-8601 timestamp with timezone>",
       "evidence_ref": "<service principal approval evidence>",
       "approved_by": "<authorized security owner>",
@@ -64,7 +64,7 @@ The provisioner accepts a UTF-8 JSON file with this exact top-level shape:
 }
 ```
 
-Include one principal row for each approved worker or webhook identity. Webhook key IDs must use `tac-YYYYMM-inbound-webhook-N`. Each principal is bound to the exact target scope named by its source mapping. Default/system Workspaces are rejected. Expiry is limited to 90 days.
+Include one principal row for each approved worker or webhook identity. Webhook key IDs must use `tac-YYYYMM-test-3NNN`. Each principal is bound to the exact target scope named by its source mapping. Default/system Workspaces are rejected. Expiry is limited to 90 days.
 
 Before provisioning:
 1. Prepare and review the sanitized W-3/TC mapping evidence outside Git. Do not commit customer exports, credentials, TAC secrets or DSNs.
@@ -93,7 +93,7 @@ Example shape (placeholders only; not a provisionable manifest):
       "sourceWorkspaceId": "<exact W-3 Workspace ID>",
       "principalId": "<service principal UUID>",
       "principalType": "worker",
-      "tacKeyId": "tac-YYYYMM-inbound-worker-N"
+      "tacKeyId": "tac-YYYYMM-test-2NNN"
     }
   ]
 }
