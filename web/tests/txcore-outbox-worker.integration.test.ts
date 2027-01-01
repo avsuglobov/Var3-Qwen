@@ -233,15 +233,32 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       [eventId, foreignTenantId, JSON.stringify({ eventId })]
     );
     const client = await app.connect();
+    let token = "";
     try {
       await client.query("BEGIN");
       await establish(client, foreignWorkerContext);
       expect((await client.query("SELECT id FROM app.transactional_outbox WHERE id=$1", [eventId])).rows.map((row) => row.id)).toEqual([eventId]);
+      const claimed = await client.query(
+        "SELECT * FROM app.fn_outbox_claim($1,$2,1,30)",
+        [foreignTenantId, "foreign-worker-to-be-disabled"]
+      );
+      expect(claimed.rowCount).toBe(1);
+      token = claimed.rows[0].claim_token;
+      await client.query("COMMIT");
       await admin.query("UPDATE app.users SET status='disabled' WHERE id=$1", [foreignServiceActorId]);
+      const fenced = await admin.query(
+        "SELECT status,claim_token,last_error FROM app.transactional_outbox WHERE id=$1",
+        [eventId]
+      );
+      expect(fenced.rows[0]).toMatchObject({
+        status: "failed", claim_token: null, last_error: "service_actor_user_disabled"
+      });
+      await client.query("BEGIN");
+      await establish(client, foreignWorkerContext);
       expect((await client.query("SELECT id FROM app.transactional_outbox WHERE id=$1", [eventId])).rowCount).toBe(0);
       const authorized = await client.query(
         "SELECT app.fn_outbox_authorize_delivery($1,$2,$3) AS authorized",
-        [foreignTenantId, eventId, randomUUID()]
+        [foreignTenantId, eventId, token]
       );
       expect(authorized.rows[0].authorized).toBe(false);
       await client.query("COMMIT");
