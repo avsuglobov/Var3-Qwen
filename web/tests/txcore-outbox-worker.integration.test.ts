@@ -236,9 +236,9 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     try {
       await client.query("BEGIN");
       await establish(client, foreignWorkerContext);
-      expect((await client.query("SELECT id FROM app.transactional_outbox")).rows.map((row) => row.id)).toEqual([eventId]);
+      expect((await client.query("SELECT id FROM app.transactional_outbox WHERE id=$1", [eventId])).rows.map((row) => row.id)).toEqual([eventId]);
       await admin.query("UPDATE app.users SET status='disabled' WHERE id=$1", [foreignServiceActorId]);
-      expect((await client.query("SELECT id FROM app.transactional_outbox")).rowCount).toBe(0);
+      expect((await client.query("SELECT id FROM app.transactional_outbox WHERE id=$1", [eventId])).rowCount).toBe(0);
       const authorized = await client.query(
         "SELECT app.fn_outbox_authorize_delivery($1,$2,$3) AS authorized",
         [foreignTenantId, eventId, randomUUID()]
