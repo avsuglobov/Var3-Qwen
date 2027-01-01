@@ -7,6 +7,7 @@ CREATE ROLE aiws_service_actor_admin
   NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 
 GRANT INSERT ON app.outbox_service_actors TO aiws_rls_helper;
+GRANT USAGE ON SCHEMA app TO aiws_service_actor_admin;
 GRANT USAGE ON SCHEMA txcore_extension TO aiws_rls_helper;
 GRANT SELECT ON txcore_extension.schema_migrations TO aiws_rls_helper;
 
