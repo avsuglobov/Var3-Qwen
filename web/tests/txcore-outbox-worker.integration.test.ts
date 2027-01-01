@@ -165,6 +165,11 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
         "UPDATE app.transactional_outbox SET payload='{}'::jsonb WHERE id=$1", [own]
       )).rejects.toMatchObject({ code: "42501" });
       await client.query("ROLLBACK TO SAVEPOINT outbox_payload_write_denied");
+      await client.query("SAVEPOINT direct_state_write_denied");
+      await expect(client.query(
+        "UPDATE app.transactional_outbox SET status='delivered' WHERE id=$1", [own]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT direct_state_write_denied");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
@@ -177,6 +182,25 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
       [tenantId, serviceActorId]
     )).rejects.toMatchObject({ code: "42501" });
+
+    const producer = await app.connect();
+    try {
+      await producer.query("BEGIN");
+      await establish(producer, producerContext);
+      expect((await producer.query("SELECT id FROM app.transactional_outbox")).rowCount).toBe(0);
+      await producer.query("SAVEPOINT service_claim_denied");
+      await expect(producer.query(
+        "SELECT * FROM app.fn_outbox_claim($1,$2,1,30)", [tenantId, "not-a-service-actor"]
+      )).rejects.toMatchObject({ code: "42501" });
+      await producer.query("ROLLBACK TO SAVEPOINT service_claim_denied");
+      await producer.query("COMMIT");
+    } catch (error) {
+      await producer.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(producer);
+    }
+
     await deliverOutboxBatch({
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-cleanup",
       deliver: async () => undefined
