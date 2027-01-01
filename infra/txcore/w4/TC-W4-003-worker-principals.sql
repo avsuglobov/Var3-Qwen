@@ -32,6 +32,29 @@ CREATE TABLE app.worker_principals (
 CREATE INDEX worker_principals_scope_idx
   ON app.worker_principals(tenant_id, workspace_id, status, expires_at);
 
+-- Telegram chat identity is provider-scoped and must deduplicate concurrent
+-- first-contact creation. Existing duplicate legacy values fail this extension
+-- closed rather than being silently merged.
+DO $telegram_contact_preflight$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM app.contacts
+     WHERE data->>'telegram_chat_id' IS NOT NULL
+     GROUP BY workspace_id, data->>'telegram_chat_id'
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'duplicate Telegram chat identities exist; reconcile before W4-003';
+  END IF;
+END
+$telegram_contact_preflight$;
+CREATE UNIQUE INDEX contacts_telegram_chat_id_uk
+  ON app.contacts(workspace_id, (data->>'telegram_chat_id'))
+  WHERE data->>'telegram_chat_id' IS NOT NULL;
+ALTER TABLE app.contacts DROP CONSTRAINT contacts_contact_meaning;
+ALTER TABLE app.contacts ADD CONSTRAINT contacts_contact_meaning
+  CHECK (email IS NOT NULL OR phone IS NOT NULL OR telegram_username IS NOT NULL
+         OR data->>'telegram_chat_id' IS NOT NULL) NOT VALID;
+
 ALTER TABLE app.worker_principals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.worker_principals FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.worker_principals OWNER TO aiws_migrator;
