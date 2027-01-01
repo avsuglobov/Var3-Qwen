@@ -5,7 +5,7 @@ import type { TxClient, TxPool } from "../tx/tm";
 const OX_MIGRATION_MANIFEST = {
   "OX-0001": "9ba51ac28c1e33f62a1dcabee8b30c6196efc36d67a32655306a98ccb069b3f3",
   "OX-0002": "4202a86b7af5dd10a037f5354e0f6abb1570cbd6653cfc8a0d2f61be160d316e",
-  "OX-0003": "c1ada9db1f560b4d12d6a464ce3bcd29a656b9a9586a07726c496a7436914c0a"
+  "OX-0003": "6ed7f151896d103430446ea3239b95c4b422d859ef7815cc8f79bcd30bd841fe"
 } as const;
 
 export interface OutboxDelivery {
