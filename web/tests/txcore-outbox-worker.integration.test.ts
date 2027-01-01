@@ -1,0 +1,320 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
+import { loadTacKeyring } from "@/lib/server/tac/keys";
+import { issueTacAssertion, type VerifiedTacContext } from "@/lib/server/tac/issuer";
+import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
+import { createContactWithOutbox } from "@/lib/server/tx/commands/create-contact";
+import { deliverOutboxBatch } from "@/lib/server/workers/outbox-worker";
+
+const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const enabled = Boolean(adminUrl && process.env.TXCORE_OUTBOX_EXTENSION_REQUIRED === "1");
+if (process.env.TXCORE_OUTBOX_EXTENSION_REQUIRED === "1" && !adminUrl) {
+  throw new Error("TXCORE_OUTBOX_EXTENSION_REQUIRED=1 but TXCORE_TEST_ADMIN_URL is missing");
+}
+
+describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integration", () => {
+  const KEY_ID = "tac-202701-test-7";
+  let admin: Pool;
+  let app: Pool;
+  let keyDir = "";
+  let secret = Buffer.alloc(0);
+  const tenantId = randomUUID();
+  const foreignTenantId = randomUUID();
+  const producerActorId = randomUUID();
+  const serviceActorId = randomUUID();
+  const foreignActorId = randomUUID();
+  const workspaceId = randomUUID();
+
+  const producerContext: VerifiedTacContext = {
+    actorId: producerActorId, tenantId, workspaceId, scope: "workspace"
+  };
+  const workerContext: VerifiedTacContext = {
+    actorId: serviceActorId, tenantId, workspaceId: null, scope: "tenant"
+  };
+
+  async function establish(client: Awaited<ReturnType<Pool["connect"]>>, context: VerifiedTacContext) {
+    const assertion = issueTacAssertion(context, KEY_ID);
+    await client.query(
+      "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+      [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+       assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+    );
+  }
+
+  async function insertOutbox(eventType: string, maxAttempts = 20): Promise<string> {
+    const id = randomUUID();
+    await admin.query(
+      `INSERT INTO app.transactional_outbox
+         (id,tenant_id,event_type,payload,max_attempts)
+       VALUES ($1,$2,$3,$4::jsonb,$5)`,
+      [id, tenantId, eventType, JSON.stringify({ eventId: id, test: true }), maxAttempts]
+    );
+    return id;
+  }
+
+  beforeAll(async () => {
+    admin = new Pool({ connectionString: adminUrl, max: 5 });
+    await assertPgSafeHarness(admin, adminUrl!, "txcore-postgres", "cluster-admin");
+
+    const extension = await admin.query(
+      "SELECT to_regclass('app.outbox_service_actors') AS actors, to_regclass('txcore_extension.schema_migrations') AS journal"
+    );
+    expect(extension.rows[0]).toEqual({
+      actors: "app.outbox_service_actors",
+      journal: "txcore_extension.schema_migrations"
+    });
+
+    await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-outbox-test-app-login'");
+    const databaseName = new URL(adminUrl!).pathname.slice(1).replace(/"/g, '""');
+    await admin.query(`GRANT CONNECT ON DATABASE "${databaseName}" TO app_login`);
+    const appUrl = new URL(adminUrl!);
+    appUrl.username = "app_login";
+    appUrl.password = "txcore-outbox-test-app-login";
+    app = new Pool({ connectionString: appUrl.toString(), max: 8 });
+
+    secret = randomBytes(32);
+    keyDir = mkdtempSync(join(tmpdir(), "txcore-outbox-tac-"));
+    writeFileSync(join(keyDir, "keyring.json"), JSON.stringify([{
+      key_id: KEY_ID, max_ttl_seconds: 120, secret: secret.toString("hex")
+    }]), { mode: 0o600 });
+    loadTacKeyring(join(keyDir, "keyring.json"), "test");
+    await admin.query(
+      "INSERT INTO app.actor_context_keys (key_id,secret,max_ttl_seconds,enabled) VALUES ($1,$2,120,true)",
+      [KEY_ID, secret]
+    );
+
+    await admin.query(
+      `INSERT INTO app.users (id,login,pass_hash,pass_salt,status)
+       VALUES ($1,'outbox-producer','synthetic','synthetic','active'),
+              ($2,'outbox-service','synthetic','synthetic','active'),
+              ($3,'outbox-foreign','synthetic','synthetic','active')`,
+      [producerActorId, serviceActorId, foreignActorId]
+    );
+    await admin.query(
+      `INSERT INTO app.tenants (id,slug,name,status)
+       VALUES ($1,$2,'Outbox Tenant A','active'),($3,$4,'Outbox Tenant B','active')`,
+      [tenantId, "ox-a-"+tenantId.slice(0,8), foreignTenantId, "ox-b-"+foreignTenantId.slice(0,8)]
+    );
+    await admin.query(
+      "INSERT INTO app.tenant_control (tenant_id,status,generation) VALUES ($1,'active',1),($2,'active',1)",
+      [tenantId, foreignTenantId]
+    );
+    await admin.query(
+      "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'tenant_admin','active'),($3,$4,'tenant_admin','active')",
+      [tenantId, producerActorId, foreignTenantId, foreignActorId]
+    );
+    await admin.query(
+      "INSERT INTO app.workspaces (id,tenant_id,name,slug,status) VALUES ($1,$2,'Outbox Workspace','ox-ws','active')",
+      [workspaceId, tenantId]
+    );
+    await admin.query(
+      "INSERT INTO app.workspace_control (workspace_id,tenant_id,status,generation) VALUES ($1,$2,'active',1)",
+      [workspaceId, tenantId]
+    );
+    await admin.query(
+      "INSERT INTO app.workspace_memberships (workspace_id,tenant_id,user_id,role,status) VALUES ($1,$2,$3,'admin','active')",
+      [workspaceId, tenantId, producerActorId]
+    );
+    await admin.query(
+      "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'disposable-pg-harness')",
+      [tenantId, serviceActorId]
+    );
+  }, 30000);
+
+  afterAll(async () => {
+    await app?.end();
+    // Registry rows are retained by design; this is a disposable database.
+    await admin?.end();
+    secret.fill(0);
+    if (keyDir) rmSync(keyDir, { recursive: true, force: true });
+  });
+
+  it("uses the service registry for outbox-only tenant visibility and blocks memberships", async () => {
+    const own = await insertOutbox("test.own");
+    const foreign = randomUUID();
+    await admin.query(
+      "INSERT INTO app.transactional_outbox (id,tenant_id,event_type,payload) VALUES ($1,$2,'test.foreign',$3::jsonb)",
+      [foreign, foreignTenantId, JSON.stringify({ foreign: true })]
+    );
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      await establish(client, workerContext);
+      const visible = await client.query("SELECT id FROM app.transactional_outbox ORDER BY id");
+      expect(visible.rows.map((row) => row.id)).toEqual([own]);
+      expect((await client.query("SELECT user_id FROM app.tenant_memberships")).rowCount).toBe(0);
+      expect((await client.query("SELECT id FROM app.contacts")).rowCount).toBe(0);
+      expect((await client.query("SELECT id FROM app.audit_events")).rowCount).toBe(0);
+      expect((await client.query("SELECT id FROM app.users")).rows.map((row) => row.id)).toEqual([serviceActorId]);
+      await expect(client.query("SELECT * FROM app.outbox_service_actors")).rejects.toMatchObject({ code: "42501" });
+      await expect(client.query(
+        "UPDATE app.transactional_outbox SET payload='{}'::jsonb WHERE id=$1", [own]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
+
+    await expect(admin.query(
+      "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
+      [tenantId, serviceActorId]
+    )).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("commits the first producer's domain row, audit and stable outbox UUID in one TX-2 and replays once", async () => {
+    const key = "outbox-contact-" + randomUUID();
+    const input = { name: "Outbox atomic contact", email: "outbox-"+randomUUID()+"@example.test" };
+    const first = await createContactWithOutbox(app, producerContext, KEY_ID, key, input);
+    expect(first.kind).toBe("committed");
+    if (first.kind !== "committed") throw new Error("Expected committed contact operation");
+    const replay = await createContactWithOutbox(app, producerContext, KEY_ID, key, input);
+    expect(replay.kind).toBe("replay");
+    if (replay.kind !== "replay") throw new Error("Expected replay receipt");
+    expect(replay.result.contactId).toBe(first.result.contactId);
+
+    const rows = await admin.query(
+      `SELECT c.id AS contact_id,o.id AS event_id,o.payload->>'eventId' AS payload_event_id,
+              o.created_in_operation,a.action
+         FROM app.contacts c
+         JOIN app.transactional_outbox o ON o.payload->>'contactId'=c.id::text
+         JOIN app.audit_events a ON a.entity_id=c.id
+        WHERE c.id=$1`,
+      [first.result.contactId]
+    );
+    expect(rows.rowCount).toBe(1);
+    expect(rows.rows[0].event_id).toBe(rows.rows[0].payload_event_id);
+    expect(rows.rows[0].action).toBe("contact.created");
+    expect(rows.rows[0].created_in_operation).not.toBeNull();
+  });
+
+  it("rolls back contact, audit and outbox together when TX-2 aborts", async () => {
+    const key = "outbox-rollback-" + randomUUID();
+    const client = await app.connect();
+    const contactId = randomUUID();
+    try {
+      await client.query("BEGIN");
+      await establish(client, producerContext);
+      await client.query(
+        "INSERT INTO app.contacts (id,tenant_id,workspace_id,name,email) VALUES ($1,$2,$3,'rollback contact','rollback@example.test')",
+        [contactId, tenantId, workspaceId]
+      );
+      await client.query(
+        "INSERT INTO app.transactional_outbox (tenant_id,workspace_id,event_type,payload) VALUES ($1,$2,'contact.created.v1',$3::jsonb)",
+        [tenantId, workspaceId, JSON.stringify({ contactId })]
+      );
+      await client.query(
+        "INSERT INTO app.audit_events (tenant_id,workspace_id,actor_type,actor_id,action,entity_type,entity_id) VALUES ($1,$2,'user',$3,'contact.created','contact',$4)",
+        [tenantId, workspaceId, producerActorId, contactId]
+      );
+      await client.query("ROLLBACK");
+    } finally {
+      await releaseTacClient(client);
+    }
+    const counts = await admin.query(
+      `SELECT
+        (SELECT count(*)::int FROM app.contacts WHERE id=$1) AS contacts,
+        (SELECT count(*)::int FROM app.transactional_outbox WHERE payload->>'contactId'=$1::text) AS outbox,
+        (SELECT count(*)::int FROM app.audit_events WHERE entity_id=$1) AS audits`,
+      [contactId]
+    );
+    expect(counts.rows[0]).toEqual({ contacts: 0, outbox: 0, audits: 0 });
+  });
+
+  it("claims concurrently with SKIP LOCKED and gives distinct live claim tokens", async () => {
+    await insertOutbox("test.concurrent.a");
+    await insertOutbox("test.concurrent.b");
+    const seen: string[] = [];
+    let release!: () => void;
+    let count = 0;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const handler = async (event: { id: string }) => {
+      seen.push(event.id);
+      count += 1;
+      if (count === 2) release();
+      await gate;
+    };
+    const [a, b] = await Promise.all([
+      deliverOutboxBatch({ pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-a", limit: 1, deliver: handler }),
+      deliverOutboxBatch({ pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-b", limit: 1, deliver: handler })
+    ]);
+    expect(a.claimed).toBe(1);
+    expect(b.claimed).toBe(1);
+    expect(new Set(seen).size).toBe(2);
+  });
+
+  it("fences stale ACK after lease expiry and re-claim", async () => {
+    const eventId = await insertOutbox("test.stale-ack");
+    let entered!: () => void;
+    let finish!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const wait = new Promise<void>((resolve) => { finish = resolve; });
+    const first = deliverOutboxBatch({
+      pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-old",
+      limit: 1, leaseSeconds: 5,
+      deliver: async () => { entered(); await wait; }
+    });
+    await started;
+    await admin.query("UPDATE app.transactional_outbox SET lease_until=now()-interval '1 second' WHERE id=$1", [eventId]);
+    const second = await deliverOutboxBatch({
+      pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-new",
+      limit: 1, deliver: async () => undefined
+    });
+    finish();
+    const old = await first;
+    expect(second.delivered).toBe(1);
+    expect(old.stale).toBe(1);
+  });
+
+  it("applies bounded retry and durable dead-letter after max_attempts", async () => {
+    const eventId = await insertOutbox("test.retry-dead", 2);
+    const first = await deliverOutboxBatch({
+      pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-retry-1",
+      limit: 1, deliver: async () => { throw new Error("synthetic delivery failure"); }
+    });
+    expect(first.failed).toBe(1);
+    await admin.query("UPDATE app.transactional_outbox SET next_attempt_at=now()-interval '1 second' WHERE id=$1", [eventId]);
+    const second = await deliverOutboxBatch({
+      pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-retry-2",
+      limit: 1, deliver: async () => { throw new Error("synthetic final failure"); }
+    });
+    expect(second.dead).toBe(1);
+    const state = await admin.query(
+      "SELECT status,attempts,last_error,claim_token,lease_until FROM app.transactional_outbox WHERE id=$1",
+      [eventId]
+    );
+    expect(state.rows[0]).toMatchObject({
+      status: "dead", attempts: 2, last_error: "Error", claim_token: null, lease_until: null
+    });
+  });
+
+  it("revocation immediately removes service actor outbox visibility and membership remains forbidden", async () => {
+    await admin.query(
+      "UPDATE app.outbox_service_actors SET status='revoked',revoked_at=now(),revoked_by='disposable-pg-harness' WHERE tenant_id=$1 AND actor_id=$2",
+      [tenantId, serviceActorId]
+    );
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      await establish(client, workerContext);
+      expect((await client.query("SELECT id FROM app.transactional_outbox")).rowCount).toBe(0);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
+    await expect(admin.query(
+      "UPDATE app.tenant_memberships SET status='active' WHERE tenant_id=$1 AND user_id=$2",
+      [tenantId, serviceActorId]
+    )).rejects.toMatchObject({ code: "42501" });
+  });
+});
