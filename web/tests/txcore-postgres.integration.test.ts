@@ -1032,6 +1032,11 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     const mailReplay = await executeInboundMailCommand(app, webhookContext, KEY_ID, mailEvent);
     expect(mailReplay.kind).toBe("replay");
 
+    const conflictingMail = await executeInboundMailCommand(app, webhookContext, KEY_ID, {
+      ...mailEvent, subject: "Different payload under the same provider identity"
+    });
+    expect(conflictingMail.kind).toBe("conflict");
+
     // A provider move can produce a new UID/folder for the same Message-ID.
     // It gets its own Inbox receipt but cannot create a second email/message/lead.
     const movedMail = await executeInboundMailCommand(app, webhookContext, KEY_ID, {
