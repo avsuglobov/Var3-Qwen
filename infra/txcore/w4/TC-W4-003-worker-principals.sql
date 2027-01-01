@@ -36,6 +36,8 @@ ALTER TABLE app.worker_principals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.worker_principals FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.worker_principals OWNER TO aiws_migrator;
 REVOKE ALL ON app.worker_principals FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
+GRANT SELECT, INSERT, UPDATE ON app.worker_principals TO aiws_rls_helper;
+GRANT INSERT ON app.audit_events TO aiws_rls_helper;
 
 -- RLS predicate: a service actor sees/writes only rows belonging to its exact
 -- immutable Tenant+Workspace grant. NULL workspace rows never match.
