@@ -109,6 +109,16 @@ export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<
   };
 
   for (const row of claimed) {
+    const authorized = await workerTransaction(pool, context, keyId, async (client) =>
+      client.query(
+        "SELECT app.fn_outbox_authorize_delivery($1,$2,$3) AS authorized",
+        [context.tenantId, row.id, row.claim_token]
+      )
+    );
+    if (authorized.rows[0]?.authorized !== true) {
+      result.stale += 1;
+      continue;
+    }
     try {
       await deliver({
         id: row.id,
