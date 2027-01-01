@@ -135,15 +135,31 @@ def main() -> int:
     parser.add_argument("--check-only", action="store_true", help="validate against the target database without writing")
     args = parser.parse_args()
     dsn = os.environ.get("TXCORE_WORKER_ADMIN_DSN")
+    w3_dsn = os.environ.get("W3_CONTROL_PLANE_DSN")
     if not dsn:
         parser.error("TXCORE_WORKER_ADMIN_DSN must be supplied by the approved deployment environment")
+    if not w3_dsn:
+        parser.error("W3_CONTROL_PLANE_DSN must be supplied by the approved read-only control-plane environment")
 
     mappings, principals = load_manifest(args.manifest)
-    with psycopg.connect(dsn) as conn:
+    with psycopg.connect(w3_dsn) as w3, psycopg.connect(dsn) as conn:
+        w3.execute("SET TRANSACTION READ ONLY")
         session_user = conn.execute("SELECT session_user").fetchone()[0]
         if session_user != "postgres":
             raise RuntimeError("database session_user must be postgres; refusing to provision")
         for row in mappings:
+            source = w3.execute(
+                """SELECT tw.scope_generation_epoch
+                     FROM saas_tenant_workspaces tw
+                     JOIN saas_tenants t ON t.id=tw.tenant_id
+                    WHERE tw.tenant_id=%s AND tw.workspace_id=%s
+                      AND tw.mapping_state='approved'
+                      AND tw.scope_generation_epoch=t.generation_epoch
+                      AND t.status='active' AND t.lifecycle_state='active'""",
+                (row["source_tenant_id"], row["source_workspace_id"]),
+            ).fetchone()
+            if not source or int(source[0]) != row["source_generation_epoch"]:
+                raise RuntimeError("source W-3 Tenant/Workspace mapping is missing, inactive, unapproved, or at a different generation")
             target = conn.execute(
                 """SELECT 1 FROM app.tenants t
                    JOIN app.tenant_control tc ON tc.tenant_id=t.id AND tc.status='active'
@@ -165,6 +181,12 @@ def main() -> int:
             ):
                 raise RuntimeError("source Workspace already has a conflicting or non-approved mapping")
         for row in users:
+            source = w3.execute(
+                "SELECT 1 FROM saas_tenant_memberships WHERE user_id=%s AND status='active' LIMIT 1",
+                (row["source_user_id"],),
+            ).fetchone()
+            if not source:
+                raise RuntimeError("source W-3 User has no active Tenant membership")
             target = conn.execute(
                 "SELECT 1 FROM app.users WHERE id=%s AND status='active'",
                 (row["target_user_id"],),
