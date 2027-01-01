@@ -54,15 +54,12 @@ Updated extension README with OX-0002, the mutex invariant, race suite and PG16/
 
 CI was automatically triggered by PR synchronization on exact branch HEAD `3836ce8c9c4a9777a91029beb8f8dd7b40ee42d2`:
 
-- [CI run #53147243472](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472) — run #3007, event `pull_request`, status **QUEUED** at the latest poll.
-- The run's job list explicitly contains:
-  - `F-001 TXCORE cluster isolation PostgreSQL 16`
-  - `F-001 TXCORE cluster isolation PostgreSQL 17`
-  Both were **QUEUED** at the latest job poll.
-- [W-4 TC/TX acceptance #53147243516](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243516) — IN PROGRESS, separate workflow.
-- Security drift-check #53147243504 — SUCCESS; this does not replace TXCORE migration/race acceptance.
+- [CI run #53147243472](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472) — run #3007, event `pull_request`; overall status remains **IN PROGRESS** while non-TXCORE jobs finish.
+- TXCORE PostgreSQL 16 job [164578163823](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472/job/164578163823) — **SUCCESS**.
+- TXCORE PostgreSQL 17 job [164578163825](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53147243472/job/164578163825) — **SUCCESS**.
+- Separate W-4 TC/TX acceptance #53147243516 and W-3.1 acceptance #53147243423 — SUCCESS; security drift-check #53147243504 — SUCCESS.
 
-No PG16/PG17 test result is claimed yet. The workflow run exists, but its TXCORE jobs have not started/completed. Local environment does not provide the disposable PostgreSQL services required to substitute for CI.
+Both TXCORE jobs ran the disposable PG matrix, applied OX-0002, reran the extension migration idempotently, executed `--list`, and passed TC (15/15), outbox worker (9/9) and OX-0002 race (2/2) integration suites. Full CI is not yet claimed green.
 
 ## Findings, severity and remaining gates
 
@@ -74,9 +71,9 @@ No PG16/PG17 test result is claimed yet. The workflow run exists, but its TXCORE
 
 ## Next actions
 
-1. Await CI #53147243472; inspect both TXCORE PG16 and PG17 job steps/logs and exact race test outcomes.
-2. If either job fails, fix on the existing SECURITY branch, let PR CI run on the new exact SHA, and update this report with the new evidence.
-3. Only after both versions pass, mark PROVISION-02 verified and proceed to provisioning command and OX-aware runtime readiness. Keep runtime disabled until those independent gates pass.
+1. Keep PROVISION-02 closed for the tested registration/membership race; both PG versions and both lock-winner scenarios passed.
+2. Finish the dedicated least-privilege service-actor provisioning command/principal and extend runtime readiness to verify the OX journal/checksum, function owners/grants, registry status and exact actor/Tenant binding.
+3. Keep TXCORE runtime disabled until those independent gates and their negative tests pass; then proceed to a single disposable domain route and worker acceptance.
 
 No merge or production/staging action is authorized by this milestone.
 
