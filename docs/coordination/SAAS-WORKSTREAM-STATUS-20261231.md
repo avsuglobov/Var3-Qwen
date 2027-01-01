@@ -340,3 +340,12 @@ The correct target domain tables already exist in TC migrations: `app.email_mess
 No source or migration was changed and no tests were run in this assessment. Runtime flags were not enabled; no shared DB migration, credentials, secrets or external delivery were touched. Readiness remains NO-GO.
 
 Detailed implementation gates and the exact safe sequence (worker TAC/service principal → TX-2 provider commands → read adapter/cutover → PG16/17 crash/replay/revoke acceptance): [CORE inbound domain transaction integration gate assessment](reports/CORE-INBOUND-DOMAIN-TX-IMPLEMENTATION-GATE-20270101.md), Coordination commit [87c7164](https://github.com/avsuglobov/Var3-Qwen/commit/87c71645945bdd2ca68e280d8cba4fdf52f28a87).
+
+
+## TXCORE runtime and service-actor provisioning readiness — 2027-01-01
+
+Read-only readiness audit completed. PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) remains OPEN/UNMERGED. SECURITY exact HEAD `de19c07cb9958882cb30db6503e4764655703e42` is green: all 20 exact-SHA check-runs succeeded, including CI #53136630735, W-3.1 #53136630691, UI W-4 #53136630757, UI audit #53136630693, W-4 TC/TX #53136630682 and security drift-check #53136630771. No source changes were made to SECURITY or CORE during this check.
+
+TXCORE runtime remains fail-closed. The existing pool gate checks TC schema/role/RLS but not the OX journal/checksum, worker function grants/owners, or the configured service-actor/Tenant binding. OX-0001 describes manual service-actor registration but does not define a dedicated least-privilege provisioning command/principal. Its registry/membership triggers perform reciprocal cross-table checks without a shared per-actor serialization mechanism; this is a HIGH write-skew risk pending a two-session PG16/PG17 reproduction. Do not provision service actors or wire a real route/worker until these are closed. OX-0001 is immutable once applied; corrections must be a new ordered OX migration.
+
+**Status: BLOCKED** for service-actor provisioning, real-route wiring and worker activation. Immediate next unit: OX-0002 serialized actor/membership invariant + PG16/PG17 concurrency tests; then controlled provisioning and OX-aware runtime readiness. Full report: [TXCORE runtime and service-actor provisioning readiness](reports/TXCORE-RUNTIME-SERVICE-ACTOR-PROVISIONING-READINESS-20270101.md), Coordination commit [be2a155](https://github.com/avsuglobov/Var3-Qwen/commit/be2a155d4fc55bc1f666f5047edb1e50c0177dce).
