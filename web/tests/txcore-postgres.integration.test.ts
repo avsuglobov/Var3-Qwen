@@ -239,6 +239,21 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       [foreignTenantId, workspaceId, actorId]
     );
     expect(wrongSource.rows).toHaveLength(0);
+    const unmappedUser = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      [tenantId, workspaceId, foreignActorId]
+    );
+    expect(unmappedUser.rows).toHaveLength(0);
+    await expect(admin.query(
+      `INSERT INTO app.w3_tc_workspace_mappings
+         (source_tenant_id, source_workspace_id, source_generation_epoch,
+          target_tenant_id, target_workspace_id, mapping_state, mapping_generation,
+          evidence_ref, approved_by, approval_ref, approved_at)
+       VALUES ($1, 'legacy-workspace-cross-tenant', 1, $2, $3, 'approved', 1,
+               'synthetic-evidence:invalid-map', 'synthetic-owner',
+               'synthetic-approval:invalid-map', now())`,
+      [tenantId, foreignTenantId, foreignWorkspaceId]
+    )).rejects.toThrow(/Tenant.*mapping must be one-to-one/);
   });
 
   it("uses a non-superuser LOGIN in aiws_app and denies TAC secret table access", async () => {
