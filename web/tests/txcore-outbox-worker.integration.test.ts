@@ -257,23 +257,48 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   it("claims concurrently with SKIP LOCKED and gives distinct live claim tokens", async () => {
     await insertOutbox("test.concurrent.a");
     await insertOutbox("test.concurrent.b");
-    const seen: string[] = [];
-    let release!: () => void;
-    let count = 0;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const handler = async (event: { id: string }) => {
-      seen.push(event.id);
-      count += 1;
-      if (count === 2) release();
-      await gate;
-    };
-    const [a, b] = await Promise.all([
-      deliverOutboxBatch({ pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-a", limit: 1, deliver: handler }),
-      deliverOutboxBatch({ pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-b", limit: 1, deliver: handler })
-    ]);
-    expect(a.claimed).toBe(1);
-    expect(b.claimed).toBe(1);
-    expect(new Set(seen).size).toBe(2);
+    const a = await app.connect();
+    const b = await app.connect();
+    try {
+      await a.query("BEGIN");
+      await establish(a, workerContext);
+      const first = await a.query(
+        "SELECT * FROM app.fn_outbox_claim($1,$2,1,30)",
+        [tenantId, "worker-concurrent-a"]
+      );
+      expect(first.rowCount).toBe(1);
+
+      // Keep transaction A open so its row lock remains held while B claims.
+      await b.query("BEGIN");
+      await establish(b, workerContext);
+      const second = await b.query(
+        "SELECT * FROM app.fn_outbox_claim($1,$2,1,30)",
+        [tenantId, "worker-concurrent-b"]
+      );
+      expect(second.rowCount).toBe(1);
+      expect(second.rows[0].id).not.toBe(first.rows[0].id);
+      expect(second.rows[0].claim_token).not.toBe(first.rows[0].claim_token);
+
+      const ackA = await a.query(
+        "SELECT app.fn_outbox_ack($1,$2,$3) AS acked",
+        [tenantId, first.rows[0].id, first.rows[0].claim_token]
+      );
+      const ackB = await b.query(
+        "SELECT app.fn_outbox_ack($1,$2,$3) AS acked",
+        [tenantId, second.rows[0].id, second.rows[0].claim_token]
+      );
+      expect(ackA.rows[0].acked).toBe(true);
+      expect(ackB.rows[0].acked).toBe(true);
+      await a.query("COMMIT");
+      await b.query("COMMIT");
+    } catch (error) {
+      await a.query("ROLLBACK").catch(() => undefined);
+      await b.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(a);
+      await releaseTacClient(b);
+    }
   });
 
   it("fences stale ACK after lease expiry and re-claim", async () => {
