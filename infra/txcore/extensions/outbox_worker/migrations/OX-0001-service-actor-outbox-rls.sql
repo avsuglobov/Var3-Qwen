@@ -342,11 +342,11 @@ BEGIN
   END IF;
 
   WITH exhausted AS (
-    SELECT id
-      FROM app.transactional_outbox
-     WHERE tenant_id=p_tenant AND status='delivering'
-       AND lease_until <= now() AND attempts >= max_attempts
-     ORDER BY lease_until, id
+    SELECT o.id
+      FROM app.transactional_outbox AS o
+     WHERE o.tenant_id=p_tenant AND o.status='delivering'
+       AND o.lease_until <= now() AND o.attempts >= o.max_attempts
+     ORDER BY o.lease_until, o.id
      LIMIT p_limit
      FOR UPDATE SKIP LOCKED
   )
