@@ -328,18 +328,15 @@ BEGIN
      OR p_evidence_ref IS NULL OR btrim(p_evidence_ref) = ''
      OR p_approved_by IS NULL OR btrim(p_approved_by) = ''
      OR p_approval_ref IS NULL OR btrim(p_approval_ref) = ''
-     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+
+     OR (p_type = 'worker' AND p_key_id !~ '^tac-[0-9]{6}-inbound-worker-[0-9]+$')
      OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
-     OR NOT EXISTS (
-       SELECT 1 FROM app.actor_context_keys k
-        WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL
-     )
+     OR NOT EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id=p_key_id AND k.enabled AND k.retired_at IS NULL)
      OR p_expires_at <= now()
      OR p_expires_at > now() + interval '90 days'
      OR NOT EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
      OR NOT EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active')
      OR NOT app.fn_w3_tc_workspace_mapping_exists(p_tenant, p_workspace)
-     OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
+     OR EXISTS (SELECT 1 FROM app.users WHERE id=p_principal) THEN
     RAISE EXCEPTION 'invalid or unmapped service principal identity, type, or expiry'
       USING ERRCODE = '22023';
   END IF;
@@ -360,33 +357,3 @@ $$;
 ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz, text, text, text)
   OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz, text, text, text) FROM PUBLIC, aiws_app;
-)
-     OR (p_type = 'webhook' AND p_key_id !~ '^tac-[0-9]{6}-inbound-webhook-[0-9]+$')
-     OR NOT EXISTS (
-       SELECT 1 FROM app.actor_context_keys k
-        WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL
-     )
-     OR p_expires_at <= now()
-     OR p_expires_at > now() + interval '90 days'
-     OR NOT EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id=p_tenant AND tc.status='active')
-     OR NOT EXISTS (SELECT 1 FROM app.workspace_control wc WHERE wc.workspace_id=p_workspace AND wc.tenant_id=p_tenant AND wc.status='active')
-     OR NOT app.fn_w3_tc_workspace_mapping_exists(p_tenant, p_workspace)
-     OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
-    RAISE EXCEPTION 'invalid or unmapped service principal identity, type, or expiry'
-      USING ERRCODE = '22023';
-  END IF;
-  INSERT INTO app.worker_principals
-    (principal_id, tenant_id, workspace_id, principal_type, tac_key_id, expires_at)
-  VALUES (p_principal, p_tenant, p_workspace, p_type, p_key_id, p_expires_at);
-  INSERT INTO app.audit_events
-    (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
-  VALUES
-    (p_tenant, p_workspace, 'system', NULL, 'worker_principal.created',
-     'worker_principal', p_principal,
-     jsonb_build_object('principal_type', p_type, 'tac_key_id', p_key_id, 'expires_at', p_expires_at));
-  RETURN p_principal;
-END;
-$$;
-ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz)
-  OWNER TO aiws_rls_helper;
-REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz) FROM PUBLIC, aiws_app;
