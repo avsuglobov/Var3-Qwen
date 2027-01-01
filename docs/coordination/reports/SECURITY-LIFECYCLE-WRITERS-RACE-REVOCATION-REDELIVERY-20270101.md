@@ -85,3 +85,31 @@ Acceptance commands expected from the workflow:
 5. Review Tenant suspension/activation race semantics and ensure stale access is not restored contrary to the intended revocation contract.
 6. Publish a separate dated PASS/BLOCKED report only after exact-SHA evidence is inspected; do not overwrite earlier reports.
 
+
+
+## Follow-up: duplicate-registration race and event-delivery boundary
+
+Work branch advanced after the previously validated checkpoint:
+- [8b18444](https://github.com/avsuglobov/Var3-Qwen/commit/8b1844454a644ab8010fcfac2d08df5282dbcefe) adds a PostgreSQL live-integration race test for two simultaneous first-Tenant registrations by the same account. Acceptance requires one Tenant/Admin pair, one registration audit row, identical returned Tenant IDs, and exactly one replay result.
+- New branch HEAD: `8b1844454a644ab8010fcfac2d08df5282dbcefe` (parent `2b8594b36ec54152a43590f054e3ac0f26526f63`).
+- The prior exact-SHA suite at `2b8594b36ec54152a43590f054e3ac0f26526f63` completed successfully: CI #53095979651, CORE hosted E2E #53095979671, W-4 TC/TX PostgreSQL PG16/PG17 #53095979675, W-0.1 migrations #53095979667, UI audit #53095979678. This evidence predates the new test commit.
+- No workflow run was returned for the new SHA `8b1844454a644ab8010fcfac2d08df5282dbcefe` on either push or pull_request event at the time of this report update. Therefore the added integration test is committed but NOT YET TESTED by hosted CI. Do not infer success from the previous SHA.
+
+### Event delivery audit — confirmed legacy boundary gap
+
+Read-only trace on the working branch confirms:
+1. `web/lib/server/events/bus.ts::emitEvent` persists only the bell notification to the application store. SMTP is started with `void notifyEvent(...)`; webhook delivery is started with `void deliverWebhooks(...)`; workflow rules are also fire-and-forget. No durable external delivery row, event UUID, inbox receipt, retry schedule, claim token, or ACK is attached to these dispatches.
+2. `web/lib/server/notify/index.ts::notifyEvent` performs SMTP inline only within its own promise and returns false on failure; callers generally discard the promise. A process exit or request completion can leave delivery unconfirmed with no replay record.
+3. `deliverWebhooks` uses Promise.allSettled and stores only a last-error snapshot in secrets. It has no durable per-event/per-destination identity, retry queue, or receiver deduplication key. HMAC authenticates payloads but does not make delivery idempotent.
+4. Multiple production call sites intentionally use `void emitEvent` after domain writes (AI reply, document summary, lead creation/import, integrations, mail/Telegram, CRM, workflow-related events). This is not a transactional outbox: the domain write may commit while event dispatch is lost.
+5. `web/lib/server/events/due-checker.ts` stores `taskDueNotified` in a secrets-file read/modify/write map. It writes the dedup marker after `emitEvent` returns, not after a durable delivery receipt; concurrent instances can race on the same marker and produce duplicate notifications, while failures in bell persistence or external delivery are not retried from a durable queue.
+
+**Finding EVT-DELIVERY-01 — HIGH:** the legacy application event bus does not provide durable at-least-once delivery or exactly-once effects. Loss after domain commit and duplicate external effects remain possible. No exactly-once claim is permitted.
+
+**Finding EVT-DUE-02 — HIGH:** due-checker deduplication is process/file based rather than a database atomic claim. It is not safe to treat as a cluster-wide deduplication guarantee under multiple instances.
+
+**Disposition:** do not retrofit an ad-hoc queue in this tenant-isolation branch. The repository's Transactional Core inbox/outbox design specifies transactional event insertion, claim/lease/token fencing, conditional ACK, retry/dead-letter and idempotent receivers, but this audit has not established that the legacy application event producers are migrated to that runtime. The safe next implementation is a separately scoped migration slice: add event identity and transactional outbox writes at a bounded set of domain mutation boundaries, then worker claim/lease/retry and idempotent delivery receipts; test crash-after-effect-before-ACK, lease expiry/stale worker, concurrent claims, duplicate inbound event and restart. Keep legacy notifications visibly best-effort until migrated.
+
+## Current status
+
+**IN PROGRESS.** Tenant lifecycle changes through `2b8594b` passed the exact-SHA hosted matrix listed above. Duplicate-registration race test was added in `8b18444`, but has no hosted execution evidence yet. Event redelivery/replay remains OPEN with HIGH findings EVT-DELIVERY-01 and EVT-DUE-02. AUDIT-008/009 are not closed by this report.
