@@ -252,8 +252,13 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
         [eventId]
       );
       expect(fenced.rows[0]).toMatchObject({
-        status: "failed", claim_token: null, last_error: "service_actor_user_disabled"
+        status: "failed", claim_token: null, last_error: "service_actor_revoked"
       });
+      const registry = await admin.query(
+        "SELECT status,revoked_by FROM app.outbox_service_actors WHERE tenant_id=$1 AND actor_id=$2",
+        [foreignTenantId, foreignServiceActorId]
+      );
+      expect(registry.rows[0]).toEqual({ status: "revoked", revoked_by: "user_disabled" });
       await client.query("BEGIN");
       // Reuse the already-established backend TAC: the DB predicate must
       // observe user disable without requiring a new assertion.
