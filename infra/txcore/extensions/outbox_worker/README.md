@@ -11,7 +11,12 @@ TC-0101…TC-0108 W-1 registry and is never applied by the W-1 runner.
 - migrations/OX-0002-service-actor-membership-race-serialization.sql — shared
   per-identity row mutex serializing actor registration against tenant/workspace
   membership INSERT/UPDATE, closing the READ COMMITTED write-skew window.
+- migrations/OX-0003-service-actor-admin-and-runtime-readiness.sql — narrow
+  administrative role/API plus runtime readiness over exact OX manifest,
+  SECURITY DEFINER ownership/EXECUTE grants and the active actor/Tenant TAC.
 - migrate.py — independent, checksummed, ordered, atomic migration runner.
+- service_actor_admin.py — register/revoke CLI; calls only the OX-0003 API and
+  never performs direct registry DML.
 - test_migrate.py — migration registry unit tests.
 - web/lib/server/workers/outbox-worker.ts — batch runtime plus graceful
   long-running loop; claims and transitions only through the SECURITY DEFINER
@@ -53,18 +58,44 @@ production.
    app.outbox_service_actors(tenant_id, actor_id, created_by). The trigger
    rejects inactive users and any existing membership; registration is audited
    in app.audit_events.
-3. Supply the actor ID, exactly one Tenant ID, and a dedicated worker-only TAC
+3. A database administrator provisions a separate LOGIN deployment principal
+   and grants it membership in the NOLOGIN group `aiws_service_actor_admin`.
+   The principal must be non-superuser and NOBYPASSRLS. Grant CONNECT to the
+   target database. Do not grant it membership in aiws_migrator or any broad
+   application role. The group has EXECUTE only on the two audited admin APIs
+   and USAGE on schema app; it has no direct registry DML or journal access.
+4. Set `TXCORE_SERVICE_ACTOR_ADMIN_URL` to that principal's DSN and use:
+   
+       python infra/txcore/extensions/outbox_worker/service_actor_admin.py register \
+         --tenant TENANT_UUID --actor ACTOR_UUID --created-by change-ticket-123
+   
+   The active `app.users` identity must already exist and have no Tenant or
+   Workspace memberships. Registration is serialized against membership writes
+   and audited in the same transaction. The CLI uses SET ROLE and calls only
+   `fn_register_outbox_service_actor`; it never inserts directly.
+5. Supply the actor ID, exactly one Tenant ID, and a dedicated worker-only TAC
    key ID through the approved secret/configuration channel. Load that key only
    into the isolated worker process keyring, not the web application process.
    The worker uses the existing signed Tenant TAC protocol. It never enumerates
    Tenants or receives raw signing-key bytes through task payloads.
-4. Revoke with the one-way active -> revoked update and an administrative
-   revoked_by value. Revocation is audited, immediately removes RLS/function
-   authorization, and the identity can never receive ordinary membership or be
-   reactivated. Use a new service identity for replacement.
+6. Revoke with:
+   
+       python infra/txcore/extensions/outbox_worker/service_actor_admin.py revoke \
+         --tenant TENANT_UUID --actor ACTOR_UUID --revoked-by change-ticket-456
+   
+   Revocation is audited, immediately removes RLS/function authorization, and
+   the identity can never receive ordinary membership or be reactivated. Use a
+   new service identity for replacement.
 
-The runtime role does not read or mutate the registry. No new LOGIN role,
-BYPASSRLS role, manager membership, or broad business-table grant is introduced.
+The runtime role does not read or mutate the registry. OX-0003 adds only a
+NOLOGIN/NOBYPASSRLS admin group; a separately managed LOGIN principal must be
+authorized by deployment policy. No runtime LOGIN role, BYPASSRLS role, manager
+membership, or broad business-table grant is introduced. Before every batch the
+worker calls `fn_outbox_worker_readiness` with the compiled SHA-256 manifest;
+the helper verifies exact OX-0001..OX-0003 journal IDs/names/checksums, worker
+function owners and EXECUTE grants, non-privileged app role, and the exact
+active actor/Tenant bound to the current Tenant-scope TAC. The runtime cannot
+read the journal or registry directly.
 
 ## Authorization and delivery semantics
 
