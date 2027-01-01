@@ -357,6 +357,19 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     });
     await started;
     await admin.query("UPDATE app.transactional_outbox SET lease_until=now()-interval '1 second' WHERE id=$1", [eventId]);
+    const expiredLeaseClient = await app.connect();
+    try {
+      await expiredLeaseClient.query("BEGIN");
+      await establish(expiredLeaseClient, workerContext);
+      const live = await expiredLeaseClient.query(
+        "SELECT app.fn_outbox_authorize_delivery($1,$2,(SELECT claim_token FROM app.transactional_outbox WHERE id=$2)) AS authorized",
+        [tenantId, eventId]
+      );
+      expect(live.rows[0].authorized).toBe(false);
+      await expiredLeaseClient.query("COMMIT");
+    } finally {
+      await releaseTacClient(expiredLeaseClient);
+    }
     const second = await deliverOutboxBatch({
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-new",
       limit: 1, deliver: async () => undefined
