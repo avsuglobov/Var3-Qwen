@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Pool, type PoolClient } from "pg";
+import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
