@@ -12,6 +12,7 @@ import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/t
 import { issueTacAssertion } from "@/lib/server/tac/issuer";
 import { executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
 import { readInboundWorkspaceWithPool } from "@/lib/server/tx/read-inbound";
+import { workerTransactionContextFromTrustedGrant } from "@/lib/server/tx/context";
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 
@@ -1015,17 +1016,18 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   });
 
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
-    const webhookContext = {
-      actorId: webhookActorId, tenantId, workspaceId,
-      scope: "workspace" as const, principal: "webhook" as const
+    const webhookGrant = {
+      principalId: webhookActorId, tenantId, workspaceId,
+      principalType: "webhook" as const
     };
+    const webhookContext = workerTransactionContextFromTrustedGrant(webhookGrant);
     const mailEvent = {
       accountId: "imap-account-1", folder: "INBOX", uidValidity: "77", uid: 10,
       messageId: "<mail-10@example.test>", fromAddress: "customer@example.test",
       fromName: "Mail Customer", toAddress: "sales@example.test",
       subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z"
     };
-    const mail = await executeInboundMailCommand(app, webhookContext, KEY_ID, mailEvent);
+    const mail = await executeInboundMailCommand(app, webhookGrant, KEY_ID, mailEvent);
     expect(mail.kind).toBe("committed");
     if (mail.kind !== "committed") throw new Error("Expected IMAP command to commit");
     expect(mail.result.duplicate).toBe(false);
@@ -1080,7 +1082,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       updateId: 100, fromUser: "Telegram Customer", username: "tg_customer",
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z"
     };
-    const telegram = await executeInboundTelegramCommand(app, webhookContext, KEY_ID, telegramEvent);
+    const telegram = await executeInboundTelegramCommand(app, webhookGrant, KEY_ID, telegramEvent);
     expect(telegram.kind).toBe("committed");
     if (telegram.kind !== "committed") throw new Error("Expected Telegram command to commit");
     expect(telegram.result.duplicate).toBe(false);
