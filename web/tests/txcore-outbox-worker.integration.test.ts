@@ -416,8 +416,10 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     }
   });
 
-  it("fences stale ACK after lease expiry and re-claim", async () => {
+  it("fences stale ACK after lease expiry and receiver dedupes replay by event UUID", async () => {
     const eventId = await insertOutbox("test.stale-ack");
+    const receiverEffects = new Set<string>();
+    let sideEffectCount = 0;
     let entered!: () => void;
     let finish!: () => void;
     const started = new Promise<void>((resolve) => { entered = resolve; });
@@ -425,7 +427,14 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     const first = deliverOutboxBatch({
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-old",
       limit: 1, leaseSeconds: 5,
-      deliver: async () => { entered(); await wait; }
+      deliver: async (event) => {
+        if (!receiverEffects.has(event.idempotencyKey)) {
+          receiverEffects.add(event.idempotencyKey);
+          sideEffectCount += 1;
+          entered();
+          await wait; // crash window: side effect completed, ACK not yet sent
+        }
+      }
     });
     await started;
     await admin.query("UPDATE app.transactional_outbox SET lease_until=now()-interval '1 second' WHERE id=$1", [eventId]);
@@ -444,12 +453,20 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     }
     const second = await deliverOutboxBatch({
       pool: app, context: workerContext, keyId: KEY_ID, workerId: "worker-new",
-      limit: 1, deliver: async () => undefined
+      limit: 1,
+      deliver: async (event) => {
+        if (!receiverEffects.has(event.idempotencyKey)) {
+          receiverEffects.add(event.idempotencyKey);
+          sideEffectCount += 1;
+        }
+      }
     });
     finish();
     const old = await first;
     expect(second.delivered).toBe(1);
     expect(old.stale).toBe(1);
+    expect(receiverEffects.has(eventId)).toBe(true);
+    expect(sideEffectCount).toBe(1);
   });
 
   it("applies bounded retry and durable dead-letter after max_attempts", async () => {
