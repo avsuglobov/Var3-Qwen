@@ -298,7 +298,7 @@ AS $
     SELECT 1 FROM app.transactional_outbox o
      WHERE o.id=p_event AND o.tenant_id=p_tenant
        AND o.status='delivering' AND o.claim_token=p_token
-       AND o.lease_until > now()
+       AND o.lease_until > statement_timestamp()
   )
 $;
 ALTER FUNCTION app.fn_outbox_authorize_delivery(uuid,uuid,uuid) OWNER TO aiws_rls_helper;
@@ -319,7 +319,7 @@ BEGIN
          locked_by=NULL, claim_token=NULL, lease_until=NULL, last_error=NULL
    WHERE id=p_event AND tenant_id=p_tenant
      AND status='delivering' AND claim_token=p_token
-     AND lease_until > now();
+     AND lease_until > statement_timestamp();
   RETURN FOUND;
 END;
 $$;
@@ -350,7 +350,7 @@ BEGIN
          locked_by=NULL, claim_token=NULL, lease_until=NULL
    WHERE id=p_event AND tenant_id=p_tenant
      AND status='delivering' AND claim_token=p_token
-     AND lease_until > now()
+     AND lease_until > statement_timestamp()
   RETURNING status INTO v_status;
   RETURN v_status;
 END;
