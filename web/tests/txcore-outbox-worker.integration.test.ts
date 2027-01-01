@@ -255,7 +255,8 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
         status: "failed", claim_token: null, last_error: "service_actor_user_disabled"
       });
       await client.query("BEGIN");
-      await establish(client, foreignWorkerContext);
+      // Reuse the already-established backend TAC: the DB predicate must
+      // observe user disable without requiring a new assertion.
       expect((await client.query("SELECT id FROM app.transactional_outbox WHERE id=$1", [eventId])).rowCount).toBe(0);
       const authorized = await client.query(
         "SELECT app.fn_outbox_authorize_delivery($1,$2,$3) AS authorized",
