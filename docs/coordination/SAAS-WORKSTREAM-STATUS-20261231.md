@@ -110,3 +110,10 @@ This section supersedes earlier pending/queued labels above where exact current-
 - DESIGN has a concrete corrective test commit, but its current exact-SHA UI audit and CI are still running; accessibility findings are not closed.
 - SECURITY now has a substantive implementation branch and an open PR #180; this supersedes the earlier "not evidenced" status for the old dispatch branch. The current security SHA has not yet passed its required workflows. Keep AUDIT-008/009 open.
 - No merge, production rollout, customer-data admission or payment activation is authorized by this status update.
+
+
+### DESIGN latest exact-SHA result and third fixture correction — 2027-01-01
+
+The latest UI audit [#53098317810](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098317810) on `f28d63654fce21dd1b0147257cd83b680d159f4f` **FAILED** on both PG16 (`164425277702`) and PG17 (`164425278000`): stage 28 could not discover a Tenant Workspace. Root cause: stage 18's intentional `POST /api/data/reset` removed the disposable Workspace/Tenant rows after the fixture had been provisioned at suite startup. The follow-up fix [62730fe](https://github.com/avsuglobov/Var3-Qwen/commit/62730fe09de57bb6c09f27f4627b23f6f8ab3d5a) reprovisions the guarded disposable Tenant immediately after stage 18 verifies open mode, then removes the auth file to preserve later legacy scenarios. No authorization code changed.
+
+Exact-SHA CI [#53098317845](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098317845) **SUCCESS, 16/16 jobs** on the parent SHA. The new fix commit currently has no associated Actions runs; workflow-dispatch capability is not exposed by the current GitHub connection. UI audit supports manual `workflow_dispatch` with `mode=full`; dispatch and exact-SHA CI remain pending. DESIGN remains **IN PROGRESS**, not verified. Detailed evidence: [third fixture failure/correction report](reports/DESIGN_ACCESSIBILITY_E2E_TENANT_FIXTURE_20270101.md).
