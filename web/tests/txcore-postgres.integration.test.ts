@@ -9,7 +9,7 @@ import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
 import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
-import { issueTacAssertion } from "@/lib/server/tac/issuer";
+import { issueTacAssertion, issueWorkerTacAssertion } from "@/lib/server/tac/issuer";
 import { executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
 import { readInboundWorkspaceWithPool } from "@/lib/server/tx/read-inbound";
 import { workerTransactionContextFromTrustedGrant } from "@/lib/server/tx/context";
@@ -1273,6 +1273,43 @@ const WEBHOOK_KEY_ID = "tac-202701-inbound-webhook-3";
       ...revokeFence, idempotencyKey: "worker-command-after-key-revocation",
       payload: { value: "denied" }, execute: async () => ({ committed: true })
     })).rejects.toMatchObject({ classification: "security" });
+  });
+
+  it("serializes W-3 mapping revocation and denies subsequent worker TX authorization", async () => {
+    const grant = workerTransactionContextFromTrustedGrant({
+      principalId: webhookActorId,
+      tenantId,
+      workspaceId,
+      principalType: "webhook",
+      tacKeyId: WEBHOOK_KEY_ID
+    });
+    const assertion = issueWorkerTacAssertion(grant, WEBHOOK_KEY_ID);
+    await admin.query(
+      `UPDATE app.w3_tc_workspace_mappings
+          SET mapping_state='revoked', mapping_generation=mapping_generation+1, revoked_at=now()
+        WHERE source_tenant_id=$1 AND source_workspace_id=$2 AND mapping_state='approved'`,
+      [tenantId, workspaceId]
+    );
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+         assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+      );
+      await expect(
+        client.query("SELECT app.fn_worker_assert_active($1,$2,$3)", [webhookActorId, tenantId, workspaceId])
+      ).rejects.toThrow(/W-3 identity mapping is not approved/);
+      await client.query("ROLLBACK");
+    } finally {
+      client.release();
+    }
+    const resolved = await admin.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      [tenantId, workspaceId, actorId]
+    );
+    expect(resolved.rows).toHaveLength(0);
   });
 
 });
