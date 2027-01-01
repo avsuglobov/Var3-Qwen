@@ -8,7 +8,7 @@
  * AIWS_OUTBOX_DISPOSABLE=1 and AIWS_TAC_ENV=test are both set.
  */
 import { createHmac, randomBytes } from "node:crypto";
-import { lstatSync, openSync, readFileSync, closeSync, constants } from "node:fs";
+import { lstatSync, fstatSync, openSync, readFileSync, closeSync, constants } from "node:fs";
 import pg from "pg";
 
 const { Pool } = pg;
@@ -24,20 +24,26 @@ if (process.env.AIWS_OUTBOX_WORKER_ID.length > 128) throw new Error("Invalid wor
 
 const keyPath = process.env.AIWS_TAC_KEYRING_PATH;
 const keyStat = lstatSync(keyPath);
-if (!keyStat.isFile() || keyStat.nlink !== 1 || (keyStat.mode & 0o7777) !== 0o600 ||
-    keyStat.uid !== process.getuid?.() || typeof constants.O_NOFOLLOW !== "number") {
+if (!keyStat.isFile() || keyStat.nlink !== 1 || keyStat.size <= 0 || keyStat.size > 64 * 1024 ||
+    (keyStat.mode & 0o7777) !== 0o600 || keyStat.uid !== process.getuid?.() ||
+    typeof constants.O_NOFOLLOW !== "number") {
   throw new Error("TAC keyring file ownership or permissions are unsafe");
 }
 const keyFd = openSync(keyPath, constants.O_RDONLY | constants.O_NOFOLLOW);
 let raw;
 let secret;
 try {
-  const opened = lstatSync(keyPath);
-  if (opened.dev !== keyStat.dev || opened.ino !== keyStat.ino) throw new Error("TAC keyring changed during open");
+  const opened = fstatSync(keyFd);
+  if (!opened.isFile() || opened.dev !== keyStat.dev || opened.ino !== keyStat.ino ||
+      opened.nlink !== 1 || opened.uid !== process.getuid?.() || (opened.mode & 0o7777) !== 0o600 ||
+      opened.size !== keyStat.size) throw new Error("TAC keyring changed during open");
   raw = readFileSync(keyFd);
+  if (raw.length !== opened.size || raw.length > 64 * 1024) throw new Error("TAC keyring size changed while reading");
   const records = JSON.parse(raw.toString("utf8"));
   if (!Array.isArray(records) || records.length !== 1) throw new Error("Disposable worker requires exactly one TAC key");
   const key = records[0];
+  if (!key || typeof key !== "object" || Array.isArray(key) ||
+      Object.keys(key).sort().join(",") !== "key_id,max_ttl_seconds,secret") throw new Error("Disposable worker TAC key shape is invalid");
   if (key.key_id !== process.env.AIWS_TAC_KEY_ID || !/^tac-20\d{4}-test-\d{1,4}$/.test(key.key_id) ||
       !Number.isInteger(key.max_ttl_seconds) || key.max_ttl_seconds < 5 || key.max_ttl_seconds > 300 ||
       typeof key.secret !== "string" || !/^(?:[0-9a-fA-F]{2}){32,512}$/.test(key.secret)) {
