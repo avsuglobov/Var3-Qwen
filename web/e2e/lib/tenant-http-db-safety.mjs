@@ -7,9 +7,9 @@ const EXPECTED_ADMIN = Object.freeze({
   database: "aiws"
 });
 
-const isCoreBranch = (value) =>
+const isAllowedAcceptanceBranch = (value) =>
   typeof value === "string" &&
-  /^core\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) &&
+  /^(?:core|security)\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) &&
   !value.includes("..") &&
   !value.endsWith("/");
 
@@ -18,11 +18,11 @@ export function isTenantHttpAcceptanceRequired(context = {}) {
   const ref = context.GITHUB_REF;
   if (eventName === "push") {
     return ref === "refs/heads/main" ||
-      (typeof ref === "string" && ref.startsWith("refs/heads/") && isCoreBranch(ref.slice("refs/heads/".length)));
+      (typeof ref === "string" && ref.startsWith("refs/heads/") && isAllowedAcceptanceBranch(ref.slice("refs/heads/".length)));
   }
   if (eventName === "pull_request") {
-    const baseAllowed = context.GITHUB_BASE_REF === "main" || isCoreBranch(context.GITHUB_BASE_REF);
-    const headAllowed = isCoreBranch(context.GITHUB_HEAD_REF);
+    const baseAllowed = context.GITHUB_BASE_REF === "main" || isAllowedAcceptanceBranch(context.GITHUB_BASE_REF);
+    const headAllowed = isAllowedAcceptanceBranch(context.GITHUB_HEAD_REF);
     return /^refs\/pull\/\d+\/merge$/.test(String(ref ?? "")) &&
       baseAllowed && headAllowed &&
       context.TENANT_HTTP_PR_BASE_REPOSITORY === EXPECTED_REPOSITORY &&
