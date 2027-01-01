@@ -40,7 +40,7 @@ def manifest():
             "target_tenant_id": TENANT,
             "target_workspace_id": WORKSPACE,
             "principal_type": "worker",
-            "tac_key_id": "tac-202701-inbound-worker-1",
+            "tac_key_id": "tac-202701-test-2001",
             "expires_at": "2027-02-01T00:00:00Z",
             "evidence_ref": "evidence:worker",
             "approved_by": "security-owner",
