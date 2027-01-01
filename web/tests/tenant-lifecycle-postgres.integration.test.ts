@@ -253,6 +253,37 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     });
   });
 
+  it("serializes Workspace provisioning against concurrent Tenant Admin revocation", async () => {
+    const adminId = "w4-race-admin-" + randomUUID();
+    const backupAdminId = "w4-race-backup-" + randomUUID();
+    const operatorId = "w4-race-operator-" + randomUUID();
+    const registered = await registerTenant({ actorUserId: adminId, name: "Synthetic race Tenant" });
+    await pool.query(
+      "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $2)",
+      [operatorId, "w4-ci-race-approval"]
+    );
+    await activateTenant({ actorUserId: operatorId, tenantId: registered.tenantId });
+    await setMembership({
+      actorUserId: operatorId, tenantId: registered.tenantId, userId: backupAdminId, role: "tenant_admin", status: "active"
+    });
+
+    const race = await Promise.allSettled([
+      provisionFirstWorkspace({ actorUserId: adminId, name: "Concurrent Workspace" }),
+      setMembership({
+        actorUserId: operatorId, tenantId: registered.tenantId, userId: adminId, role: "tenant_admin", status: "revoked"
+      })
+    ]);
+    expect(race[1].status).toBe("fulfilled");
+    const workspaceAttempt = race[0];
+    if (workspaceAttempt.status === "fulfilled") {
+      await expect(resolveTenantContext(adminId, workspaceAttempt.value.workspaceId)).resolves.toBeNull();
+    } else {
+      expect(String(workspaceAttempt.reason)).toContain("Active Tenant Admin membership required");
+    }
+    await expect(provisionFirstWorkspace({ actorUserId: adminId, name: "Post-revocation Workspace" }))
+      .rejects.toThrow("Active Tenant Admin membership required");
+  });
+
   it("revokes a Tenant member on the next request and prevents further Workspace provisioning", async () => {
     const tenantAdminId = "w4-revoke-admin-" + randomUUID();
     const memberId = "w4-revoke-member-" + randomUUID();
