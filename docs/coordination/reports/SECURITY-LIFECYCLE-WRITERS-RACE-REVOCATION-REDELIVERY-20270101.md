@@ -113,3 +113,16 @@ Read-only trace on the working branch confirms:
 ## Current status
 
 **IN PROGRESS.** Tenant lifecycle changes through `2b8594b` passed the exact-SHA hosted matrix listed above. Duplicate-registration race test was added in `8b18444`, but has no hosted execution evidence yet. Event redelivery/replay remains OPEN with HIGH findings EVT-DELIVERY-01 and EVT-DUE-02. AUDIT-008/009 are not closed by this report.
+
+
+## CI scheduling confirmation for the new registration-race test
+
+GitHub subsequently registered exact-SHA runs for `8b1844454a644ab8010fcfac2d08df5282dbcefe`:
+- [CI PR #53098326848](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098326848) — queued; includes the PostgreSQL 16/17 lifecycle integration job.
+- [CORE hosted E2E PR #53098326832](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098326832) — queued; includes real-HTTP Tenant acceptance on PostgreSQL 16 and 17.
+- [W-4 TC/TX acceptance #53098326912](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098326912) — queued, PG16 and PG17.
+- [W-0.1 migrations #53098326839](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098326839) — queued/running matrix.
+- [UI audit #53098326834](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098326834) — queued.
+- Push CI #53098323407 and CORE hosted E2E #53098323358 also registered; these are supplementary to the PR validations.
+
+Job API confirms the exact-SHA CI run contains `F-001 isolated PostgreSQL — tenant-lifecycle` (job `164425308862`); W-4 acceptance contains PG16 job `164425308688` and PG17 job `164425308541`. All are queued at this check. Hosted validation remains pending, not PASS.
