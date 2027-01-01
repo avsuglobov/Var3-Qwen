@@ -63,8 +63,8 @@ The standalone `manage_worker_principal.py` CLI also requires explicit approval 
 W-4 workflow applies TC-W4-004 after TC-W4-003, compiles both provisioning utilities, runs offline manifest validation tests and typechecks the W-3→TC context/worker grant code.
 
 Exact-SHA run [53157631242](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242):
-- PostgreSQL 16 job [164611024302](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242/job/164611024302): **SUCCESS**.
-- PostgreSQL 17 job [164611024414](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242/job/164611024414): **SUCCESS**.
+- PostgreSQL 16 job [164610800372](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242/job/164611024302): **SUCCESS**.
+- PostgreSQL 17 job [164610800658](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53157631242/job/164611024414): **SUCCESS**.
 
 Both jobs passed:
 - canonical TC package validation and Python manifest tests;
