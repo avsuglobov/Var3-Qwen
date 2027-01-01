@@ -16,6 +16,7 @@ CREATE TABLE app.worker_principals (
   tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
   workspace_id uuid NOT NULL,
   principal_type text NOT NULL CHECK (principal_type IN ('worker', 'webhook')),
+  tac_key_id text NOT NULL REFERENCES app.actor_context_keys(key_id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
   generation bigint NOT NULL DEFAULT 1 CHECK (generation > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -269,6 +270,7 @@ BEGIN
      WHERE wp.principal_id = p_actor
        AND wp.tenant_id = p_tenant
        AND wp.workspace_id = p_workspace
+       AND wp.tac_key_id = p_key_id
        AND wp.status = 'active'
        AND wp.revoked_at IS NULL
        AND wp.expires_at > now()
@@ -377,7 +379,7 @@ CREATE POLICY worker_workspace_control_lock ON app.workspace_control
 -- separately provisioned actor_context_keys/keyring process.
 CREATE OR REPLACE FUNCTION app.fn_worker_principal_create(
   p_principal uuid, p_tenant uuid, p_workspace uuid,
-  p_type text, p_expires_at timestamptz
+  p_type text, p_key_id text, p_expires_at timestamptz
 )
 RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER
@@ -389,6 +391,8 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
   IF p_type NOT IN ('worker', 'webhook')
+     OR p_key_id IS NULL
+     OR NOT EXISTS (SELECT 1 FROM app.actor_context_keys k WHERE k.key_id = p_key_id AND k.enabled AND k.retired_at IS NULL)
      OR p_expires_at <= now()
      OR p_expires_at > now() + interval '90 days'
      OR EXISTS (SELECT 1 FROM app.users WHERE id = p_principal) THEN
@@ -396,20 +400,20 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
   INSERT INTO app.worker_principals
-    (principal_id, tenant_id, workspace_id, principal_type, expires_at)
-  VALUES (p_principal, p_tenant, p_workspace, p_type, p_expires_at);
+    (principal_id, tenant_id, workspace_id, principal_type, tac_key_id, expires_at)
+  VALUES (p_principal, p_tenant, p_workspace, p_type, p_key_id, p_expires_at);
   INSERT INTO app.audit_events
     (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
   VALUES
     (p_tenant, p_workspace, 'system', NULL, 'worker_principal.created',
      'worker_principal', p_principal,
-     jsonb_build_object('principal_type', p_type, 'expires_at', p_expires_at));
+     jsonb_build_object('principal_type', p_type, 'tac_key_id', p_key_id, 'expires_at', p_expires_at));
   RETURN p_principal;
 END;
 $$;
-ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, timestamptz)
+ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz)
   OWNER TO aiws_rls_helper;
-REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, timestamptz) FROM PUBLIC, aiws_app;
+REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz) FROM PUBLIC, aiws_app;
 
 CREATE OR REPLACE FUNCTION app.fn_worker_principal_revoke(p_principal uuid)
 RETURNS boolean
