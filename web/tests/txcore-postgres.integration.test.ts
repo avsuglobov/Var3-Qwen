@@ -970,6 +970,14 @@ const WEBHOOK_KEY_ID = "tac-202701-inbound-webhook-3";
         expect(serviceAsUser.rows[0].count).toBe(0);
         await tx.audit({ action: "worker.integration.applied", entityType: "lead", entityId: leadId });
         await tx.outbox({ eventType: "worker.integration.applied", payload: { leadId } });
+        const outboxVisible = await tx.client.query(
+          "SELECT count(*)::int AS count FROM app.transactional_outbox"
+        );
+        expect(outboxVisible.rows[0].count).toBe(0);
+        const deleteAttempt = await tx.client.query(
+          "DELETE FROM app.leads WHERE id=$1 RETURNING id", [leadId]
+        );
+        expect(deleteAttempt.rows).toHaveLength(0);
         return { leadId };
       }
     };
