@@ -1291,6 +1291,9 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
   });
 
   it("serializes W-3 mapping revocation and denies subsequent worker TX authorization", async () => {
+    // Trusted-grant conversion resolves key metadata immediately; install the
+    // isolated test keyring before constructing the grant, not after it.
+    switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const grant = workerTransactionContextFromTrustedGrant({
       principalId: webhookActorId,
       tenantId,
@@ -1298,7 +1301,6 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       principalType: "webhook",
       tacKeyId: WEBHOOK_KEY_ID
     });
-    switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const assertion = issueWorkerTacAssertion(grant, WEBHOOK_KEY_ID);
     await admin.query(
       `UPDATE app.w3_tc_workspace_mappings
