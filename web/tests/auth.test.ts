@@ -28,7 +28,8 @@ vi.mock("@/lib/server/tenant-context-store", () => ({
       tenantId: "",
       workspaceId,
       tenantRole: "tenant_admin",
-      workspaceRole: user.role
+      workspaceRole: user.role,
+      scopeGenerationEpoch: 1
     };
   }),
   hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
