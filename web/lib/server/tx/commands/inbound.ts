@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { WorkerTransactionContext } from "../context";
+import { workerTransactionContextFromTrustedGrant, type TrustedWorkerGrant, type WorkerTransactionContext } from "../context";
 import { executeCommand, type CommandResult, type TxHandle, type TxPool } from "../tm";
 
 export interface InboundMailEvent {
@@ -207,10 +207,11 @@ async function upsertConversation(
 
 export async function executeInboundMailCommand(
   pool: TxPool,
-  context: WorkerTransactionContext,
+  grant: TrustedWorkerGrant,
   keyId: string,
   event: InboundMailEvent
 ): Promise<CommandResult<InboundDomainResult>> {
+  const context = workerTransactionContextFromTrustedGrant(grant);
   serviceContext(context);
   const accountId = required(event.accountId, "IMAP account", MAX_ACCOUNT_KEY);
   const folder = required(event.folder, "IMAP folder", 500);
@@ -317,10 +318,11 @@ export async function executeInboundMailCommand(
 
 export async function executeInboundTelegramCommand(
   pool: TxPool,
-  context: WorkerTransactionContext,
+  grant: TrustedWorkerGrant,
   keyId: string,
   event: InboundTelegramEvent
 ): Promise<CommandResult<InboundDomainResult>> {
+  const context = workerTransactionContextFromTrustedGrant(grant);
   serviceContext(context);
   const accountId = required(event.accountId, "Telegram account", MAX_ACCOUNT_KEY);
   const chatId = required(event.chatId, "Telegram chat id", 300);
