@@ -7,6 +7,8 @@ export interface VerifiedTacContext {
   tenantId: string;
   workspaceId: string | null;
   scope: TacScope;
+  /** DB-resolved identity class; omitted only for the legacy user path. */
+  principal?: "user" | "worker" | "webhook";
 }
 
 export interface TacAssertion extends TacClaims {
@@ -43,4 +45,12 @@ export function issueTacAssertion(context: VerifiedTacContext, keyId: string, tt
   };
   const signature = signTacPayload(keyId, canonicalTacPayload(claims));
   return Object.freeze({ ...claims, signature });
+}
+
+/** Issue a TAC only for a server-held, Tenant+Workspace-scoped service grant. */
+export function issueWorkerTacAssertion(context: VerifiedTacContext, keyId: string, ttlSeconds = 120, now = new Date()): TacAssertion {
+  if ((context.principal !== "worker" && context.principal !== "webhook") || context.scope !== "workspace" || !context.workspaceId) {
+    throw new Error("A trusted worker/webhook principal with an exact Workspace grant is required");
+  }
+  return issueTacAssertion(context, keyId, ttlSeconds, now);
 }
