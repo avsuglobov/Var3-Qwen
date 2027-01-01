@@ -116,6 +116,7 @@ ALTER TABLE app.worker_principals FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.worker_principals OWNER TO aiws_migrator;
 REVOKE ALL ON app.worker_principals FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
 GRANT SELECT, INSERT, UPDATE ON app.worker_principals TO aiws_rls_helper;
+GRANT SELECT ON app.tenant_control, app.workspace_control TO aiws_rls_helper;
 GRANT UPDATE (enabled, retired_at) ON app.actor_context_keys TO aiws_rls_helper;
 GRANT INSERT ON app.audit_events TO aiws_rls_helper;
 
