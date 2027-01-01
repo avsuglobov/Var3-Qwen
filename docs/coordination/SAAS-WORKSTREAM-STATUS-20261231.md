@@ -539,3 +539,6 @@ Exact-HEAD checks:
 Detailed evidence and commit list: [SECURITY disposable Outbox process and crash/replay acceptance](reports/SECURITY-OUTBOX-DISPOSABLE-PROCESS-CRASH-REPLAY-20270101.md).
 
 Status: IMPLEMENTED; targeted non-OX checks green; process crash/replay PG16/PG17 acceptance pending. Production remains disabled; no staging/production DB, data, secrets or external side effects touched.
+
+
+SECURITY crash/replay follow-up (same stage): a test-order dependency was removed before acceptance by provisioning a fresh disposable service actor for the process test (the preceding negative test intentionally revokes the primary actor). Latest SECURITY HEAD is now `0a04a70d431f5d9f417241f4228f167050f54459`. Exact-SHA [CI #53160474445](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445) has started; PG16 job [164619665620](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665620) and PG17 job [164619665571](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665571) are QUEUED. No process crash/replay PG PASS claim yet. Updated report: [SECURITY disposable Outbox process and crash/replay acceptance](reports/SECURITY-OUTBOX-DISPOSABLE-PROCESS-CRASH-REPLAY-20270101.md).
