@@ -90,6 +90,7 @@ ALTER TABLE app.w3_tc_identity_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit OWNER TO aiws_migrator;
 REVOKE ALL ON app.w3_tc_identity_audit FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper;
+GRANT INSERT ON app.w3_tc_identity_audit TO aiws_rls_helper;
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_append_only()
 RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
 BEGIN RAISE EXCEPTION 'W-3/TC identity audit is append-only' USING ERRCODE='55000'; END;
@@ -131,7 +132,7 @@ END;
 $$;
 CREATE TRIGGER w3_tc_user_mapping_immutable BEFORE UPDATE OR DELETE ON app.w3_tc_user_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_user_mapping();
-ALTER FUNCTION app.fn_guard_w3_tc_user_mapping() OWNER TO aiws_migrator;
+ALTER FUNCTION app.fn_guard_w3_tc_user_mapping() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_user_mapping() FROM PUBLIC;
 ALTER TABLE app.w3_tc_workspace_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings FORCE ROW LEVEL SECURITY;
@@ -171,7 +172,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-ALTER FUNCTION app.fn_guard_w3_tc_workspace_mapping() OWNER TO aiws_migrator;
+ALTER FUNCTION app.fn_guard_w3_tc_workspace_mapping() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_workspace_mapping() FROM PUBLIC;
 CREATE TRIGGER w3_tc_workspace_mapping_immutable BEFORE UPDATE OR DELETE ON app.w3_tc_workspace_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_workspace_mapping();
