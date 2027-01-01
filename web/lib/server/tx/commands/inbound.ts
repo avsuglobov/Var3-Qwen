@@ -195,7 +195,9 @@ async function upsertConversation(
        (tenant_id, workspace_id, contact_id, lead_id, channel, external_id)
      VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (workspace_id, channel, external_id) WHERE external_id IS NOT NULL
-     DO UPDATE SET updated_at = now(),\n                   contact_id = COALESCE(app.conversations.contact_id, EXCLUDED.contact_id),\n                   lead_id = COALESCE(app.conversations.lead_id, EXCLUDED.lead_id)
+     DO UPDATE SET updated_at = now(),
+                   contact_id = COALESCE(app.conversations.contact_id, EXCLUDED.contact_id),
+                   lead_id = COALESCE(app.conversations.lead_id, EXCLUDED.lead_id)
      RETURNING id`,
     [tenantId, workspaceId, contactId, leadId, channel, externalId]
   );
