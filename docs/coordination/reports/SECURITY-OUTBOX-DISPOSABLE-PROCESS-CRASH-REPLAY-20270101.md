@@ -2,9 +2,9 @@
 
 Date: 2027-01-01  
 Working branch: `security/ASYNC-TENANT-ISOLATION-20270101`  
-Current working HEAD: `0a04a70d431f5d9f417241f4228f167050f54459`  
+Current working HEAD: `71d28a4ccdf878238509e6830e0991c118a7dbd5`  
 PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), OPEN / UNMERGED  
-Status: IMPLEMENTED; PostgreSQL crash/replay acceptance IN PROGRESS
+Status: IMPLEMENTED; disposable crash/replay acceptance PASS on PostgreSQL 16 and 17
 
 ## Scope
 
@@ -28,28 +28,32 @@ The existing `createContactWithOutbox()` TX-2 producer remains the bounded domai
 - [408081a](https://github.com/avsuglobov/Var3-Qwen/commit/408081a265aa0a93444b58837b778497e45ed866) — assert actual OX `delivering` state in crash window.
 - [bb3f388](https://github.com/avsuglobov/Var3-Qwen/commit/bb3f388e372502b42368c7e0768425f09eb8f713) — harden keyring descriptor validation.
 - [0a04a70](https://github.com/avsuglobov/Var3-Qwen/commit/0a04a70d431f5d9f417241f4228f167050f54459) — give the crash/replay test a fresh service actor because an earlier negative test intentionally revokes the primary actor.
+- [71547fb](https://github.com/avsuglobov/Var3-Qwen/commit/71547fb6b58f297a39a7edecbac71607f92651d7) — surface child-process stderr on failure.
+- [71d28a4](https://github.com/avsuglobov/Var3-Qwen/commit/71d28a4ccdf878238509e6830e0991c118a7dbd5) — isolate the process test in a dedicated Tenant so older pending events cannot be claimed.
 
 ## Validation
 
-Current SECURITY HEAD: `0a04a70d431f5d9f417241f4228f167050f54459`.
+Current SECURITY HEAD: `71d28a4ccdf878238509e6830e0991c118a7dbd5`.
 
-Exact-current-HEAD workflows:
-- [Full CI #53160474445](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445): active/queued. The authoritative OX integration jobs are PG16 [164619665620](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665620) and PG17 [164619665571](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665571); both are QUEUED at this report timestamp. These run the OX migration and live `txcore-outbox-worker.integration.test.ts` on their own disposable database.
-- [W-4 TC/TX acceptance #53160474454](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474454), PG17 job [164619665940](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474454/job/164619665940): QUEUED.
-- [W-3.1 integration #53160474467](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474467), job [164619665466](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474467/job/164619665466): IN PROGRESS.
-- [Transactional Core drift-check #53160474659](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474659), job [164619666351](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474659/job/164619666351): IN PROGRESS.
-- [UI type/lint/unit/build acceptance #53160474468](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474468), job [164619665399](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474468/job/164619665399): IN PROGRESS. A prior-SHA run #53160130420 completed TypeScript, ESLint, full Vitest, focused Workspace tests, color checks and production build successfully; it is not substituted for current-HEAD validation.
-- [UI audit #53160474492](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474492), job [164619824045](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474492/job/164619824045): IN PROGRESS.
+**Disposable Outbox process crash/replay acceptance: PASS on PG16 and PG17** on the exact current PR head:
+- [Full CI #53160847502](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847502), PG16 job [164620819034](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847502/job/164620819034): SUCCESS. `txcore-outbox-worker.integration.test.ts` 13/13, including the child-process crash-before-ACK / restart replay test; OX-0002 actor race 2/2.
+- Same run, PG17 job [164620818813](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847502/job/164620818813): SUCCESS. Outbox integration 13/13 including process crash/replay; actor race 2/2.
+- Both PG16 and PG17 also passed TC migration/bootstrap and separately journaled OX extension validation/re-bootstrap steps.
 
-Prior SHA `bb3f388e...` W-4 TC/TX acceptance, W-3.1 and drift-check passed, but those results are explicitly not counted as exact-current-HEAD acceptance after the test-only actor-order correction. Earlier OX-0003 PG16/PG17 success on SHA `a538691e...` also does not substitute for the new process crash/replay test.
+Other exact-current-HEAD checks:
+- [W-4 TC/TX acceptance #53160847464](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847464), PG17 job [164620819357](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847464/job/164620819357): SUCCESS.
+- [W-3.1 integration #53160847595](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847595), job [164620818768](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847595/job/164620818768): SUCCESS.
+- [Transactional Core drift-check #53160847512](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847512), job [164620819170](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160847512/job/164620819170): SUCCESS.
+- Full CI non-TXCORE jobs still had active work at report time (security E2E, quality/unit/build, and tenant lifecycle). The process-specific PG16/PG17 result is final and green; do not describe the overall CI run as fully green until those jobs complete.
+- UI audit #53160847542 remained in progress and is not part of this Outbox acceptance.
 
-Do not mark crash/replay PG16/PG17 PASS until both exact-current-HEAD TXCORE jobs finish and their logs show the new process test passing.
+The first live attempt failed because the shared test Tenant contained older pending events and the worker correctly claimed one before the newly inserted event. The process test was corrected to create a dedicated disposable Tenant, active tenant-control row, dedicated service actor and one test event. The child-process diagnostic remains in the test to make future failures actionable.
 
 ## Safety and blockers
 
 The disposable process has no production adapters and requires both `AIWS_OUTBOX_DISPOSABLE=1` and `AIWS_TAC_ENV=test`. Its receiver write is restricted to the fixed disposable integration table. No production/staging database, customer data, real service actor, production key, or external delivery was used. Production worker remains disabled. PR #180 remains open and unmerged.
 
-Remaining action: inspect exact-SHA CI PG16/PG17 job logs and complete the report with their final conclusions; diagnose/fix only on the existing SECURITY branch if either job fails.
+Remaining action: allow remaining non-Outbox full-CI jobs and UI audit to finish; process crash/replay PG16/PG17 acceptance is already PASS.
 
 ## First live PG16/PG17 result and diagnostic follow-up
 
