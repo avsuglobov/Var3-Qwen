@@ -399,3 +399,37 @@ Live tests added for manifest drift, actor mismatch, private journal/registry de
 Exact-SHA CI [#53153749243](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53153749243) is QUEUED at latest poll; TXCORE PostgreSQL 16 job [164598604521](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53153749243/job/164598604521) and PostgreSQL 17 job [164598604461](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53153749243/job/164598604461) are both QUEUED. No OX-0003 live test pass is claimed yet. Status: **IMPLEMENTED / CI PENDING**. Production/staging databases and real service identities remain untouched; runtime remains disabled. The new unique index intentionally fails closed if an existing actor has multiple Tenant registry rows; such data requires reviewed reconciliation before OX-0003.
 
 Detailed report: [SECURITY OX-0003 service-actor provisioning and worker readiness](reports/SECURITY-OX0003-SERVICE-ACTOR-PROVISIONING-READINESS-20270101.md), Coordination report commit [074719b](https://github.com/avsuglobov/Var3-Qwen/commit/074719bfc52983e6a6d738f7c2fcdcc257008a95).
+
+
+## Live status refresh — 2027-01-01 22:06 Asia/Bangkok
+
+No tests or workflows were started by this status check. Branch HEADs and existing GitHub Actions were read from GitHub.
+
+| Branch | HEAD | Exact-HEAD Actions | Status |
+|---|---|---|---|
+| main | `2a1b5e7073cca754142d9ada4d4205df714566e2` | CI run `53141561412` SUCCESS | PASS for CI; ui-audit workflow file fix is committed, no new UI audit was launched by this check |
+| CORE | `3716c44cddfd05d5177779072391ae9bd575d613` | W-4 TC/TX run `53156090478` IN_PROGRESS; PG16 and PG17 jobs running | IN PROGRESS; no completed exact-HEAD full CI evidence |
+| DESIGN | `707d55d783fead94a2ea35ab5ae2688255fbb6e2` | UI audit run `53152543549` FAILURE; PG16 and PG17 jobs both failed | BLOCKED; prior accessibility UI audit remains failing |
+| active SECURITY | `f5ebacd58c40a0fc87b97281ed62463afaf9a238` | CI `53153749243` FAILURE; UI audit `53153749246` IN_PROGRESS (PG17 only); W-4 `53153749249` SUCCESS (PG17); W-3.1 `53153749252` SUCCESS (PG17); UI W-4 `53153749274` SUCCESS | IN PROGRESS / CI BLOCKED by TXCORE cluster isolation failures on PG16 and PG17 |
+| legacy SECURITY | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | only old baseline OFQ runs; no new workstream commit | INACTIVE / NOT STARTED |
+| OPS | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | no exact-HEAD runs | NOT STARTED / NOT EVIDENCED |
+| AI PLATFORM | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | no exact-HEAD runs | NOT STARTED / NOT EVIDENCED |
+| COMMERCIAL | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | no exact-HEAD runs | NOT STARTED / NOT EVIDENCED |
+| Coordination | `58fe45a528fc98a12137ccf57d076c2368784041` | docs-only branch; no Actions | STATUS RECORD |
+
+### Findings from this refresh
+
+- Main UI-audit change is commit `2a1b5e7073cca754142d9ada4d4205df714566e2`: PR matrix now selects PG17 only and job display name includes PostgreSQL major. Exact-HEAD CI passed. No claim is made that the UI audit itself passed on this commit.
+- SECURITY CI failure is isolated to TXCORE cluster isolation on both PostgreSQL versions. Logs show `permission denied for schema txcore_extension` while `app.fn_outbox_worker_readiness(uuid,uuid,jsonb)` reads `txcore_extension.schema_migrations`. Other listed SECURITY acceptance workflows passed, but this does not close AUDIT-008/009.
+- DESIGN's exact-HEAD manual UI audit failed on both PG16 and PG17. This remains a release blocker; do not close touch-target, responsive clipping, keyboard or screen-reader findings without evidence.
+- CORE's exact-HEAD W-4 TC/TX run was still running at snapshot time; its two PostgreSQL jobs were both in progress. Do not mark the branch green based on earlier SHAs.
+- OPS, AI PLATFORM and COMMERCIAL still have no branch-specific commits or exact-HEAD workflow evidence. Existing shared-baseline commits and old OFQ runs are not proof of execution.
+
+### Next actions
+
+- CORE: inspect the final result of run `53156090478`; if failed, use the exact failing job/log to fix in CORE branch.
+- DESIGN: inspect run `53152543549` artifacts/logs and fix the first reproducible UI-audit blocker in DESIGN.
+- SECURITY: fix the least-privilege grant/ownership path for the readiness function's read of `txcore_extension.schema_migrations`; preserve the intended service-actor boundary and add a regression test before claiming PASS.
+- OPS / AI PLATFORM / COMMERCIAL: publish a substantive branch-specific first commit and corresponding Coordination evidence; no task execution is currently verifiable.
+
+No production, payment, customer-data or infrastructure changes were made. No tests or workflows were triggered during this refresh.
