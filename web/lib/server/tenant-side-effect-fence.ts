@@ -60,20 +60,37 @@ export async function withTenantSideEffectFence<T>(input: {
   }
   if (driver.whenReady) await driver.whenReady();
   return driver.transaction(async (client) => {
+    // Keep lock order identical to lifecycle writers: Tenant first, then mapping.
+    // A single joined FOR SHARE leaves row-lock acquisition order to the query plan and
+    // can deadlock with revoke (which locks Tenant before invalidating mappings).
+    let tenant: Record<string, unknown> | undefined;
+    if (input.tenantId) {
+      const tenantResult = await client.query(
+        `SELECT id, status, lifecycle_state, generation_epoch
+           FROM saas_tenants
+          WHERE id=$1
+          FOR SHARE`,
+        [input.tenantId]
+      );
+      tenant = tenantResult.rows[0];
+      if (!tenant || tenant.status !== "active" || tenant.lifecycle_state !== "active") {
+        throw new ApiError("forbidden", "Tenant is inactive; side effect denied");
+      }
+    }
+
     const mapping = await client.query(
-      `SELECT tw.tenant_id, tw.mapping_state, t.status, t.lifecycle_state
-         FROM saas_tenant_workspaces tw
-         JOIN saas_tenants t ON t.id=tw.tenant_id
-        WHERE tw.workspace_id=$1
-        FOR SHARE OF tw, t`,
+      `SELECT tenant_id, mapping_state, scope_generation_epoch
+         FROM saas_tenant_workspaces
+        WHERE workspace_id=$1
+        FOR SHARE`,
       [input.workspaceId]
     );
     const mapped = mapping.rows[0];
     if (input.tenantId) {
       if (!mapped || String(mapped.tenant_id) !== input.tenantId ||
-          mapped.mapping_state !== "approved" || mapped.status !== "active" ||
-          mapped.lifecycle_state !== "active") {
-        throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
+          mapped.mapping_state !== "approved" ||
+          String(mapped.scope_generation_epoch) !== String(tenant?.generation_epoch)) {
+        throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved at the current generation; side effect denied");
       }
     } else if (mapped) {
       throw new ApiError("forbidden", "Tenant-bound Workspace has an unbound side effect; operation denied");
