@@ -373,3 +373,16 @@ The earlier CI-pending note above is superseded for the two TXCORE matrix jobs. 
 **PROVISION-02 registration/membership race: TESTED / PASS on PG16 and PG17.** Overall CI #53147243472 is still IN PROGRESS at this update because unrelated quality/security-E2E and isolated-suite jobs remain active; do not mark the entire workflow green yet. PR #180 remains OPEN/UNMERGED. Independent gates still open: dedicated least-privilege actor provisioning, OX-aware runtime readiness, worker process configuration and real route/adapters.
 
 Detailed report: [SECURITY OX-0002 service-actor membership race serialization](reports/SECURITY-OX0002-MEMBERSHIP-RACE-20270101.md), final report update commit [55c64c3](https://github.com/avsuglobov/Var3-Qwen/commit/55c64c39d3ae2959469b64dce0b8b79a41aaf4d7).
+
+
+## CORE TXCORE Workspace worker principals and inbound commands — 2027-01-01
+
+The earlier CORE assessment saying “blocked before source changes” is superseded for the identity/command foundation. CORE HEAD `d814101f3e31a24db3391139d72f6f4f6f479d4a` now contains additive `TC-W4-003`: immutable Workspace-scoped `worker`/`webhook` principals, dedicated per-principal TAC key IDs, DB-derived audit actor type, terminal revoke/key retirement, exact Tenant+Workspace RLS allowlists and worker-only cursor access. This model is deliberately separate from SECURITY OX-0001's Tenant-scoped Outbox delivery actors; no SECURITY source was changed.
+
+CORE also contains transactional IMAP and Telegram domain commands that atomically write TC Inbox, Contact/Lead/Conversation, provider record, Message, Audit, Outbox and monotonic cursor in TX-2, plus a TAC-protected TC read adapter. Provision/revoke CLI and deployment grant loader are added. No secrets or real principals were provisioned.
+
+**Important boundary:** existing `mail/ingest.ts`, `telegram/handle.ts` and UI/API reads remain on the legacy snapshot Store. The new command/read APIs are not yet wired to live consumers; no dual-write was introduced. Explicit W-3→TC scope mapping and per-Workspace principal/key configuration remain required. Do not enable TXCORE runtime or run the new migration against shared/production databases.
+
+The W-4 integration suite now covers key reservation, scoped RLS, webhook cursor denial, atomic ingestion/replay/conflict/cursor behavior, TC read scoping and revoke-vs-TX2 serialization. The workflow applies W4-003 and compiles the provisioning utility. Tests were added but **not run** in this task; exact HEAD has no Actions runs. CI/PG16/PG17 acceptance is pending. Readiness remains **NO-GO** for real-route activation and production use.
+
+Detailed report: [CORE TXCORE Workspace worker principals and inbound commands](reports/CORE-TXCORE-WORKER-PRINCIPALS-INBOUND-COMMANDS-20270101.md), Coordination report commit [0cd7e7b](https://github.com/avsuglobov/Var3-Qwen/commit/0cd7e7b7e4ac4a223946b2f74f847ed17f436906).
