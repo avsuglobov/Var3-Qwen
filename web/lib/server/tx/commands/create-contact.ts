@@ -30,7 +30,7 @@ function validate(input: CreateContactInput): void {
 
 /**
  * First migrated producer vertical slice: contact domain write, audit and
- * contact.created.v1 outbox event share one TX-2 and one durable operation
+ * contact.created outbox event share one TX-2 and one durable operation
  * receipt. Caller must supply a server-verified Workspace TAC context.
  */
 export async function createContactWithOutbox(
@@ -51,7 +51,7 @@ export async function createContactWithOutbox(
   };
 
   return executeCommand(pool, {
-    namespace: "contacts.create",
+    namespace: "crm.contacts.create",
     context,
     keyId,
     idempotencyKey,
@@ -75,7 +75,7 @@ export async function createContactWithOutbox(
       const eventId = randomUUID();
       await tx.outbox({
         id: eventId,
-        eventType: "contact.created.v1",
+        eventType: "contact.created",
         payload: {
           eventId,
           contactId,
