@@ -33,6 +33,10 @@
 # docs/waves/w-1-database-foundation/artifacts/prepared-ci-fix/ (R1).
 name: Transactional Core security drift-check
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 on:
   schedule:
     - cron: "0 4 * * 1"   # каждый понедельник 04:00 UTC

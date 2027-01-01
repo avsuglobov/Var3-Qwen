@@ -5,6 +5,10 @@
 # pushes to implementation/**, and manually.
 name: W-2.1.1a provisioning adapter matrix (PG16/PG17, R-01/R-02)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
