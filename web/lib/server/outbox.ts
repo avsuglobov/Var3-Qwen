@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { decryptValue, encryptValue, fingerprintValue } from "@/lib/server/crypto";
 import { ApiError } from "@/lib/api/types";
 import { getServerStore } from "@/lib/server/store";
-import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
+import { assertTenantSideEffectAllowed, withTenantSideEffectFence } from "@/lib/server/tenant-side-effect-fence";
 import { runWithWorkspace, workspaceContext, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
 
@@ -283,37 +283,6 @@ async function finishFailed(driver: PgOutboxDriver, row: ClaimedDelivery, error:
   return result.rowCount === 1;
 }
 
-async function withTenantDeliveryFence<T>(
-  driver: PgOutboxDriver,
-  row: ClaimedDelivery,
-  sideEffect: () => Promise<T>
-): Promise<T> {
-  // Resolve the Workspace mapping from PostgreSQL even for legacy/null-tenant rows. A
-  // malformed or old row with tenant_id=NULL must never bypass the Tenant fence for a
-  // Workspace that is now mapped to a Tenant.
-  return driver.transaction(async (client) => {
-    const mapping = await client.query(
-      `SELECT tw.tenant_id, tw.mapping_state, t.status, t.lifecycle_state
-         FROM saas_tenant_workspaces tw
-         JOIN saas_tenants t ON t.id=tw.tenant_id
-        WHERE tw.workspace_id=$1
-        FOR SHARE OF tw, t`,
-      [row.workspace_id]
-    );
-    const mapped = mapping.rows[0];
-    if (row.tenant_id) {
-      if (!mapped || String(mapped.tenant_id) !== row.tenant_id ||
-          mapped.mapping_state !== "approved" || mapped.status !== "active" ||
-          mapped.lifecycle_state !== "active") {
-        throw new ApiError("forbidden", "Tenant is inactive or Workspace mapping is not approved; side effect denied");
-      }
-    } else if (mapped) {
-      throw new ApiError("forbidden", "Tenant-bound Workspace has an unbound outbox delivery; side effect denied");
-    }
-    return sideEffect();
-  });
-}
-
 async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImpl: typeof fetch, afterSendBeforeAck?: (row: { id: string; kind: OutboxKind }) => Promise<void>): Promise<boolean> {
   const context = {
     userId: null,
@@ -322,7 +291,7 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
     actorType: "system_worker" as const
   };
   await runWithWorkspace(row.workspace_id, async () => {
-    await withTenantDeliveryFence(driver, row, async () => {
+    await withTenantSideEffectFence({ tenantId: row.tenant_id, workspaceId: row.workspace_id, sideEffect: async () => {
       let destination: string;
       let rawBody: string;
       let secret: string | undefined;
@@ -370,7 +339,7 @@ async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImp
         throw new OutboxDeliveryError(`Outbound receiver returned HTTP ${response.status}`, retryable);
       }
       await response.body?.cancel().catch(() => undefined);
-    });
+    } });
   }, context);
 
   // The HTTP receiver may have accepted the request immediately before a process crash.
