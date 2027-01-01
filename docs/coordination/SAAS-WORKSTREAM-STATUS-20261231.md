@@ -512,3 +512,14 @@ Detailed report: [CORE W-3 → TC identity crosswalk, Workspace principal provis
 ### Next required input
 
 Provide the owner-approved manifest (IDs and approval/evidence references only; no secrets or DSNs). It must include W-3 Tenant/Workspace IDs and generation, TC target IDs, source User → TC User mappings, and per-Workspace worker/webhook grants. Then run provisioning in the approved environment, switch IMAP/Telegram and corresponding UI/API reads as one-way TC paths, and repeat PG16/PG17 acceptance after cutover.
+
+
+## Live status refresh — 2027-01-01 (latest check)
+
+- `main`: HEAD `ef17be03440a1e130f2007f1e1ec95adef84ca3d`, commit `revert: remove misplaced CORE acceptance report from main`; exact-HEAD CI `53157980508` SUCCESS.
+- `Coordination`: HEAD `10e87bfd51745b1f335f00152e83598733c1865a` before this status update.
+- CORE `core/CORE-TENANT-ISOLATION-REGRESSION-20261230`: HEAD `fd4e50c3c4cfff4848c1862f978bd811125dfdde`; exact-HEAD W-4 `53157631242` SUCCESS, PG16+PG17.
+- DESIGN `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230`: HEAD `ec765ed9c33a5bb20882654afea9ae9459a59076`; no workflow run on this exact SHA. UI audit fix exists but full audit remains NOT VERIFIED; manual workflow dispatch required.
+- SECURITY `security/ASYNC-TENANT-ISOLATION-20270101`: advanced to HEAD `bb3f388e372502b42368c7e0768425f09eb8f713`, commit `fix(outbox): harden disposable worker keyring descriptor checks`. Exact-HEAD CI `53160130550` QUEUED; W-4 `53160130442` IN_PROGRESS; UI audit `53160130418` IN_PROGRESS; W-3.1 `53160130403` IN_PROGRESS; TXCORE drift-check `53160130487` SUCCESS. No failure observed in active jobs at snapshot time.
+- OPS, AI PLATFORM, COMMERCIAL: all remain at shared baseline `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`; no workstream-specific commits or exact-HEAD workflow runs. Status NOT STARTED / NOT EVIDENCED.
+- This check only inspected branch refs and existing workflow runs; it did not launch tests or workflows. Statuses above are tied to the exact SHAs and run IDs shown.
