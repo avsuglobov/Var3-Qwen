@@ -46,6 +46,17 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3";
   let webhookActorId = "";
   let context: ReturnType<typeof transactionContextFromTenantAuthorization>;
 
+  function switchTestKeyring(keyIds: string[]): void {
+    const secrets = new Map<string, Buffer>([
+      [KEY_ID, secret], [WORKER_KEY_ID, workerSecret], [WEBHOOK_KEY_ID, webhookSecret]
+    ]);
+    const records = keyIds.map((keyId) => ({
+      key_id: keyId, max_ttl_seconds: 120, secret: secrets.get(keyId)!.toString("hex")
+    }));
+    writeFileSync(keyFilePath, JSON.stringify(records), { mode: 0o600 });
+    loadTacKeyring(keyFilePath, "test");
+  }
+
   beforeAll(async () => {
     admin = new Pool({ connectionString: adminUrl, max: 5 });
     await assertPgSafeHarness(admin, adminUrl!, "txcore-postgres", "cluster-admin");
