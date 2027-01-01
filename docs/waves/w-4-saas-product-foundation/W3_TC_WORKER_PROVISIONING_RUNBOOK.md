@@ -80,6 +80,25 @@ Before provisioning:
 
 The provisioner is idempotent only for exact matching existing mappings; conflicting records stop. It never creates Tenant, Workspace, user, membership, signing key, secret or credential records. It does not enable `AIWS_TXCORE_RUNTIME_ENABLED`.
 
+The runtime grant descriptor is injected separately as `AIWS_WORKER_GRANTS_JSON` (deployment secret/config, not Git). It contains only the per-Workspace source Tenant/Workspace, principal UUID, principal type and dedicated TAC key ID; it contains no signing secret and no target TC UUID. `trustedWorkerGrantForW3Workspace()` resolves target Tenant/Workspace UUIDs from the approved TC crosswalk at runtime and validates the descriptor against the current W-3 source generation. The TAC key material remains in the separately managed TAC keyring.
+
+Example shape (placeholders only; not a provisionable manifest):
+
+```json
+{
+  "version": 1,
+  "grants": [
+    {
+      "sourceTenantId": "<W-3 Tenant UUID>",
+      "sourceWorkspaceId": "<exact W-3 Workspace ID>",
+      "principalId": "<service principal UUID>",
+      "principalType": "worker",
+      "tacKeyId": "tac-YYYYMM-inbound-worker-N"
+    }
+  ]
+}
+```
+
 ## Revocation and concurrency
 
 W-3/TC mapping rows are retained. The only supported mapping lifecycle is pending → approved → revoked; source and target identity fields are immutable. Worker TX-1/TX-2 takes a share lock on the approved mapping and principal/key records. Mapping or principal revocation therefore waits for in-flight transactions and blocks new transactions after commit.
