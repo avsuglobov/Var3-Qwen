@@ -202,6 +202,7 @@ jobs:
           for path in (
               "infra/txcore/w4/TC-W4-001-tenant-control-fence-read-policy.sql",
               "infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql",
+              "infra/txcore/w4/TC-W4-003-worker-principals.sql",
           ):
               with psycopg.connect(dsn) as conn:
                   conn.execute(Path(path).read_text())
