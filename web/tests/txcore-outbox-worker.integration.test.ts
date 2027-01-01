@@ -849,7 +849,12 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     } catch (error) {
       crash = error;
     }
-    expect(crash).toMatchObject({ status: 86 });
+    const crashResult = crash as (Error & { status?: number; stderr?: Buffer; stdout?: Buffer }) | undefined;
+    if (crashResult?.status !== 86) {
+      throw new Error(
+        `Disposable worker did not reach the injected crash point (status=${String(crashResult?.status)}): ${crashResult?.stderr?.toString("utf8") || crashResult?.message || "no child-process diagnostics"}`
+      );
+    }
 
     const receiverAfterCrash = await admin.query(
       "SELECT count(*)::int AS count FROM public.txcore_outbox_receiver_dedup_test WHERE event_id=$1",
