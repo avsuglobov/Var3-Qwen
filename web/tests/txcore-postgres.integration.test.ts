@@ -941,11 +941,16 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
           "SELECT count(*)::int AS count FROM app.leads WHERE tenant_id = $1",
           [foreignTenantId]
         );
-        const otherWorkspace = await tx.client.query(\n          "SELECT count(*)::int AS count FROM app.leads WHERE workspace_id = $1",\n          [otherWorkspaceId]\n        );\n        const serviceAsUser = await tx.client.query(
+        const otherWorkspace = await tx.client.query(
+          "SELECT count(*)::int AS count FROM app.leads WHERE workspace_id = $1",
+          [otherWorkspaceId]
+        );
+        const serviceAsUser = await tx.client.query(
           "SELECT count(*)::int AS count FROM app.users WHERE id = $1",
           [workerActorId]
         );
         expect(foreign.rows[0].count).toBe(0);
+        expect(otherWorkspace.rows[0].count).toBe(0);
         expect(serviceAsUser.rows[0].count).toBe(0);
         await tx.audit({ action: "worker.integration.applied", entityType: "lead", entityId: leadId });
         await tx.outbox({ eventType: "worker.integration.applied", payload: { leadId } });
