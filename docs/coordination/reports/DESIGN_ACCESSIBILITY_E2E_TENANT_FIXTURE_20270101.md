@@ -69,3 +69,12 @@ Commit [f28d636](https://github.com/avsuglobov/Var3-Qwen/commit/f28d63654fce21dd
 4. Keep `guardTenantApi`, API-key endpoints and UI behavior unchanged.
 
 A new exact-SHA UI audit and CI push run must be checked. Status remains **IN PROGRESS** until both PG jobs pass and artifacts are reviewed for touch-target, clipping and axe findings.
+
+
+## Second correction rerun IDs
+
+The push for exact SHA `f28d63654fce21dd1b0147257cd83b680d159f4f` triggered:
+- [UI audit #53098317810](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098317810) — queued at verification time.
+- [CI #53098317845](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53098317845) — queued at verification time.
+
+These runs are not yet evidence of a pass. Inspect both PostgreSQL system browser jobs in the UI audit and exact-SHA CI before changing status.
