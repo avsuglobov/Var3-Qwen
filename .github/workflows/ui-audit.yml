@@ -40,7 +40,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        postgres: [16, 17]
+        # PR runs one canonical full audit (PG17); manual dispatch keeps the PG16/PG17 matrix.
+        postgres: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
     # W-3.1 is security/architecture-only; UI review is handled in the dedicated UI workflow/chat.
     # Keep manual workflow_dispatch available, but never run UI audit for this PR source branch.
     if: github.event_name != 'pull_request' || (!startsWith(github.head_ref, 'saas/') && !startsWith(github.head_ref, 'architecture/'))
@@ -60,7 +61,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }}, PostgreSQL ${{ matrix.postgres }})
+    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }} / PG${{ matrix.postgres }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
