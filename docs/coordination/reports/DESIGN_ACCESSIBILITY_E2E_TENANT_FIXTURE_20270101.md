@@ -106,3 +106,34 @@ Commit [62730fe](https://github.com/avsuglobov/Var3-Qwen/commit/62730fe09de57bb6
 - A commit-specific Actions lookup immediately after the commit returned no workflow runs. The available GitHub connection does not expose a workflow-dispatch action, so this correction has **not yet been tested** on Actions. Do not retry the old failed run: it would test the old SHA.
 - The UI-audit workflow file supports manual `workflow_dispatch` with `mode=full`; the next verification must dispatch full mode on the exact new branch head, then inspect PG16 and PG17 system E2E logs and fresh artifacts. CI also needs an exact-SHA run.
 - Status remains **IN PROGRESS — correction committed, exact-SHA rerun pending**. No PASS claim.
+
+
+## Fourth rerun failure and correction — 2027-01-01
+
+The full UI audit [#53100874417](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53100874417), exact SHA `62730fe09de57bb6c09f27f4627b23f6f8ab3d5a`, again failed on both PostgreSQL jobs (PG16 `164433375771`, PG17 `164433375541`) at stage 18 immediately after the restart. Both logs show:
+
+```
+e2e: сбой Error: a11y fixture expected exactly one admin Workspace
+  at provisionAuditTenant (.../web/e2e/lib/audit-fixture.mjs:67:41)
+  at provisionA11yTenant (.../web/e2e/lib/audit-fixture.mjs:137:26)
+  at main (.../web/e2e/system.check.mjs:651:5)
+```
+
+### Fourth root cause
+
+The prior diagnosis incorrectly assumed that `POST /api/data/reset` truncates SaaS control-plane tables. It resets business data only. The first-admin bootstrap in stage 18 calls `ensureUserWorkspace` and creates a new admin Workspace, while the initial suite fixture's Workspace remains in PostgreSQL. Re-running `provisionA11yTenant` therefore encounters more than one admin Workspace. This is a fixture-isolation issue; production behavior and authorization are not defective.
+
+### Fourth correction
+
+Commits on the same DESIGN branch:
+- [ed3d8c7](https://github.com/avsuglobov/Var3-Qwen/commit/ed3d8c7ab22d9eb2c224d3be838c6ee996ed6807) exports a guarded `resetUiAuditControlPlane()` helper. It asserts the isolated audit PostgreSQL database before truncating only Workspace/Tenant/control-plane tables. Existing `resetUiAuditFixture()` reuses it and retains its separate workspace-local file cleanup.
+- [2929ae7](https://github.com/avsuglobov/Var3-Qwen/commit/2929ae7ed49974e654e6953d249811a30160edfe) calls that control-plane-only reset after stage 18's isolated restart, before reprovisioning the next disposable admin/Tenant. It deliberately does not clear the whole `.data` directory or business fixture files at this later point.
+
+No product route, authorization guard, production DB, customer data or secrets were changed.
+
+### Exact-SHA verification
+
+- Current DESIGN HEAD: `2929ae7ed49974e654e6953d249811a30160edfe`.
+- UI audit [#53103630189](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53103630189) is pending at report update time; both PG matrix jobs must pass their system E2E stage.
+- Exact-SHA CI run is also expected from the push and must be checked independently.
+- Status remains **IN PROGRESS — fourth correction committed, verification pending**. No PASS claim.
