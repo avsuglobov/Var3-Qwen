@@ -2,7 +2,7 @@
 
 Date: 2027-01-01  
 Working branch: `security/ASYNC-TENANT-ISOLATION-20270101`  
-Current working HEAD: `bb3f388e372502b42368c7e0768425f09eb8f713`  
+Current working HEAD: `0a04a70d431f5d9f417241f4228f167050f54459`  
 PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), OPEN / UNMERGED  
 Status: IMPLEMENTED; PostgreSQL crash/replay acceptance IN PROGRESS
 
@@ -27,16 +27,17 @@ The existing `createContactWithOutbox()` TX-2 producer remains the bounded domai
 - [1365fff](https://github.com/avsuglobov/Var3-Qwen/commit/1365fff2a77d12f8745d795de3696ef644093673) — process acceptance documentation.
 - [408081a](https://github.com/avsuglobov/Var3-Qwen/commit/408081a265aa0a93444b58837b778497e45ed866) — assert actual OX `delivering` state in crash window.
 - [bb3f388](https://github.com/avsuglobov/Var3-Qwen/commit/bb3f388e372502b42368c7e0768425f09eb8f713) — harden keyring descriptor validation.
+- [0a04a70](https://github.com/avsuglobov/Var3-Qwen/commit/0a04a70d431f5d9f417241f4228f167050f54459) — give the crash/replay test a fresh service actor because an earlier negative test intentionally revokes the primary actor.
 
 ## Validation
 
-Exact current HEAD `bb3f388e372502b42368c7e0768425f09eb8f713`:
+Exact current HEAD `0a04a70d431f5d9f417241f4228f167050f54459`:
 
 - [W-4 TC/TX acceptance #53160130442](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130442), PG17 job [164618604166](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130442/job/164618604166): SUCCESS.
 - [W-3.1 integration #53160130403](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130403), job [164618604218](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130403/job/164618604218): SUCCESS.
 - [Transactional Core drift-check #53160130487](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130487), job [164618613341](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130487/job/164618613341): SUCCESS.
 - [UI type/lint/unit/build acceptance #53160130420](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130420), job [164618693428](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130420/job/164618693428): TypeScript, ESLint, full Vitest suite, focused workspace tests and color checks SUCCESS; production build was still running at this report timestamp.
-- [Full CI #53160130550](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550): queued. Exact TXCORE matrix jobs: PG16 [164618592928](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550/job/164618592928), PG17 [164618592981](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160130550/job/164618592981), both queued. These jobs run the OX migration and the live `txcore-outbox-worker.integration.test.ts` on their own disposable database.
+- [Full CI #53160474445](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445): queued. Exact TXCORE matrix jobs: PG16 [164619665620](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665620), PG17 [164619665571](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53160474445/job/164619665571), both queued. These jobs run the OX migration and the live `txcore-outbox-worker.integration.test.ts` on their own disposable database.
 - UI audit #53160130418 and UI W-4 static acceptance #53160130420 were still active; unrelated to the process crash/replay test result.
 
 Do not mark crash/replay PG16/PG17 PASS until the exact-SHA TXCORE matrix jobs finish and their logs show the new process test passing. Earlier OX-0003 PG16/PG17 success on SHA `a538691e...` does not substitute for this new test.
