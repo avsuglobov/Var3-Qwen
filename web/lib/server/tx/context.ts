@@ -178,8 +178,8 @@ function workerGrantDescriptors(): WorkerGrantDescriptor[] {
       throw new Error("Invalid source scope or principal UUID in worker grant descriptor");
     }
     const keyPattern = principalType === "worker"
-      ? /^tac-[0-9]{6}-inbound-worker-[0-9]+$/
-      : /^tac-[0-9]{6}-inbound-webhook-[0-9]+$/;
+      ? /^tac-20[0-9]{4}-(dev|test|staging|production)-2[0-9]{3}$/
+      : /^tac-20[0-9]{4}-(dev|test|staging|production)-3[0-9]{3}$/;
     if (!keyPattern.test(tacKeyId)) throw new Error("Worker grant uses the wrong dedicated TAC key namespace");
     return { sourceTenantId, sourceWorkspaceId, principalId, principalType, tacKeyId };
   });
