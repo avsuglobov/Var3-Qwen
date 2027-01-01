@@ -53,8 +53,8 @@ jobs:
     services:
       postgres:
         image: "postgres:${{ matrix.pg }}-alpine"
-          command: >-
-            -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+        command: >-
+          -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}-${{ matrix.suite.id }}
