@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import type { CommandSpec, TxClient, TxPool } from "./tm";
 import { executeCommand } from "./tm";
-import { assertTransactionContext, resolveTransactionContextFromRequest } from "./context";
+import { assertTransactionContext, resolveTransactionContextFromRequest, workerTransactionContextFromTrustedGrant, type TrustedWorkerGrant } from "./context";
 
 let txPool: Pool | null = null;
 
@@ -51,11 +51,15 @@ export async function getTransactionPool(): Promise<TxPool> {
       "to_regclass('app.operation_receipts') AS receipts_table, " +
       "to_regclass('app.audit_events') AS audit_table, " +
       "to_regclass('app.transactional_outbox') AS outbox_table, " +
+      "to_regclass('app.worker_principals') AS worker_principals_table, " +
+      "to_regprocedure('app.fn_worker_assert_active(uuid,uuid,uuid)') AS worker_assert_fn, " +
+      "to_regprocedure('app.fn_session_actor_type()') AS actor_type_fn, " +
       "session_user AS session_user, " +
       "EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = session_user AND NOT r.rolsuper AND NOT r.rolbypassrls) AS safe_login, " +
       "pg_has_role(session_user, 'aiws_app', 'member') AS is_app_member, " +
       "NOT pg_has_role(session_user, 'aiws_migrator', 'member') AS not_migrator, " +
       "NOT has_table_privilege(session_user, 'app.actor_context_keys', 'SELECT') AS no_key_read, " +
+      "NOT has_table_privilege(session_user, 'app.worker_principals', 'SELECT') AS no_worker_principal_read, " +
       "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='tenant_control' AND policyname='tenant_control_read' AND 'aiws_app'=ANY(roles) AND cmd='SELECT') AS tenant_fence_policy, " +
       "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='workspace_control' AND policyname='workspace_control_read' AND 'aiws_app'=ANY(roles) AND cmd='SELECT') AS workspace_fence_policy, " +
       "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.operations') AND c.relrowsecurity AND c.relforcerowsecurity) AS operations_rls, " +
@@ -69,7 +73,7 @@ export async function getTransactionPool(): Promise<TxPool> {
     if (Object.values(row).some((value) => value === null || value === undefined)) {
       throw new Error("Transaction Core schema is incomplete; runtime remains unavailable");
     }
-    if (row.safe_login !== true || row.is_app_member !== true || row.not_migrator !== true || row.no_key_read !== true || row.tenant_fence_policy !== true || row.workspace_fence_policy !== true || row.operations_rls !== true || row.receipts_rls !== true || row.audit_rls !== true || row.outbox_rls !== true || row.tenant_control_rls !== true || row.workspace_control_rls !== true || row.session_user === "postgres") {
+    if (row.safe_login !== true || row.is_app_member !== true || row.not_migrator !== true || row.no_key_read !== true || row.no_worker_principal_read !== true || !row.worker_principals_table || !row.worker_assert_fn || !row.actor_type_fn || row.tenant_fence_policy !== true || row.workspace_fence_policy !== true || row.operations_rls !== true || row.receipts_rls !== true || row.audit_rls !== true || row.outbox_rls !== true || row.tenant_control_rls !== true || row.workspace_control_rls !== true || row.session_user === "postgres") {
       throw new Error("Transaction Core pool must use a non-privileged LOGIN member of aiws_app; runtime remains unavailable");
     }
   } finally {
@@ -97,6 +101,15 @@ export async function executeServerCommand<P, R>(
 ) {
   const context = await resolveTransactionContextFromRequest(req);
   assertTransactionContext(context);
+  return executeCommand(await getTransactionPool(), { ...spec, context });
+}
+
+/** Execute a background command using a server-held provisioned grant (never a Request). */
+export async function executeWorkerCommand<P, R>(
+  grant: TrustedWorkerGrant,
+  spec: Omit<CommandSpec<P, R>, "context">
+) {
+  const context = workerTransactionContextFromTrustedGrant(grant);
   return executeCommand(await getTransactionPool(), { ...spec, context });
 }
 
