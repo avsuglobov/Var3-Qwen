@@ -4,6 +4,7 @@ import { resolveRuntimeTenantRequestContext } from "../tenant-context-store";
 import type { TenantRequestContext } from "../tenant-context";
 import type { VerifiedTacContext } from "../tac/issuer";
 import { getTransactionPool } from "./pool";
+import { releaseTacClient } from "../tac/pool-hygiene";
 
 export interface TransactionContext extends VerifiedTacContext {
   principal: "user";
@@ -95,7 +96,7 @@ export async function resolveTransactionContextFromRequest(req: Request): Promis
     assertTransactionContext(context);
     return context;
   } finally {
-    client.release();
+    await releaseTacClient(client);
   }
 }
 
