@@ -285,8 +285,15 @@ BEGIN
           WHERE c2.table_schema = 'app' AND c2.table_name = c.table_name
             AND c2.column_name = 'tenant_id'
        )
-       AND c.table_name NOT IN ('actor_sessions', 'worker_principals',
-                                'tenant_control', 'workspace_control')
+       -- Least-privilege allowlist: worker command protocol and inbound domain
+       -- records only. Never grant service actors broad access to all Workspace
+       -- tables (agents, tasks, documents, settings, workflows, etc.).
+       AND c.table_name = ANY (ARRAY[
+         'operations', 'operation_receipts', 'transactional_inbox',
+         'transactional_outbox', 'audit_events', 'contacts', 'leads',
+         'conversations', 'messages', 'email_messages', 'channel_messages',
+         'worker_source_cursors'
+       ])
      GROUP BY c.table_name
   LOOP
     EXECUTE format(
