@@ -197,7 +197,7 @@ jobs:
           PY
       - name: Validate and apply separately journaled outbox worker extension (PG16/PG17 disposable cluster)
         run: |
-          python -m py_compile infra/txcore/extensions/outbox_worker/migrate.py
+          python -m py_compile infra/txcore/extensions/outbox_worker/migrate.py infra/txcore/extensions/outbox_worker/service_actor_admin.py
           python -m unittest discover -s infra/txcore/extensions/outbox_worker -p 'test_*.py' -v
           python infra/txcore/extensions/outbox_worker/migrate.py
           python infra/txcore/extensions/outbox_worker/migrate.py
