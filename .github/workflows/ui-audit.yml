@@ -10,8 +10,6 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches: ["design/DESIGN-FINDING2-WS-PAY-20261229"]
   pull_request:
     branches: [main]
     paths:

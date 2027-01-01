@@ -15,9 +15,6 @@ on:
       - "infra/txcore/ofq1_found_ack_cursor_recovery.py"
       - "infra/txcore/ofq1_found_ack_cursor_recovery_tests.py"
       - ".github/workflows/ofq1-found-ack-cursor-recovery.yml"
-  push:
-    branches:
-      - "security/**"
   workflow_dispatch: {}
 
 permissions:

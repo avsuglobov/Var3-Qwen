@@ -12,9 +12,6 @@ on:
       - "infra/txcore/ofq1_audit_provider_recovery.py"
       - "infra/txcore/ofq1_audit_provider_recovery_tests.py"
       - ".github/workflows/ofq1-audit-provider-recovery.yml"
-  push:
-    branches:
-      - "security/**"
   workflow_dispatch: {}
 
 permissions:

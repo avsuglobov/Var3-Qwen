@@ -5,9 +5,29 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/app/**"
+      - "web/components/**"
+      - "web/lib/server/saas/**"
+      - "web/tests/saas-*.test.ts"
+      - "web/e2e/**"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - ".github/workflows/ui-w4-acceptance.yml"
   push:
-    branches:
-      - "UI-frontend"
+    branches: [main]
+    paths:
+      - "web/app/**"
+      - "web/components/**"
+      - "web/lib/server/saas/**"
+      - "web/tests/saas-*.test.ts"
+      - "web/e2e/**"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - ".github/workflows/ui-w4-acceptance.yml"
+  workflow_dispatch: {}
 
 permissions:
   contents: read
