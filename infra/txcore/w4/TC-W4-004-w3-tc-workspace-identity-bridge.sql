@@ -77,7 +77,7 @@ CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_user_mapping()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = app, pg_temp
-AS $
+AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'W-3/TC user mappings are retained; revoke instead of delete'
@@ -101,7 +101,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER w3_tc_user_mapping_immutable
   BEFORE UPDATE OR DELETE ON app.w3_tc_user_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_user_mapping();
@@ -205,7 +205,7 @@ CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_resolve(
 RETURNS TABLE(actor_id uuid, tenant_id uuid, workspace_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $$
   SELECT um.target_user_id, wm.target_tenant_id, wm.target_workspace_id
     FROM app.w3_tc_workspace_mappings wm
     JOIN app.w3_tc_user_mappings um
@@ -224,7 +224,7 @@ AS $
      AND wm.source_workspace_id = p_source_workspace
      AND wm.source_generation_epoch = p_source_generation
      AND wm.mapping_state = 'approved'
-$;
+$$;
 ALTER FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) TO aiws_app;
