@@ -16,7 +16,6 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import psycopg
 
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 KEY_RE = {
@@ -142,6 +141,10 @@ def main() -> int:
         parser.error("W3_CONTROL_PLANE_DSN must be supplied by the approved read-only control-plane environment")
 
     mappings, principals = load_manifest(args.manifest)
+    try:
+        import psycopg
+    except ImportError as error:
+        raise RuntimeError("psycopg is required to contact the approved W-3 and TC databases") from error
     with psycopg.connect(w3_dsn) as w3, psycopg.connect(dsn) as conn:
         w3.execute("SET TRANSACTION READ ONLY")
         session_user = conn.execute("SELECT session_user").fetchone()[0]
