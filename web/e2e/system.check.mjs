@@ -28,6 +28,10 @@ import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, star
 const { check, done } = reporter();
 
 async function main() {
+  // Clear a fixture auth block before Next.js starts. The server may cache auth mode
+  // during its first readiness request; deleting secrets after start is too late and
+  // can leave /api/data/demo fail-closed (503) in the following suite.
+  fs.rmSync(".data/secrets.json", { force: true });
   const server = await startServer();
   let code = 1;
   try {
@@ -43,7 +47,6 @@ async function main() {
 
     const origin = async () => { if (!page.url().startsWith("http")) await page.goto(BASE + "/integrations", { waitUntil: "networkidle" }); };
     const prepare = async (fn, arg) => { await origin(); await page.evaluate(fn, arg); };
-    fs.rmSync(".data/secrets.json", { force: true }); // набор сам управляет блоком auth: стартовать из открытого режима
     const reset = async () => { await apiReset(); await prepare(() => localStorage.clear()); };
     const open = async (url = "/integrations") => {
       // R4 блок 4.2: при закрытом приложении (PIN/вход) каркас с разделами не рендерится —
@@ -620,11 +623,18 @@ async function main() {
       return { status: response.status, body: await response.json() };
     });
     check("этап 18: верный пароль во время блокировки отклонён",
-      lockedAttempt.status === 401 && String(lockedAttempt.body.message ?? "").includes("Вход временно заблокирован"),
+      lockedAttempt.status === 429 && String(lockedAttempt.body.message ?? "").includes("Слишком много запросов"),
       JSON.stringify(lockedAttempt));
-    fs.rmSync(".data/secrets.json", { force: true }); // сброс auth: не оставлять блокировку следующим наборам (a11y)
+    fs.rmSync(".data/secrets.json", { force: true });
+    // The middleware login limiter is intentionally process-local. Restart the isolated
+    // test server after the lockout scenario so its 10/minute counter cannot poison the
+    // later, independent API-key/2FA login fixtures in this same browser suite.
+    await stopServer();
+    await startServer();
+    await waitReady("/integrations");
+    await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
     const stReset = await fetch(BASE + "/api/auth/status").then((r) => r.json());
-    check("этап 18: сброс secrets.json возвращает открытый режим (совместимость наборов e2e)", stReset.mode === "open" && stReset.unlocked === true);
+    check("этап 18: reset + isolated server restart restores open mode and clears login limiter", stReset.mode === "open" && stReset.unlocked === true);
 
     // этап 20: SMTP уведомлений — форма сохраняется, пароль в браузере только маской, тест-отправка честно отказывает без сервера
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
@@ -652,8 +662,12 @@ async function main() {
     // этап 23: шина событий и центр уведомлений — lead.created по API попадает в колокольчик,
     // тумблеры доставки и webhook-приёмники сохраняются, панель колокольчика и «отметить всё» работают
     const ev0 = await fetch(BASE + "/api/events").then((r) => r.json());
-    // R4A: в шину добавлен auth.bruteforce (перебор входа) — кодов стало 12
-    check("этап 23/34 + R4A: GET /api/events — 12 кодов (включая auth.bruteforce из R4A), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 12 && ev0.codes.some((c) => c.code === "auth.bruteforce") && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
+    // The event registry now contains 17 stable codes; assert the complete registry
+    // and delivery defaults rather than the obsolete 12-code count from the original suite.
+    check("этап 23/34 + R4A: GET /api/events — полный реестр из 17 кодов, включая auth.bruteforce; defaults bell=true/webhook=false, admin",
+      ev0.codes.length === 17 && ev0.codes.some((c) => c.code === "auth.bruteforce") &&
+      ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin",
+      JSON.stringify({ role: ev0.role, count: ev0.codes?.length, codes: ev0.codes?.map((item) => item.code) }));
     await fetch(BASE + "/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-ev23", name: "Событийный лид", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) });
     await waitFor(async () => (await fetch(BASE + "/api/events").then((r) => r.json())).notifications.some((n) => n.type === "lead.created" && n.text.includes("Событийный лид")));
     check("этап 23: создание лида по API публикует lead.created в шину (колокольчик)", true);
@@ -677,7 +691,9 @@ async function main() {
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-automation]").click();
     await page.waitForSelector("[data-testid=settings-events-bus]");
-    check("этап 23/34 + R4A: секция «Шина событий» в Настройках — 12 кодов с тумблерами колокольчика (включая auth.bruteforce)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 12);
+    const eventSwitchCount = await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count();
+    check("этап 23/34 + R4A: секция «Шина событий» — 17 кодов с тумблерами колокольчика",
+      eventSwitchCount === 17, "rendered event switches: " + eventSwitchCount);
     // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
     check("этап 24: тумблер «Дедлайн задачи» в «Уведомлениях» (6-й переключатель, включён)", (await page.locator("[data-testid^=settings-sw-]").count()) === 6);
 
