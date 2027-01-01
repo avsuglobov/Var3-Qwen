@@ -327,3 +327,16 @@ The earlier note that individual causes for the intermediate CORE workflow failu
 - Architecture blockers remain: the inbound transaction helper is not wired to real consumers; Store's existing synchronous snapshot/write-behind API is not atomic with the inbox transaction; a transaction-aware domain-write contract is required before consumer migration. Durable SMTP/Telegram/CalDAV adapters and provider-specific PG16/PG17 crash/replay/race tests remain open. Readiness remains NO-GO.
 
 Detailed diagnosis: [CORE CI workflow-start failure diagnosis](reports/CORE-CI-WORKFLOW-START-FAILURE-DIAGNOSIS-20270101.md), Coordination commit [50ef3e4](https://github.com/avsuglobov/Var3-Qwen/commit/50ef3e40fb509247a54e86f321aed0318975f9c5).
+
+
+## CORE inbound domain transaction integration — implementation gate assessment (2027-01-01)
+
+The existing TC Transaction Manager is present in CORE (`web/lib/server/tx/tm.ts`) and already implements TX-1/TX-2, durable idempotency, Tenant/Workspace generation fences, receipt, audit and transactional Outbox. The dedicated pool is fail-closed and requires an explicit runtime flag, app-role DSN and verified TC schema/RLS.
+
+The requested IMAP/Telegram wiring is **BLOCKED before source changes** by a missing trusted worker-principal contract. Current `executeServerCommand(req,...)` only accepts authenticated user HTTP requests; background pollers have no Request and Telegram webhook is anonymous. DB `fn_actor_establish` additionally requires an active `app.users` actor; changing audit actor_type to worker does not solve TAC establishment or scoped RLS. Creating a synthetic tenant_admin user or using a global worker identity would be unsafe. Current W-3→TC bridge also rejects non-UUID IDs and requires approved mapping.
+
+The correct target domain tables already exist in TC migrations: `app.email_messages`, `app.channel_messages`, `app.leads`, `app.contacts`, `app.conversations`, with Inbox/Outbox in TC-0103. Legacy `mail/ingest.ts` and `telegram/handle.ts` still use snapshot Store/write-behind; `public.inbound_delivery_inbox` is not a substitute for TC Inbox. Dual-writing the legacy snapshot and TC would violate the implementation specification's no-dual-write rule.
+
+No source or migration was changed and no tests were run in this assessment. Runtime flags were not enabled; no shared DB migration, credentials, secrets or external delivery were touched. Readiness remains NO-GO.
+
+Detailed implementation gates and the exact safe sequence (worker TAC/service principal → TX-2 provider commands → read adapter/cutover → PG16/17 crash/replay/revoke acceptance): [CORE inbound domain transaction integration gate assessment](reports/CORE-INBOUND-DOMAIN-TX-IMPLEMENTATION-GATE-20270101.md), Coordination commit [87c7164](https://github.com/avsuglobov/Var3-Qwen/commit/87c71645945bdd2ca68e280d8cba4fdf52f28a87).
