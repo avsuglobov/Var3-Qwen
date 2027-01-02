@@ -171,3 +171,12 @@ Exact-head Actions evidence for `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`:
 Latest commit `f8726fb56abd3e4b9f55116669ef14c81d1cc3be` changes the W-4 identity-audit migration so migration-owner UPDATE/DELETE attempts are routed through immutable-row triggers; it does not grant INSERT policy. This is source-level evidence, not a substitute for review of the complete migration and role model.
 
 F-1/F-2/F-3 remediation and PostgreSQL test coverage are described in the active SECURITY branch report. W-4 and W-3.1 exact-head suites now pass; the remaining exact-head workflows above are not yet complete. Therefore PR #180 remains **NOT READY TO MERGE** until all required checks finish, the latest migration change is reviewed, and formal security review is recorded. No merge, deployment, production migration, worker activation, or customer-data admission is authorized.
+
+
+## Follow-up after branch-local documentation commits — 2027-01-02 20:02 +07
+
+The active SECURITY branch received documentation-only commits to publish this cross-branch status. Current PR #180 head is now `0ed665c60023ff4534bd4c18221f2b7dcda9f2bb`; GitHub confirms PR OPEN / UNMERGED / mergeable=true. Commit `0ed665c...` changes only `docs/coordination/reports/SECURITY-BRANCH-RECONCILIATION-20270102.md`; no application, SQL, migration, test or workflow code changed in that documentation commit.
+
+The preceding code-validation SHA is `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`. W-4 PG16/PG17, W-3.1, drift-check, staging and deployment preflight succeeded on that code SHA. Those results are not exact-HEAD evidence for the later documentation-only commit.
+
+New exact-HEAD runs for `0ed665c60023ff4534bd4c18221f2b7dcda9f2bb` are queued/pending at publication: CI #53301285741; CORE hosted E2E #53301285686; UI audit #53301285678; W-4 PG16/PG17 #53301285689; W-3.1 #53301285693; SECURITY staging #53301285687; deployment preflight #53301285706; W-1 PG16/PG17 #53301285722; security drift #53301285679; UI W-4 static #53301285654. No current-HEAD PASS is claimed. PR #180 remains **NOT READY TO MERGE** pending completion of required exact-HEAD checks and formal security review.
