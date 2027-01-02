@@ -86,7 +86,7 @@ export function runWithWorkspace<T>(
  * синхронный, а обернуть им обработчик маршрута он не может — enterWith распространяет
  * контекст на все последующие await'ы того же запроса. Вызывается ДО первого await маршрута.
  */
-export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"]; actorType?: WorkspaceRequestContext["actorType"] }): void {
+export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"]; scopeGenerationEpoch?: number; actorType?: WorkspaceRequestContext["actorType"] }): void {
   als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null, ...(user?.tenantId ? { tenantId: user.tenantId } : {}), ...(user?.tenantRole ? { tenantRole: user.tenantRole } : {}), ...(user?.scopeGenerationEpoch ? { scopeGenerationEpoch: user.scopeGenerationEpoch } : {}), ...(user?.actorType ? { actorType: user.actorType } : {}) });
 }
 
