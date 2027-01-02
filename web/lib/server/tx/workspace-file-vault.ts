@@ -30,6 +30,7 @@ export class WorkspaceFileIntegrationVaultHandleProvider implements ConsumableIn
 
   async issueHandle(input: {
     sourceWorkspaceId: string;
+    accountKey: string;
     assertCurrent: () => Promise<void>;
     secretReferenceId: string;
     tenantId: string;
@@ -43,7 +44,7 @@ export class WorkspaceFileIntegrationVaultHandleProvider implements ConsumableIn
     this.pruneExpired();
     await input.assertCurrent();
     const secret = readWorkspaceSecretForReference(
-      input.sourceWorkspaceId,input.secretReferenceId,input.provider,input.keyVersion
+      input.sourceWorkspaceId,input.secretReferenceId,input.provider,input.keyVersion,input.accountKey
     );
     const value = randomUUID();
     const expiresAt = Date.now()+this.ttlMs;
