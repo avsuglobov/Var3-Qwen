@@ -989,8 +989,31 @@ async function main() {
     await page.waitForSelector("[data-testid=settings-caldav-empty]", { timeout: 8000 });
     check("этап 24: удаление аккаунта возвращает пустое состояние (не мусорим соседним наборам)", true);
 
-    // Later auth/session scenarios may change the active Workspace. Re-select the exact
-    // Tenant Workspace whose secrets file is used by this fixture before every AI assertion.
+    // Этап 29 намеренно удалил global secrets.json после проверки 2FA, поэтому
+    // предыдущая cookie-сессия теперь сиротская. Восстанавливаем disposable auth fixture
+    // с тем же PostgreSQL user ID, который provisionUiAuditTenant связал с Tenant,
+    // но без TOTP: 2FA уже проверена выше, а этот login нужен только для AI/Tenant E2E.
+    // Это не обход авторизации: /api/auth/login проверяет обычный пароль и выдаёт новую сессию.
+    const aiAdminId = tenantAdminUserIdForApiKey;
+    if (typeof aiAdminId !== "string" || !aiAdminId) {
+      throw new Error("этап 16: отсутствует ID администратора, связанного с Tenant Workspace");
+    }
+    fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({
+      version: 1,
+      credentials: {},
+      auth: {
+        users: [{ id: aiAdminId, login: "admin", passHash: crypto29.scryptSync("Password123", salt29, 32).toString("hex"), passSalt: salt29, role: "admin", createdAt: 1 }],
+        sessions: [],
+        fails: [],
+        apiKeys: [],
+        audit: []
+      }
+    }), { mode: 0o600 });
+    const aiLogin = await page.request.post(BASE + "/api/auth/login", { data: { login: "admin", password: "Password123" } });
+    check("этап 16: после сброса auth-блока восстановлена новая admin-сессия через login (200)", aiLogin.status() === 200, JSON.stringify({ status: aiLogin.status() }));
+    if (!aiLogin.ok()) throw new Error("этап 16: не удалось восстановить admin-сессию — " + aiLogin.status() + " " + (await aiLogin.text()).slice(0, 180));
+
+    // После нового login явно выбираем Tenant Workspace с сохранённым workspace-scoped AI fixture.
     const aiWorkspaceRestore = await page.request.post(BASE + "/api/workspaces/switch", { data: { workspaceId: workspace28.id } });
     const aiWorkspaceRestoreBody = aiWorkspaceRestore.ok() ? await aiWorkspaceRestore.json() : {};
     check("этап 16: перед AI-проверками восстановлен исходный Tenant Workspace", aiWorkspaceRestore.status() === 200 && aiWorkspaceRestoreBody.activeWorkspaceId === workspace28.id, JSON.stringify({ status: aiWorkspaceRestore.status(), body: aiWorkspaceRestoreBody }));
