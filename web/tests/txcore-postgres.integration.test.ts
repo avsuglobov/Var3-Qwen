@@ -486,6 +486,27 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     }
   });
 
+  it("serializes concurrent CRM creates for the same source ID under distinct idempotency keys", async () => {
+    const sourceId = "LD-" + randomUUID().slice(0, 12);
+    const lead: Lead = {
+      id: sourceId, name: "Concurrent CRM Lead", channel: "site", stageId: "new",
+      funnelId: "fn-sales", agentId: "ag-sales", value: 7, lastActivity: "now",
+      note: "concurrency fixture", email: "race-" + randomUUID().slice(0, 8) + "@example.test",
+      phone: null, events: []
+    };
+    const results = await Promise.allSettled([
+      executeCommand(app, createCrmLeadCommand(context, KEY_ID, "crm-race-a-" + randomUUID(), lead)),
+      executeCommand(app, createCrmLeadCommand(context, KEY_ID, "crm-race-b-" + randomUUID(), lead))
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled" && result.value.kind === "committed")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    const rows = await admin.query(
+      "SELECT count(*)::int AS count FROM app.leads WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'legacy_id'=$3",
+      [tenantId, workspaceId, sourceId]
+    );
+    expect(rows.rows[0].count).toBe(1);
+  });
+
   it("rolls back business mutation, audit and outbox while retaining TX-1 registration", async () => {
     const key = "rollback-1";
     await expect(executeCommand(app, spec(key, { value: "rollback" }, async (tx) => {
