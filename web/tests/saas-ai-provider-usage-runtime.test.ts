@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ rows: [] as Array<{ tenantId: string; userId: string; operationId: string; category: string; provider: string; usageUnit: string; usageAmount: number; outcome: string; idempotencyKey: string }> }));
+const state = vi.hoisted(() => ({ rows: [] as Array<{ tenantId: string; userId: string; operationId: string; category: string; provider: string; usageUnit: string; usageAmount: number; outcome: string; idempotencyKey: string; metadata: string }> }));
 
 vi.mock("@/lib/server/store", () => ({
   getServerStore: () => ({
@@ -43,7 +43,7 @@ describe("W-4.16 tenant AI provider usage runtime", () => {
       tenantId: "tenant-a", userId: "user-a", operationId: "stable-operation-1",
       category: "llm", usageUnit: "tokens", usageAmount: 20, outcome: "confirmed"
     });
-    expect(state.rows[0]?.idempotencyKey).toMatch(/^usage:[a-f0-9]{64}$/);
+    expect(state.rows[0]?.idempotencyKey).toMatch(/^usage:[a-f0-9]{64}$/);\n    expect(JSON.parse(state.rows[0]!.metadata)).toMatchObject({ fallbackUsed: false, creditConversion: "not_configured" });
   });
 
   it("keeps categories and fallback providers distinct within one parent operation", async () => {
