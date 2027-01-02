@@ -108,6 +108,10 @@ export interface TrustedWorkerGrant {
   workspaceId: string;
   principalType: "worker" | "webhook";
   tacKeyId: string;
+  /** Present only when the grant was resolved from an approved W-3 crosswalk. */
+  sourceTenantId?: string;
+  sourceWorkspaceId?: string;
+  sourceGenerationEpoch?: number;
 }
 
 export interface WorkerTransactionContext extends VerifiedTacContext {
@@ -233,7 +237,10 @@ export async function trustedWorkerGrantForW3Workspace(
       tenantId: String(row.tenant_id),
       workspaceId: String(row.workspace_id),
       principalType: descriptor.principalType,
-      tacKeyId: descriptor.tacKeyId
+      tacKeyId: descriptor.tacKeyId,
+      sourceTenantId,
+      sourceWorkspaceId,
+      sourceGenerationEpoch
     };
     workerTransactionContextFromTrustedGrant(grant);
     return grant;
