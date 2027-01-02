@@ -1681,11 +1681,15 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       row.external_id === "telegram-bot-1:chat-webhook"
     );
     expect(parseTcLegacyConversationProjection(mailConversationRow?.data)).toMatchObject({
-      agentId:"agent-sales",status:"Новое",messages:[{from:"client",text:"Please contact me."}],
+      agentId:"agent-sales",status:"Новое",messages:[
+        {from:"client",text:"Please contact me."},{from:"client",text:"Please contact me."}
+      ],
       context:{nextStep:"Review the inbound request and prepare the next sales action."}
     });
     expect(parseTcLegacyConversationProjection(telegramConversationRow?.data)).toMatchObject({
-      agentId:"agent-sales",status:"Новое",messages:[{from:"client",text:"Hello from Telegram"}]
+      agentId:"agent-sales",status:"Новое",messages:[
+        {from:"client",text:"Hello from Telegram"},{from:"client",text:"Older update"}
+      ]
     });
     expect(parseTcLegacyConversationProjection(webhookConversationRow?.data)).toMatchObject({
       agentId:"agent-sales",status:"Новое",messages:[{from:"client",text:"Webhook delivery"}]
