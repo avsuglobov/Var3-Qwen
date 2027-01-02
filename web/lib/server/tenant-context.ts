@@ -130,7 +130,7 @@ export async function resolveActiveTenantWorkerWorkspace(
 ): Promise<TenantWorkerWorkspace | null> {
   if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
   const result = await db.query(
-`SELECT tw.workspace_id, t.id AS tenant_id, tw.scope_generation_epoch
+`SELECT tw.workspace_id, t.id AS tenant_id
        FROM saas_tenant_workspaces tw
        INNER JOIN saas_tenants t ON t.id = tw.tenant_id
       WHERE tw.workspace_id = $1
@@ -153,7 +153,6 @@ export async function resolveActiveTenantWorkerWorkspace(
 export interface PublicTenantWorkspaceIdentity {
   workspaceId: string;
   tenantId: string;
-  scopeGenerationEpoch: number;
 }
 
 export async function resolvePublicRouteTenantIdentity(
@@ -174,5 +173,34 @@ export async function resolvePublicRouteTenantIdentity(
     [workspaceId]
   );
   const row = result.rows[0];
-  return row ? { workspaceId: String(row.workspace_id), tenantId: String(row.tenant_id), scopeGenerationEpoch: Number(row.scope_generation_epoch) } : null;
+  return row ? { workspaceId: String(row.workspace_id), tenantId: String(row.tenant_id) } : null;
+}
+
+/** Public webhook identity with the active W-3 generation needed for a dedicated service TAC. */
+export interface PublicTenantServiceWorkspaceIdentity extends PublicTenantWorkspaceIdentity {
+  scopeGenerationEpoch: number;
+}
+
+export async function resolvePublicRouteTenantServiceIdentity(
+  db: TenantContextQuery,
+  workspaceId: string
+): Promise<PublicTenantServiceWorkspaceIdentity | null> {
+  if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
+  const result = await db.query(
+    `SELECT tw.workspace_id, t.id AS tenant_id, tw.scope_generation_epoch
+       FROM saas_tenant_workspaces tw
+       INNER JOIN saas_tenants t ON t.id = tw.tenant_id
+      WHERE tw.workspace_id = $1
+        AND tw.mapping_state = 'approved'
+        AND tw.scope_generation_epoch = t.generation_epoch
+        AND t.status = 'active'
+        AND t.lifecycle_state = 'active'
+      LIMIT 1`,
+    [workspaceId]
+  );
+  const row = result.rows[0];
+  return row ? {
+    workspaceId:String(row.workspace_id),tenantId:String(row.tenant_id),
+    scopeGenerationEpoch:Number(row.scope_generation_epoch)
+  } : null;
 }
