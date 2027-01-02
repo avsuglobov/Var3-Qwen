@@ -246,5 +246,7 @@ The PostgreSQL integration suite also exercises the long-running
 `runOutboxWorkerLoop` lifecycle. It starts a bounded batch, aborts the process
 signal while one adapter is active, verifies the adapter receives cancellation,
 and verifies both the active delivery and not-yet-dispatched claims are returned
-through the token-fenced failure API. This is disposable acceptance only; it
-does not create or enable a production worker process.
+through the token-fenced failure API. The fixture first clears only its own
+Tenant's prior retryable test rows so the two shutdown claims are deterministic.
+This is disposable acceptance only; it does not create or enable a production
+worker process.
