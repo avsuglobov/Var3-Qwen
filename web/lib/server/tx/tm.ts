@@ -246,3 +246,44 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
     await releaseTacClient(client);
   }
 }
+
+
+/**
+ * Executes a read-only transaction under the same signed TAC and service-principal
+ * revocation fence as TX2. No idempotency, domain writes, audit or Outbox side effects.
+ */
+export async function executeReadTransaction<R>(
+  pool: TxPool,
+  context: VerifiedTacContext,
+  keyId: string,
+  read: (client: TxClient) => Promise<R>
+): Promise<R> {
+  if (!context || context.scope !== "workspace" || !context.actorId ||
+      !context.tenantId || !context.workspaceId ||
+      !UUID_RE.test(context.actorId) || !UUID_RE.test(context.tenantId) ||
+      !UUID_RE.test(context.workspaceId) ||
+      (context.principal !== "worker" && context.principal !== "webhook")) {
+    throw new TransactionManagerError("Workspace-scoped service TAC is required for a TC read", "security", 403);
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN READ ONLY");
+    await establishCommandPrincipal(client,context,keyId);
+    const result = await read(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await rollback(client);
+    if (error instanceof TransactionManagerError) throw error;
+    const kind = classifyPostgresError(error);
+    throw new TransactionManagerError(
+      "Transaction Core read failed",
+      kind,
+      kind === "security" ? 403 : 503,
+      (error as {code?:string})?.code,
+      error instanceof Error ? error.message : String(error)
+    );
+  } finally {
+    await releaseTacClient(client);
+  }
+}
