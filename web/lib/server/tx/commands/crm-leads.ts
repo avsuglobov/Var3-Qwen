@@ -157,6 +157,9 @@ export function createCrmLeadCommand(
         [tcId, context.tenantId, context.workspaceId, contactId, agentId, name,
          dbChannel(channel), stageId, stageId, funnelId, value ?? null, JSON.stringify(data)]
       );
+      if (payload.events.length) {
+        await tx.client.query("SELECT app.fn_append_user_lead_events($1,$2::jsonb)", [tcId, JSON.stringify(payload.events)]);
+      }
       await tx.audit({
         action: "crm.lead.create",
         entityType: "lead",
@@ -206,6 +209,12 @@ export function updateCrmLeadCommand(
       const row = selected.rows[0];
       const currentDto = parseTcLegacyLeadProjection(row.data);
       const updatedDto = leadSchema.parse({ ...currentDto, ...patch });
+      const previousEvents = currentDto.events ?? [];
+      const nextEvents = updatedDto.events ?? [];
+      const appendedEvents = nextEvents.length >= previousEvents.length &&
+        previousEvents.every((event, index) => JSON.stringify(event) === JSON.stringify(nextEvents[index]))
+        ? nextEvents.slice(previousEvents.length)
+        : [];
       const data = {
         ...(row.data as Record<string, unknown>),
         ...patch,
@@ -227,6 +236,9 @@ export function updateCrmLeadCommand(
         [context.tenantId, context.workspaceId, String(row.id), contactId, agentId, name,
          channel, stage, funnelId, value, JSON.stringify(data)]
       );
+      if (appendedEvents.length) {
+        await tx.client.query("SELECT app.fn_append_user_lead_events($1,$2::jsonb)", [String(row.id), JSON.stringify(appendedEvents)]);
+      }
       await tx.audit({ action: "crm.lead.update", entityType: "lead", entityId: String(row.id), payload: { sourceId, fields: Object.keys(patch) } });
       await tx.outbox({ eventType: "crm.lead.updated", payload: { leadId: String(row.id), sourceId, fields: Object.keys(patch) } });
       return updatedDto;
