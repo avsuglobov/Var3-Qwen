@@ -49,3 +49,19 @@ The W-4 failure is the immediate blocker. GitHub's available run/job metadata id
 ## Gate and next action
 
 **NOT READY TO MERGE.** The source contains F-1/F-2/F-3 remediation and targeted tests, but W-4 migration application fails before the PG16/PG17 identity-bridge tests execute. The next engineering action is to obtain the failing step's PostgreSQL stderr, fix the first migration error, and rerun the complete W-4 PG16/PG17 acceptance on the new exact branch HEAD. Keep PR #180 open.
+
+
+## Follow-up remediation — 2027-01-02 12:24 UTC
+
+The failed job log was retrieved and the first migration error was confirmed:
+
+`psycopg.errors.UndefinedTable: relation "public.saas_tenants" does not exist`.
+
+This was a test-harness ordering/isolation defect: TC-W4-004 reads the W-3 source identity relations, but the TXCORE cluster job had provisioned only the TC schema. The separate W-3 integration database did not populate the TXCORE database.
+
+Committed remediation on the same PR branch:
+- `infra/txcore/w4/test-fixtures/W3-source-identity-schema.sql` creates the minimal W-3 source relations in the disposable TXCORE acceptance database only; it is not a production migration.
+- `.github/workflows/w4-txcore-postgres.yml` applies that fixture after TC-0101..TC-0108 and before TC-W4-001..004. Its PR matrix now runs both PostgreSQL 16 and 17.
+- `.github/workflows/core-hosted-e2e.yml` applies the same fixture in its disposable PG16/PG17 TXCORE jobs before W-4 migrations.
+
+The branch HEAD after these changes is `4537820e26b7df160384878711f71fd73f5c361f`. New GitHub Actions runs were queued for this exact SHA at 2027-01-02 12:24 UTC. Their results are not yet available; no acceptance PASS is claimed until the jobs complete and the W-4 role-based integration step actually runs.
