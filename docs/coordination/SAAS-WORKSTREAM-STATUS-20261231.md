@@ -671,11 +671,12 @@ DEFINER API, session_user-based operator attribution, replay CLI, exact four-ent
 worker readiness manifests, and initial PG acceptance cases for idempotency,
 concurrency, ceiling, cross-Tenant/non-dead rejection and DML denial.
 
-**Status: ACCEPTANCE PENDING.** Current exact-HEAD CI [#53237018038], W-4 TC/TX
-[#53237018089], W-3.1 [#53237018257], UI audit [#53237018051], UI W-4
-[#53237018083] and drift-check [#53237018081] are queued/pending; no OX-0004
+**Status: ACCEPTANCE PENDING.** Current exact-HEAD CI [#53237140833], W-4 TC/TX
+[#53237140775], W-3.1 [#53237140748], UI audit [#53237140889], UI W-4
+[#53237140881] and drift-check [#53237140868] are queued/pending; no OX-0004
 PG16/PG17 or full-CI PASS is claimed. The required CI syntax validation now
-includes the new replay CLI. A follow-up review corrected the replay row
+includes the new replay CLI. A follow-up privilege review narrowed the replay
+row projection to explicit scalar columns and recalculated both worker pins. A follow-up review corrected the replay row
 projection to use only explicitly granted scalar columns; both worker manifest
 pins were recalculated from the corrected migration bytes. Verify
 migration checksum, re-run/no-op, runtime readiness and live replay behavior on
