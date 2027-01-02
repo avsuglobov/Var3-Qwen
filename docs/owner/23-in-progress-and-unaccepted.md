@@ -322,3 +322,19 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 
 ### Несоответствие документов внутри W-4 branch
 На текущем W-4 tree `W4_IMPLEMENTATION_STATUS.md` всё ещё говорит, что тесты после последних commits не запускались, а `W4_TC_ENTITLEMENT_OUTBOX_ACCEPTANCE_PLAN.md` помечает работу как design-only. Эти записи устарели относительно добавленного кода и текущих workflow runs. Они не исправлялись в этом owner-doc update, поскольку область автоматического изменения ограничена `docs/owner/`; требуется отдельная синхронизация документации самой W-4 ветки.
+
+
+## Live workstream state — 2027-01-02 11:29 UTC+07
+
+| Stream | HEAD / evidence | Remaining acceptance |
+|---|---|---|
+| CORE | `204f1f885463b9581e15a1c759603930e3a6b725`; W-4 #53248390898 queued; previous c63ece3 run #53248280305 failed. | Exact-HEAD PG16/17, DB-backed resolver/vault/RLS negative integration, projection backfill; consumer cutover remains blocked. |
+| DESIGN | `c17c9f59a91aff2d704e9498b5766a220b5f4adc`; last known UI audit #53238975163 failed on older SHA. | Full audit exact HEAD; touch-target, responsive clipping, system E2E and manual NVDA/VoiceOver evidence. |
+| SECURITY | `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb`; latest batch #53248345979/#53248346036/#53248345969/#53248345974/#53248345977/#53248345984 was running on previous SHA. | Exact-HEAD OX-0004 PG16/17 and full CI; AUDIT-008/009 remain open; PR #180 unmerged. |
+| OPS | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`; no unique commit/run. | Storage inventory, multi-instance proof, isolated backup/PITR/restore, measured RPO/RTO, retention/residency decisions. |
+| AI PLATFORM | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`; no unique commit/run. | Tenant-safe gateway/RAG, agent policy/approval, reliability and usage-ledger PoC/tests. |
+| COMMERCIAL | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`; no unique commit/run. | Tariffs/entitlements, AI credits ledger, subscription lifecycle and SaaS/YooKassa boundary. |
+
+Main owner-doc refresh commit: `2c1ec969a965b5f766035fec32965d43c4d212b0`; exact-HEAD CI #53248634748 is queued. Main CI #53157980508 on parent `ef17be03` passed. No claim is made that the new docs-only HEAD has already passed CI.
+
+Customer-data admission, SaaS launch and production activation remain NO-GO.
