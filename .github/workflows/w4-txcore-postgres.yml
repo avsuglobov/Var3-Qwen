@@ -34,6 +34,7 @@ on:
       - "web/lib/server/telegram/**"
       - "web/tests/mail.test.ts"
       - "web/tests/tx-mail-poller.test.ts"
+      - "web/tests/tx-telegram-poller.test.ts"
       - "web/tests/telegram.test.ts"
       - "web/tests/telegram-production.test.ts"
       - "web/tests/workspace-context.test.ts"
@@ -178,7 +179,7 @@ jobs:
         run: npm run typecheck
       - name: Run IMAP UIDVALIDITY, mail, Telegram and scheduled Workspace context regression tests
         working-directory: web
-        run: npx vitest run tests/mail.test.ts tests/tx-mail-poller.test.ts tests/telegram.test.ts tests/telegram-production.test.ts tests/workspace-context.test.ts --reporter=verbose
+        run: npx vitest run tests/mail.test.ts tests/tx-mail-poller.test.ts tests/tx-telegram-poller.test.ts tests/telegram.test.ts tests/telegram-production.test.ts tests/workspace-context.test.ts --reporter=verbose
       - name: Run strict TC inbound compatibility mapping tests
         working-directory: web
         run: npx vitest run tests/tx-inbound-compat.test.ts --reporter=verbose
