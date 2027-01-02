@@ -70,16 +70,19 @@ async function resolveApprovedAgentId(tx: TxHandle, context: TransactionContext,
 
 /** Keep normalized contact columns and the complete legacy Lead projection in sync. */
 async function syncLeadContact(tx: TxHandle, context: TransactionContext, currentContactId: string | null, lead: Lead): Promise<string | null> {
-  const hasIdentity = Boolean(lead.email || lead.phone || lead.telegramUsername);
+  const hasIdentity = Boolean(lead.email || lead.phone || lead.telegramUsername || lead.telegramChatId);
   if (!hasIdentity) return null;
   const values = [context.tenantId, context.workspaceId, lead.name, lead.email ?? null, lead.phone ?? null, lead.telegramUsername ?? null];
   if (currentContactId) {
     const updated = await tx.client.query(
       `UPDATE app.contacts
-          SET name=$3, email=$4, phone=$5, telegram_username=$6, updated_at=now()
+          SET name=$3, email=$4, phone=$5, telegram_username=$6,
+              data=CASE WHEN $8::text IS NULL THEN data - 'telegram_chat_id'
+                        ELSE data || jsonb_build_object('telegram_chat_id',$8) END,
+              updated_at=now()
         WHERE tenant_id=$1 AND workspace_id=$2 AND id=$7
         RETURNING id`,
-      [...values, currentContactId]
+      [...values, currentContactId, lead.telegramChatId ?? null]
     );
     if (updated.rows.length === 1) return String(updated.rows[0].id);
     throw new Error("CRM lead contact is missing from its Tenant Workspace");
@@ -90,7 +93,10 @@ async function syncLeadContact(tx: TxHandle, context: TransactionContext, curren
      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
      ON CONFLICT DO NOTHING
      RETURNING id`,
-    [...values, JSON.stringify({ source: "crm.leads", legacy_lead_id: lead.id })]
+    [...values, JSON.stringify({
+      source: "crm.leads", legacy_lead_id: lead.id,
+      ...(lead.telegramChatId ? { telegram_chat_id: lead.telegramChatId } : {})
+    })]
   );
   if (inserted.rows.length === 1) return String(inserted.rows[0].id);
   const found = await tx.client.query(
@@ -98,9 +104,11 @@ async function syncLeadContact(tx: TxHandle, context: TransactionContext, curren
       WHERE tenant_id=$1 AND workspace_id=$2
         AND (($3::text IS NOT NULL AND lower(email)=lower($3))
           OR ($4::text IS NOT NULL AND phone=$4)
-          OR ($5::text IS NOT NULL AND lower(telegram_username)=lower($5)))
+          OR ($5::text IS NOT NULL AND lower(telegram_username)=lower($5))
+          OR ($6::text IS NOT NULL AND data->>'telegram_chat_id'=$6))
       FOR UPDATE`,
-    [context.tenantId, context.workspaceId, lead.email ?? null, lead.phone ?? null, lead.telegramUsername ?? null]
+    [context.tenantId, context.workspaceId, lead.email ?? null, lead.phone ?? null,
+     lead.telegramUsername ?? null, lead.telegramChatId ?? null]
   );
   if (found.rows.length !== 1) {
     throw new Error("CRM contact identity matches zero or multiple contacts; explicit reconciliation is required");
