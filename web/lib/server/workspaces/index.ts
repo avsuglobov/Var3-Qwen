@@ -342,6 +342,7 @@ export async function runTickAcrossWorkspaces(tick: () => Promise<unknown>): Pro
         userId: null,
         role: null,
         tenantId: tenant.tenantId,
+        scopeGenerationEpoch: tenant.scopeGenerationEpoch,
         actorType: "system_worker"
       });
     } catch (e) {
