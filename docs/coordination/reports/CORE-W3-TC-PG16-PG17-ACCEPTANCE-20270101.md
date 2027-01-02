@@ -108,3 +108,10 @@ The next safe implementation gate is therefore a documented provider-account-to-
 Exact HEAD `11722f3a15c817a45a1d6e93860e8d324997efc1`: W-4 workflow [#53231090130](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231090130) completed **SUCCESS** on PG16 and PG17. The new strict TC inbound compatibility mapping test step passed on both versions, alongside the full existing W-4 matrix.
 
 A further exact-HEAD integration test change is now on CORE commit `0d9b77b782296a5dfc01ee1b02ff7d8c74944ce6`: the PostgreSQL integration fixture now sends actual Telegram `chatType` values for worker and webhook deliveries and asserts that the TC read adapter returns `private` and `group` respectively. Its W-4 workflow [#53231429051](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231429051) is **IN PROGRESS** at this update; no result is claimed yet.
+
+
+## Follow-up CI failure and correction (2027-01-02)
+
+W-4 run [#53231429051](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231429051) failed on both PG16 and PG17 at TypeScript typecheck, before the integration tests. The failure was confined to the new test fixture: TypeScript widened the literal `chatType` values to `string`, which is not assignable to the strict Telegram enum. The production implementation and SQL were not implicated by this diagnostic.
+
+Corrected the fixture with literal narrowing (`as const`) in CORE commit `5f5802609e2b737ab9e078fa9864924bbefbde8e`. A fresh exact-HEAD W-4 run is expected from this push; it must pass typecheck and the PostgreSQL integration assertions before the chat-type read path is marked accepted. The previous failure remains recorded as a failed run, not hidden or relabelled.
