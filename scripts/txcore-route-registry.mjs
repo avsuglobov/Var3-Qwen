@@ -49,7 +49,7 @@ function classify(file) {
     /billing|payment|integration/i.test(file) ? "platform" : "unclassified";
   return { path: rel(file), methods, class: klass, domain, usesExecuteCommand: tx,
     directSqlOrFileMutation: directSql || legacy, legacyPersistenceEvidence: legacy,
-    status: tx ? "candidate-txcore-review-required" : legacy ? "legacy-path-review-required" : "unverified" };
+    status: tx ? "candidate-txcore-review-required" : legacy ? "legacy-path-review-required" : directSql ? "direct-persistence-review-required" : "unverified" };
 }
 const records = [
   ...routes.map(f => ({ kind: "api-route", ...classify(f) })),
