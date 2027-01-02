@@ -315,3 +315,23 @@ External review also flags unaccepted coverage for workers/schedulers, AI knowle
 - **Required evidence:** deterministic tests against production code and PostgreSQL/HTTP boundaries; run relevant unit/type/lint checks and PG16/PG17 acceptance; record exact commit SHA, CI run URLs, test results, and remaining gaps. No mock may bypass the authorization boundary.
 - **Guardrails:** work only in the named branch; no additional branch/PR, no force-push, no merge, and no changes to `main`. Do not mark AUDIT-008/009 resolved and do not lift customer-data admission NO-GO until fixes and independent evidence are reviewed.
 - **Execution status:** task published in Issue #174 and GitHub Copilot was explicitly pinged; implementation/CI completion is **not yet verified**. Branch was still at its base SHA when last checked.
+
+
+## Live repository inventory refresh — 2027-01-02 14:15 UTC+07
+
+The complete current ten-ref table is maintained in [REPOSITORY-BRANCH-STATUS-20270102.md](reports/REPOSITORY-BRANCH-STATUS-20270102.md). It supersedes the older static tables above. Current refs:
+
+| Ref | Live HEAD | Status |
+|---|---|---|
+| `main` | `d731f1cff1c597350751ece6891f969d2112bab6` | CI PASS #53249467893. |
+| `Coordination` | `a38b974c4dab4e50cd9e7fc84b09d7b1fc07b6af` | Active documentation/coordinator branch; this refresh adds the full branch report. |
+| `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` | `4ab931fc6f4f6d59e5df76726de11a4133c30837` | W-4 PASS #53263059896 is on ancestor `1afedb3`, not exact HEAD; rerun required. |
+| `core/P0-E-DURABLE-STORAGE-20270102` | `04688b473ba8376a8694585d22a9191aaa6a5a78` | PG17 PITR/restore PASS #53264560911; PG16 and remaining checks queued; authoritative-storage run on older SHA had PG17 Typecheck failure. |
+| `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230` | `335905d136c288843765eb3617506ac216579d7b` | UI audit #53260591517 FAILED browser regressions on PG16/PG17. |
+| `security/ASYNC-TENANT-ISOLATION-20270101` | `d00b6f8b290ef5f79444260fc71179f85fdcd81c` | Preflight/staging/drift/W-3.1 PG17 PASS; CI/W-4/UI checks queued or running; PR #180 open. |
+| `ops/SAAS-OPS-DR-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No workstream commit or task CI. |
+| `ai-platform/SAAS-AI-PLATFORM-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No workstream commit or task CI. |
+| `commercial/SAAS-COMMERCIAL-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No workstream commit or task CI. |
+| `security/SAAS-SECURITY-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | Stale/superseded; active work is on async-tenant-isolation branch. |
+
+Only open PR: #180, active SECURITY → main, OPEN/UNMERGED. All six workstream issues #174–#179 remain open. No merge/deployment/production operation was performed.
