@@ -147,3 +147,18 @@
 - REST collection create/update/delete and batch import all send UUID idempotency keys; focused tests now cover those headers.
 - CI [run 53270467475](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270467475) — SUCCESS on exact SHA `5f7be3ff6a44c04216acf704c309b9ea79db9a15`: registry discovery, web typecheck, 5 CRM command tests, and 16 REST adapter tests PASS.
 - The TC CRM gate remains OFF. Runtime, TAC credentials/keyring, approved W-3 crosswalk, projection parity, PG16/17 staging, replay/conflict/busy and cross-tenant E2E acceptance are still required before enabling it.
+
+## Stage 2 CRM — hardening implementation update (2027-01-02)
+
+The CRM lead vertical has been hardened beyond the initial gated wiring:
+
+- Contact synchronization updates normalized app.contacts fields on Lead changes, supports Telegram chat identity through the TC-W5-004 data contract, and rejects ambiguous contact matches.
+- Source agentId is resolved only through the approved app.w3_tc_agent_mappings crosswalk. Added additive migration infra/txcore/w5/TC-W5-006-user-agent-identity-resolver.sql and user-TAC-bound app.fn_w3_tc_agent_identity_resolve; source Tenant, Workspace and generation are carried from the re-resolved W-3 authorization. No display-name, UUID-shape or config-based guessing.
+- Lead events remain in the complete versioned legacy projection and are also appended to app.lead_events through the narrowly scoped user-TAC helper app.fn_append_user_lead_events. Updates append only a new suffix; existing event history is not deleted.
+- Public V1 POST remains fail-closed behind AIWS_TXCORE_CRM_LEADS_ENABLED, requires Idempotency-Key, derives a stable source ID from the key and relies on TX-1/TX-2 request-hash conflict/replay semantics. Corrected legacy numeric Lead ID parsing.
+- Added command tests, V1 missing-key regression, and a PG integration case for real app_login TAC, approved synthetic agent crosswalk, normalized contact updates, versioned projection, append-only events, replay, payload conflict, concurrent duplicate source IDs, audit/outbox and cross-Tenant RLS.
+- W-4 PostgreSQL workflow now runs both PG16 and PG17 for PRs targeting the canonical CORE branch and applies W5-006 before the integration suite.
+
+**Validation status:** typecheck has passed on an intermediate candidate; a CRM unit test failure was found and corrected. The current exact branch head is awaiting the complete P0-F and PG16/PG17 workflow results. No CRM ACCEPTED claim is made until those runs pass.
+
+**Remaining external acceptance gates:** owner-approved real W-3→TC Tenant/Workspace/user/agent mappings and target memberships; provisioned dedicated TC runtime DSN, TAC key ID/keyring and runtime flags in staging; real staging data parity and end-to-end route acceptance. AIWS_TXCORE_CRM_LEADS_ENABLED remains OFF. Synthetic CI fixtures prove the TAC/RLS protocol, not approval of any real customer identity mapping.
