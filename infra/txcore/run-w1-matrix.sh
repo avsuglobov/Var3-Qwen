@@ -120,7 +120,10 @@ HBA
 fi
 
 echo "== [3/4] W-1 suite: migrations + runner + security + drift + rollback rehearsal =="
-TX_W1_PGHOST="$TX_W1_PGHOST" TX_W1_PORT="$TX_W1_PORT" TX_W1_REF_DSN="$TX_W1_REF_DSN" \
+# Reuse the already fetched and checksum-verified immutable fixture;
+# w1_suite.py must not fetch the deleted historical audit branch itself.
+TXCORE_REF_LOCAL="$WORK/$REF_DIR" TX_W1_PGHOST="$TX_W1_PGHOST" \
+TX_W1_PORT="$TX_W1_PORT" TX_W1_REF_DSN="$TX_W1_REF_DSN" \
   python3 "$HERE/w1_suite.py" | tee "$OUTDIR/w1-suite-$VER-$RUN_LABEL.txt"
 grep -q "^ALL W-1 TESTS PASSED" "$OUTDIR/w1-suite-$VER-$RUN_LABEL.txt" \
   || { echo "FAIL: the W-1 suite is not green — see $OUTDIR" >&2; exit 1; }
