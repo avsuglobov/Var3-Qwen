@@ -50,25 +50,25 @@ Communications includes conversations, durable messages, channel/provider identi
 
 ## Explicit non-completions / blockers
 
-- No communications API route is switched to these commands yet. Existing conversation CRUD, reply, AI, mail, Telegram, messenger and webhook routes still require route-by-route mapping and gated adapters.
-- Existing physical schema has `app.conversations`, `app.messages`, and `app.channel_messages`, but no first-class `app.channels` entity. Provider channel configuration and credentials currently live in integration bindings/secrets. A channel lifecycle command must be designed against the approved integration-account model; do not invent a parallel channel table or copy secrets into business rows.
+- Partial gated route integration exists: conversation collection GET/POST, item GET/PUT/DELETE (DELETE is a TC tombstone archive), and message POST are routed through the TC adapter when `AIWS_TXCORE_COMMUNICATIONS_ENABLED=true`. The flag remains OFF. Reply, AI, mail, Telegram, Messenger, Avito, VK and provider webhook routes are not cut over; route-by-route inventory and negative tests remain required.
+- Existing physical schema has `app.conversations`, `app.messages`, and `app.channel_messages`, but no first-class `app.channels` entity. The latest PG16/17 acceptance confirms that the W-5 integration-account binding migration applies successfully; this is schema acceptance, not proof that every provider is provisioned or that communications routes consume the binding. Provider channel configuration and credentials must remain in the approved integration-account/secret boundary. Do not invent a parallel channel table or copy secrets into business rows.
 - The current message append command is the authenticated user path. Provider inbound idempotency must be wired to the existing trusted webhook inbox/inbound command flow, not exposed to arbitrary user request payloads.
 - Outbound `direction='out'` message append now writes `communications.message.delivery.requested` to the Transaction Core outbox in the same TX-2 commit, with message/conversation/channel identity and deterministic `tc-message:<message UUID>` provider idempotency key. This is a durable intent only; no provider I/O occurs in the command.
 - Outbound delivery now has a committed per-message delivery intent in `app.transactional_outbox`. The delivery worker is still missing: claim/lease, provider adapter, persisted provider receipt, retry/dead-letter and uncertain-send reconciliation are not yet implemented. Do not retry an uncertain provider send without a provider-supported idempotency key or reconciliation rule.
 - Existing legacy conversations embed messages in JSON. Backfill, source-ID mapping, projection parity, attachment/blob references, event history and dual-read comparison are not implemented in this wave.
-- The archive implementation's new TypeScript/unit/PG16/PG17 CI is pending on final SHA `a09a16a94780d2593253ac38efc93ffcfadb9e48`; no route-level end-to-end acceptance has run.
+- The latest PR-head workflow [53307136372](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53307136372) completed SUCCESS on `2b90bd91565ff1f3d8a69bf3e1f3f003e8871248`; both PG16 and PG17 jobs passed. The run covers TC/W-4 acceptance and explicitly applies the W-5 integration-account binding, worker-blob RLS, Telegram identity, CSAT and CRM extensions. It does NOT run the dedicated Communications unit/PG integration suite at this latest SHA, so it must not be presented as fresh Communications-specific acceptance. Earlier Communications PG16/17 evidence remains on `d77f565efcfff00fa8690e81f60b69ce822f030d`.
 - No runtime flags are enabled, no credentials or real principals are provisioned, and no production/staging traffic is switched.
 
 ## Acceptance checklist
 
-1. Inventory all communication routes, server actions and workers; identify exact mutation/read paths and provider side effects.
+1. Complete route/action/worker inventory and per-method mapping; current gated coverage is limited to conversation collection/item and message append endpoints.
 2. Add tenant-fenced read adapters and route adapters for conversation CRUD and message history.
 3. Add channel lifecycle/configuration commands using approved integration-account bindings, with secrets remaining in the secrets boundary.
 4. Wire inbound webhook events to trusted worker/webhook TAC, transactional inbox dedupe and message/conversation writes.
 5. Add outbound delivery state machine: durable queued/sending/sent/failed/unknown states, leases, bounded retries, provider idempotency/reconciliation, and audit/outbox.
 6. Add PG16/17 tests for user TAC, worker/webhook TAC, RLS, cross-tenant negatives, duplicate provider events, retry/conflict/busy, concurrent conversation creation, append-only message history, and outbox atomicity.
 7. Add route-level feature gates default OFF; compare legacy projections and message ordering before any staging switch.
-8. Update Coordination with exact tested SHA, CI run IDs, PG16/17 evidence and remaining blockers.
+8. Keep this report synchronized with exact PR head, distinguish general TC/W-4 schema acceptance from Communications-specific tests, and record remaining blockers.
 
 ## Safety
 
