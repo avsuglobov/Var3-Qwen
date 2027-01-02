@@ -143,7 +143,7 @@ describe("IMAP-клиент поверх фейкового сокета (эта
   it("does not replay old UIDs when IMAP UIDVALIDITY changes", async () => {
     const { socket, factory } = fakeFactory([
       "A001 OK Logged in",
-      "* OK [UIDVALIDITY 88] UIDs valid\\r\\nA002 OK Select completed",
+      "* OK [UIDVALIDITY 88] UIDs valid\r\nA002 OK Select completed",
       "* SEARCH 2 4 9\\r\\nA003 OK done",
       "A004 OK LOGOUT"
     ]);
