@@ -27,7 +27,7 @@ const lead: Lead = {
   events: [{ t: "12:30", actor: "human", text: "Создан вручную" }]
 };
 
-function fakeTx(rowsBySql: (sql: string, values?: unknown[]) => Record<string, unknown>[][] = () => []): {
+function fakeTx(rowsBySql: (sql: string, values?: unknown[]) => Record<string, unknown>[] = () => []): {
   tx: TxHandle; calls: Array<{sql:string;values?:unknown[]}>; audits: unknown[]; outbox: unknown[];
 } {
   const calls: Array<{sql:string;values?:unknown[]}> = [];
