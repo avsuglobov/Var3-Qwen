@@ -995,4 +995,60 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     }
   });
 
+  it("serializes concurrent replay requests and enforces the three-generation ceiling", async () => {
+    const eventId = await insertOutbox("test.replay-concurrency", 2);
+    await admin.query(
+      "UPDATE app.transactional_outbox SET status='dead',attempts=2 WHERE id=$1",[eventId]
+    );
+    const clients = [await provisioner.connect(), await provisioner.connect()];
+    const requests = [randomUUID(), randomUUID()];
+    try {
+      await Promise.all(clients.map((client) => client.query("SET ROLE aiws_outbox_replay_admin")));
+      const outcomes = await Promise.allSettled(clients.map((client, index) => client.query(
+        "SELECT app.fn_outbox_replay_dead($1,$2,$3,$4,$5)",
+        [tenantId,eventId,requests[index],"change-ticket-race","Concurrent operator replay"]
+      )));
+      expect(outcomes.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+      expect(outcomes.filter((x) => x.status === "rejected")).toHaveLength(1);
+    } finally {
+      await Promise.all(clients.map((client) => client.query("RESET ROLE").catch(() => undefined)));
+      clients.forEach((client) => client.release());
+    }
+
+    for (let generation = 2; generation <= 3; generation += 1) {
+      await admin.query(
+        "UPDATE app.transactional_outbox SET status='dead',attempts=2,last_error='synthetic_terminal' WHERE id=$1",
+        [eventId]
+      );
+      await provisioner.query("SET ROLE aiws_outbox_replay_admin");
+      try {
+        const result = await provisioner.query(
+          "SELECT app.fn_outbox_replay_dead($1,$2,$3,$4,$5) AS generation",
+          [tenantId,eventId,randomUUID(),"change-ticket-ceiling","Bounded replay generation"]
+        );
+        expect(result.rows[0].generation).toBe(generation);
+      } finally {
+        await provisioner.query("RESET ROLE");
+      }
+    }
+
+    await admin.query(
+      "UPDATE app.transactional_outbox SET status='dead',attempts=2,last_error='synthetic_terminal' WHERE id=$1",
+      [eventId]
+    );
+    await provisioner.query("SET ROLE aiws_outbox_replay_admin");
+    try {
+      await expect(provisioner.query(
+        "SELECT app.fn_outbox_replay_dead($1,$2,$3,$4,$5)",
+        [tenantId,eventId,randomUUID(),"change-ticket-ceiling","Fourth replay must fail"]
+      )).rejects.toMatchObject({ code: "54000" });
+    } finally {
+      await provisioner.query("RESET ROLE");
+    }
+    const final = await admin.query(
+      "SELECT replay_count,status FROM app.transactional_outbox WHERE id=$1",[eventId]
+    );
+    expect(final.rows[0]).toEqual({ replay_count: 3, status: "dead" });
+  });
+
 });
