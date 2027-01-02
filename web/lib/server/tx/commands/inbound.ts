@@ -592,11 +592,19 @@ export async function executeInboundTelegramCommand(
   if (event.updateId !== undefined && (!Number.isSafeInteger(event.updateId) || event.updateId < 0)) {
     throw new Error("Invalid Telegram update_id");
   }
+  const attachments = normalizeLegacyAttachments(event.attachments);
+  const legacyProjection = event.legacyProjection ? {
+    sourceAgentId:required(event.legacyProjection.sourceAgentId,"source agent ID",128),
+    stageId:required(event.legacyProjection.stageId,"stage ID",128),
+    funnelId:required(event.legacyProjection.funnelId,"funnel ID",128),
+    contactName:required(event.legacyProjection.contactName,"contact name",300)
+  } : undefined;
   const normalized = {
     ...event, accountId, chatId, messageId, updateId: event.updateId ?? null, text,
     occurredAt: validDate(event.occurredAt, "occurredAt"),
     fromUser: event.fromUser?.slice(0, 300) ?? null,
-    username: event.username?.replace(/^@/, "").slice(0, 100) ?? null
+    username: event.username?.replace(/^@/, "").slice(0, 100) ?? null,
+    attachments,legacyProjection
   };
   const externalId = [accountId, chatId, messageId].join(":");
   const idempotencyKey = providerKey("telegram", externalId);
@@ -607,6 +615,9 @@ export async function executeInboundTelegramCommand(
     execute: async (tx) => {
       const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "telegram", externalId, normalized);
       if (inbox.duplicate) return { duplicate: true, inboxId: inbox.id };
+      const projectionAgent = normalized.legacyProjection
+        ? await resolveLegacyProjectionAgent(tx,grant,normalized.legacyProjection)
+        : null;
       const stored = await tx.client.query(
         `INSERT INTO app.channel_messages
            (tenant_id, workspace_id, channel, account_id, external_chat_id,
@@ -649,34 +660,56 @@ export async function executeInboundTelegramCommand(
          normalized.username, chatId]
       );
       const contactId = String(contact.rows[0].id);
-      const leadId = await upsertLead(tx, context.tenantId, context.workspaceId!, "telegram",
-        contactId, normalized.fromUser || normalized.username || chatId, "telegram:" + chatId);
-      const conversationId = await upsertConversation(tx, context.tenantId, context.workspaceId!, "telegram",
-        contactId, leadId, accountId + ":" + chatId);
+      const contactName = normalized.legacyProjection?.contactName || normalized.fromUser || normalized.username || chatId;
+      const lead = await upsertLead(tx, context.tenantId, context.workspaceId!, "telegram",
+        contactId, contactName, "telegram:" + chatId);
+      const conversation = await upsertConversation(tx, context.tenantId, context.workspaceId!, "telegram",
+        contactId, lead.id, accountId + ":" + chatId);
+      const projectionText = text?.trim() ? text : attachments.length ? "Вложение без текста" : null;
+      if (projectionAgent && !projectionText) throw new Error("Inbound Telegram event has no text or attachment for a complete Conversation projection");
+      const messageData: Record<string,unknown> = {
+        provider: "telegram", accountId, chatId, messageId, username: normalized.username,
+        chatType: event.chatType ?? null
+      };
+      if (projectionAgent && projectionText) {
+        messageData.legacyMessage = {
+          from:"client",text:projectionText,time:normalized.occurredAt,
+          date:normalized.occurredAt.slice(0,10),...(attachments.length ? {attachments} : {})
+        };
+      }
       const message = await tx.client.query(
         `INSERT INTO app.messages (tenant_id, workspace_id, conversation_id, direction, text, data)
          VALUES ($1,$2,$3,'in',$4,$5::jsonb) RETURNING id`,
-        [context.tenantId, context.workspaceId, conversationId, text,
-         JSON.stringify({ provider: "telegram", accountId, chatId, messageId, username: normalized.username, chatType: event.chatType ?? null })]
+        [context.tenantId, context.workspaceId, conversation.id, text,JSON.stringify(messageData)]
       );
+      if (projectionAgent && normalized.legacyProjection && projectionText) {
+        await persistInboundLegacyProjections({
+          tx,tenantId:context.tenantId,workspaceId:context.workspaceId!,channel:"telegram",
+          leadId:lead.id,leadCreated:lead.created,conversationId:conversation.id,
+          conversationCreated:conversation.created,externalId:accountId+":"+chatId,
+          seed:normalized.legacyProjection,targetAgentId:projectionAgent.targetAgentId,
+          agentInstruction:projectionAgent.instruction,occurredAt:normalized.occurredAt,
+          messageText:projectionText,attachments,telegramChatId:chatId,telegramUsername:normalized.username ?? undefined
+        });
+      }
       await tx.client.query(
         "UPDATE app.channel_messages SET lead_id = $1, conversation_id = $2 WHERE id = $3",
-        [leadId, conversationId, stored.rows[0].id]
+        [lead.id, conversation.id, stored.rows[0].id]
       );
       await tx.audit({
         action: "channel.telegram.ingested", entityType: "channel_message",
         entityId: String(stored.rows[0].id),
-        payload: { leadId, conversationId, messageId: String(message.rows[0].id), accountId, chatId }
+        payload: { leadId:lead.id, conversationId:conversation.id, messageId: String(message.rows[0].id), accountId, chatId }
       });
       await tx.outbox({
         eventType: "channel.telegram.received",
-        payload: { channelMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId, conversationId }
+        payload: { channelMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId:lead.id, conversationId:conversation.id }
       });
       if (event.updateId !== undefined) await advanceCursor(tx, context.tenantId, context.workspaceId!, "telegram",
         accountId, "telegram", event.updateId, { updateId: event.updateId });
       await markInboxApplied(tx, inbox.id);
       return {
-        duplicate: false, inboxId: inbox.id, leadId, conversationId,
+        duplicate: false, inboxId: inbox.id, leadId:lead.id, conversationId:conversation.id,
         providerMessageId: String(stored.rows[0].id)
       };
     }
