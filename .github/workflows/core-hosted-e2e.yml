@@ -1,5 +1,14 @@
 name: CORE hosted end-to-end
 on:
+  push:
+    branches:
+      - main
+      - 'core/**'
+      - 'security/**'
+  pull_request:
+    branches:
+      - main
+      - 'core/**'
   workflow_dispatch: {}
 
 
@@ -45,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
@@ -97,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
@@ -262,7 +271,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
