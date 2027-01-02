@@ -503,3 +503,14 @@ flowchart TD
 - Не включать реальные Tenant mappings без утверждённой карты.
 - Не разрешать shared/staging/production DDL, route cutover, provider/payment activation по результатам disposable harness.
 - Архивирование/удаление веток — только после отдельного отчёта и explicit approval.
+
+
+## Live dependency check — 2027-01-02 11:40 UTC+07
+
+- CORE is currently the critical dependency: latest HEAD `dcea957` failed W-4 on PG16 and PG17 (#53249023366). Do not start downstream poller → webhook → UI/API cutover until corrected exact-HEAD acceptance, resolver/schema evolution, projection backfill and approved binding gates pass.
+- SECURITY runs in parallel: exact HEAD `d4e6dd8` passes CI/W-4/W-3.1/UI static/drift, while full UI audit #53248406581 remains in progress; AUDIT-008/009 remain open pending complete evidence.
+- DESIGN full audit #53248452116 is in progress on PG16/PG17; responsive/touch/system E2E and manual accessibility findings cannot be considered closed until artifacts are reviewed.
+- OPS, AI PLATFORM and COMMERCIAL have no unique workstream commits or task-specific CI. Their assigned tasks are not yet evidenced as started.
+- Main `3ed1bcd` CI #53248865414 passed, but only verifies current main commit and does not integrate or accept branch-only work.
+
+These current facts supersede the December 26 Mermaid map and earlier gate statuses. Product/legal/provider/payment/storage owner decisions remain separate; no production enablement or customer-data admission.
