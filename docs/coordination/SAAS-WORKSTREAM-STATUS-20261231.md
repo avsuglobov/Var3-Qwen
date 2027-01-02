@@ -852,3 +852,23 @@ The earlier 14:15 snapshot above is superseded for SECURITY by the completed exa
 Job logs were checked for the exact checkout SHA `d00b6f8b290ef5f79444260fc71179f85fdcd81c`; no ancestor-SHA results are used. Detailed evidence: [SECURITY OX-0004 implementation and exact-HEAD acceptance report](reports/SECURITY-OX-0004-DEAD-LETTER-REPLAY-IMPLEMENTATION-20270102.md).
 
 **Operational boundary:** staging bundle is prepared and validated but no VPS has been deployed and no staging DB was started. No real crosswalk rows, TAC secrets, principals, deployment grants, external adapters, production worker or replay operation were created. Production and customer-data admission remain **NO-GO**. Next: provision the owner-controlled VPS and secret-manager destination, then execute isolated staging PG16/PG17 bring-up; keep PR #180 open/unmerged.
+
+
+## SECURITY final five-point audit — 2027-01-02 (supersedes earlier SECURITY snapshots)
+
+**Final SECURITY branch HEAD:** `9433c518eabaa02320040d1e871da036d360e9a7`. PR #180 is open/unmerged and GitHub reports it mergeable.
+
+- **P1 migrations/RLS/privileged SQL:** OX-0001..0004 and TC-W4-003/004 reviewed; exact-head PG16/PG17 TXCORE integration and direct-DML/cross-Tenant negative controls passed. No confirmed cross-Tenant bypass in reviewed paths.
+- **P2 cross-workstream consistency:** explicit W-3→TC crosswalks and source generation epoch only; no inferred mapping or UUID coercion. Workspace principals are separate from OX Tenant actors. TX-2 Contact producer remains an atomic helper, not an unreviewed route cutover.
+- **P3 fail-closed:** TAC, membership, control-plane, revocation and generation checks pass. Real-HTTP two-Tenant acceptance: PG16 **72/72**, PG17 **72/72**, zero failures.
+- **P4 secret review:** no committed production secret/private key/GitHub/AWS credential found. Only CI-generated ephemeral DB credentials and a synthetic test-only login matched credential patterns. Loopback-only staging ports.
+- **P5 merge/deployment blockers:** 257 ahead / 51 behind main; 26 main-side changed paths since merge base have zero overlap with the PR's 53 changed files. GitHub mergeable=true. No VPS, no staging DB, no real crosswalk rows, TAC secrets, principals, grants, adapters, worker or replay operation. Production/customer-data admission remains **NO-GO**.
+
+Exact-head runs:
+- CORE hosted [#53270017213](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017213) — SUCCESS; real-HTTP PG16/PG17 and TXCORE PG16/PG17, required gate success.
+- CI [#53270017194](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017194) — SUCCESS.
+- W-4 [#53270017249](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017249), W-3.1 [#53270017223](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017223), drift [#53270017143](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017143), UI W-4 [#53270017247](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017247), staging bundle [#53270017328](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017328), preflight [#53270017163](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017163) — all SUCCESS.
+
+Two CI harness gaps were fixed: automatic SECURITY PR/push trigger and mandatory PG16/PG17 HTTP matrix; TC-W4-003/004 are now applied in the TXCORE bridge integration harness. The full screenshot UI audit [#53270017178](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017178) was still running and is not a SECURITY required gate.
+
+**Disposition:** source implementation and required acceptance are complete; PR #180 is ready for owner merge. Do not enable production runtime or admit customer data until the owner-controlled VPS, secret manager and isolated staging acceptance exist.
