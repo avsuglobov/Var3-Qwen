@@ -35,6 +35,7 @@ on:
       - "web/tests/mail.test.ts"
       - "web/tests/tx-mail-poller.test.ts"
       - "web/tests/tx-telegram-poller.test.ts"
+      - "web/tests/tx-telegram-callback-inbox.test.ts"
       - "web/tests/telegram-poller-gate.test.ts"
       - "web/tests/telegram.test.ts"
       - "web/tests/telegram-production.test.ts"
