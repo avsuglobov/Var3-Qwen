@@ -239,3 +239,35 @@ export function archiveCrmLeadCommand(
     }
   };
 }
+
+
+/** One idempotent TX-2 unit for CSV/import batches; every row is still tenant-scoped and audited. */
+export function createCrmLeadBatchCommand(
+  context: TransactionContext,
+  keyId: string,
+  idempotencyKey: string,
+  inputs: Lead[]
+): CommandSpec<Lead[], Lead[]> {
+  assertScope(context);
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 250) {
+    throw new Error("CRM lead batch must contain between 1 and 250 rows");
+  }
+  const payload = inputs.map((input) => leadSchema.parse(input));
+  const ids = payload.map((lead) => lead.id);
+  if (new Set(ids).size !== ids.length) throw new Error("CRM lead batch contains duplicate source IDs");
+  return {
+    namespace: "crm.leads.batch_create",
+    context,
+    keyId,
+    idempotencyKey: requireKey(idempotencyKey),
+    payload,
+    execute: async (tx) => {
+      const created: Lead[] = [];
+      for (let index = 0; index < payload.length; index += 1) {
+        const spec = createCrmLeadCommand(context, keyId, "batch-row-" + index, payload[index]);
+        created.push(await spec.execute(tx));
+      }
+      return created;
+    }
+  };
+}
