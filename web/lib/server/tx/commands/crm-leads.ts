@@ -48,14 +48,6 @@ function assertScope(context: TransactionContext): void {
   }
 }
 
-async function writeLeadEvent(tx: TxHandle, tenantId: string, workspaceId: string, leadId: string, event: Lead["events"][number]): Promise<void> {
-  await tx.client.query(
-    `INSERT INTO app.lead_events (tenant_id, workspace_id, lead_id, event_code, payload, occurred_at)
-     VALUES ($1, $2, $3, 'crm.lead.event', $4::jsonb, now())`,
-    [tenantId, workspaceId, leadId, JSON.stringify(event)]
-  );
-}
-
 /**
  * CRM Lead create is a Transaction Core command. The source-facing legacy ID is
  * retained only as data. The authoritative row key is a TC UUID and all writes,
@@ -128,7 +120,6 @@ export function createCrmLeadCommand(
         [tcId, context.tenantId, context.workspaceId, contactId, name,
          dbChannel(channel), stageId, stageId, funnelId, value ?? null, JSON.stringify(data)]
       );
-      for (const event of events) await writeLeadEvent(tx, context.tenantId, context.workspaceId!, tcId, event);
       await tx.audit({
         action: "crm.lead.create",
         entityType: "lead",
@@ -194,15 +185,6 @@ export function updateCrmLeadCommand(
           WHERE tenant_id=$1 AND workspace_id=$2 AND id=$3`,
         [context.tenantId, context.workspaceId, String(row.id), name, channel, stage, funnelId, value, JSON.stringify(data)]
       );
-      if (patch.events) {
-        const previous = Array.isArray((row.data as Record<string, unknown>).events)
-          ? (row.data as Record<string, unknown>).events as Lead["events"]
-          : [];
-        const additions = patch.events.filter((event) =>
-          !previous.some((existing) => JSON.stringify(existing) === JSON.stringify(event))
-        );
-        for (const event of additions) await writeLeadEvent(tx, context.tenantId, context.workspaceId!, String(row.id), event);
-      }
       await tx.audit({ action: "crm.lead.update", entityType: "lead", entityId: String(row.id), payload: { sourceId, fields: Object.keys(patch) } });
       await tx.outbox({ eventType: "crm.lead.updated", payload: { leadId: String(row.id), sourceId, fields: Object.keys(patch) } });
       return updatedDto;
