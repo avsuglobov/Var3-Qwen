@@ -218,9 +218,13 @@ jobs:
         run: |
           node -e "const net=require('net');const u=new URL(process.env.TEST_DATABASE_URL);const s=net.connect(+u.port,u.hostname);s.on('connect',()=>{console.log('postgres: ready');process.exit(0)});s.on('error',()=>process.exit(1));s.setTimeout(10000,()=>process.exit(1))"
 
-      - name: "PG-интеграционные тесты приложения НА БД со схемой W-1 (миграции legacy применяются драйвером)"
+      - name: "Legacy smoke: PostgreSQL reliability и blob-GC на схеме W-1"
+        # postgres-tenancy и postgres-migrations-concurrency требуют отдельной
+        # provisioner-owned БД с aiws_migrator_* ролью и ownership marker.
+        # Их обязательный live acceptance выполняется в CI F-001 jobs; запуск
+        # на этом ручном postgres-кластере под postgres нарушает safe-harness.
         working-directory: web
-        run: npx vitest run --no-file-parallelism tests/postgres-tenancy.test.ts tests/postgres-reliability.test.ts tests/postgres-blob-gc.test.ts tests/postgres-migrations-concurrency.test.ts
+        run: npx vitest run --no-file-parallelism tests/postgres-reliability.test.ts tests/postgres-blob-gc.test.ts
 
       - name: "Проверка после тестов: схема W-1 не повреждена приложением"
         run: |
