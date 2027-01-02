@@ -9,6 +9,7 @@ import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
 import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
+import { createContactWithOutbox } from "@/lib/server/tx/commands/create-contact";
 import { issueTacAssertion } from "@/lib/server/tac/issuer";
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
@@ -257,6 +258,61 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       "SELECT (SELECT count(*)::int FROM app.audit_events WHERE action='w4.test.committed') AS audits, (SELECT count(*)::int FROM app.transactional_outbox WHERE event_type='w4.test.created') AS outbox"
     );
     expect(counts.rows[0]).toEqual({ audits: 1, outbox: 1 });
+  });
+
+  it("runs the real contact producer atomically and replays its durable receipt without duplicate events", async () => {
+    const idempotencyKey = `contact-producer-${randomUUID()}`;
+    const input = {
+      name: "TX-2 integration contact",
+      email: `tx2-${randomUUID()}@example.test`,
+      phone: null,
+      telegramUsername: null,
+      data: { source: "w4.integration", labels: ["producer", "outbox"] }
+    };
+
+    const first = await createContactWithOutbox(app, context, KEY_ID, idempotencyKey, input);
+    expect(first.kind).toBe("committed");
+    if (first.kind !== "committed") throw new Error("Expected contact producer to commit");
+
+    const replay = await createContactWithOutbox(app, context, KEY_ID, idempotencyKey, input);
+    expect(replay.kind).toBe("replay");
+    if (replay.kind !== "replay") throw new Error("Expected contact producer receipt replay");
+    expect(replay.operationId).toBe(first.operationId);
+    expect(replay.result).toEqual(first.result);
+
+    const conflict = await createContactWithOutbox(
+      app, context, KEY_ID, idempotencyKey, { ...input, name: "Changed request payload" }
+    );
+    expect(conflict.kind).toBe("conflict");
+
+    const contactId = first.result.contactId;
+    const evidence = await admin.query(
+      `SELECT
+         (SELECT count(*)::int FROM app.contacts WHERE id = $1::uuid) AS contacts,
+         (SELECT count(*)::int FROM app.audit_events
+           WHERE entity_id = $1::uuid AND action = 'contact.created') AS audits,
+         (SELECT count(*)::int FROM app.transactional_outbox
+           WHERE event_type = 'contact.created' AND payload->>'contactId' = $1) AS outbox,
+         (SELECT count(*)::int FROM app.operation_receipts WHERE operation_id = $2::uuid) AS receipts`,
+      [contactId, first.operationId]
+    );
+    expect(evidence.rows[0]).toEqual({ contacts: 1, audits: 1, outbox: 1, receipts: 1 });
+
+    const event = await admin.query(
+      `SELECT id::text AS event_id, payload->>'eventId' AS payload_event_id,
+              payload->>'tenantId' AS event_tenant_id,
+              payload->>'workspaceId' AS event_workspace_id
+         FROM app.transactional_outbox
+        WHERE event_type = 'contact.created' AND payload->>'contactId' = $1`,
+      [contactId]
+    );
+    expect(event.rows).toHaveLength(1);
+    expect(event.rows[0]).toEqual({
+      event_id: event.rows[0].event_id,
+      payload_event_id: event.rows[0].event_id,
+      event_tenant_id: tenantId,
+      event_workspace_id: workspaceId
+    });
   });
 
   it("rejects the same Idempotency-Key with a different payload", async () => {
