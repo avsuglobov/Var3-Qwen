@@ -39,6 +39,14 @@ Communications includes conversations, durable messages, channel/provider identi
 - W-4 workflow was extended to include the P0-F stacked branch and Communications integration test path. The current PG16/17 run is being monitored; prior matrix attempts were cancelled by the workflow's cancel-in-progress concurrency policy after subsequent commits.
 - Latest typecheck found a TypeScript inference issue in the new runtime and it was fixed in commit `7329a514cfd69162adb1192daed37064fc2551a5`; the newer CI run must confirm the fix.
 
+## Verified CI evidence — command and PostgreSQL sub-gates
+
+- [P0-F typecheck + unit/regression](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53304017118) — SUCCESS on code SHA `7329a514cfd69162adb1192daed37064fc2551a5`; registry fixture, TypeScript, 36/36 focused tests.
+- [W-4 PG16/PG17](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53304098185) — SUCCESS on PR head SHA `d77f565efcfff00fa8690e81f60b69ce822f030d`.
+- PostgreSQL 16: 24/24 TXCORE integration tests PASS; Communications user-TAC create/message/provider-dedupe/RLS test PASS.
+- PostgreSQL 17: 24/24 TXCORE integration tests PASS; same Communications test PASS.
+- This accepts the implemented TC command + gated collection adapter sub-slice only. It does NOT accept the full Communications domain cutover: delivery workers, Messenger/Avito/VK webhook commands, channel lifecycle, UI migration, archive/delete semantics and legacy backfill/parity remain open.
+
 ## Explicit non-completions / blockers
 
 - No communications API route is switched to these commands yet. Existing conversation CRUD, reply, AI, mail, Telegram, messenger and webhook routes still require route-by-route mapping and gated adapters.
