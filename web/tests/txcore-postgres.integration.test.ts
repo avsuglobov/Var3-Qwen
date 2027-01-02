@@ -1154,6 +1154,27 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       [tenantId,otherWorkspaceId]
     );
 
+    const w3CurrentMapping = await admin.query(
+      `SELECT mapping_id,source_generation_epoch FROM app.w3_tc_workspace_mappings
+        WHERE source_tenant_id=$1 AND source_workspace_id=$2 AND mapping_state='approved'`,
+      [tenantId,workspaceId]
+    );
+    expect(w3CurrentMapping.rows).toHaveLength(1);
+    const targetAgentId = randomUUID(), agentMappingId = randomUUID();
+    await admin.query(
+      `INSERT INTO app.agents(id,tenant_id,workspace_id,name,role,status,instruction)
+       VALUES ($1,$2,$3,'W5 resolver test agent','sales','online','Review the incoming customer request and route it to sales.')`,
+      [targetAgentId,tenantId,workspaceId]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_agent_mappings
+         (id,workspace_mapping_id,tenant_id,workspace_id,source_agent_id,target_agent_id,
+          mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,$2,$3,$4,'w3-agent-sales',$5,'approved',1,
+         'synthetic:w5-agent-evidence','synthetic-owner','synthetic:w5-agent-approval',now())`,
+      [agentMappingId,w3CurrentMapping.rows[0].mapping_id,tenantId,workspaceId,targetAgentId]
+    );
+
     const helperPrivileges = await admin.query(
       `SELECT has_table_privilege('aiws_rls_helper','app.tenant_integrations','SELECT') AS parent_select,
               has_table_privilege('aiws_rls_helper','app.integration_catalog','SELECT') AS catalog_select,
@@ -1174,6 +1195,41 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         [assertion.keyId,assertion.nonce,assertion.until,assertion.actorId,
          assertion.tenantId,assertion.workspaceId,assertion.scope,assertion.signature]
       );
+      const resolvedAgent = await client.query(
+        "SELECT * FROM app.fn_w3_tc_agent_resolve($1,$2,$3,'w3-agent-sales')",
+        [tenantId,workspaceId,w3CurrentMapping.rows[0].source_generation_epoch]
+      );
+      expect(resolvedAgent.rows).toEqual([{
+        target_agent_id: targetAgentId,
+        agent_instruction: "Review the incoming customer request and route it to sales.",
+        mapping_generation: "1"
+      }]);
+      await client.query("SAVEPOINT agent_cross_workspace_denial");
+      await expect(client.query(
+        "SELECT * FROM app.fn_w3_tc_agent_resolve($1,'w3-other-workspace',1,'w3-agent-sales')",
+        [tenantId]
+      )).rejects.toThrow(/Workspace mapping mismatch/);
+      await client.query("ROLLBACK TO SAVEPOINT agent_cross_workspace_denial");
+      await client.query("RELEASE SAVEPOINT agent_cross_workspace_denial");
+      await client.query("SAVEPOINT agent_unknown_id_denial");
+      await expect(client.query(
+        "SELECT * FROM app.fn_w3_tc_agent_resolve($1,$2,$3,'w3-agent-unknown')",
+        [tenantId,workspaceId,w3CurrentMapping.rows[0].source_generation_epoch]
+      )).rejects.toThrow(/identity mapping is absent/);
+      await client.query("ROLLBACK TO SAVEPOINT agent_unknown_id_denial");
+      await client.query("RELEASE SAVEPOINT agent_unknown_id_denial");
+      await client.query("SAVEPOINT agent_stale_epoch_denial");
+      await expect(client.query(
+        "SELECT * FROM app.fn_w3_tc_agent_resolve($1,$2,$3,'w3-agent-sales')",
+        [tenantId,workspaceId,Number(w3CurrentMapping.rows[0].source_generation_epoch)+1]
+      )).rejects.toThrow(/Workspace mapping mismatch/);
+      await client.query("ROLLBACK TO SAVEPOINT agent_stale_epoch_denial");
+      await client.query("RELEASE SAVEPOINT agent_stale_epoch_denial");
+      await client.query("SAVEPOINT agent_mapping_private_denial");
+      await expect(client.query("SELECT * FROM app.w3_tc_agent_mappings"))
+        .rejects.toMatchObject({code:"42501"});
+      await client.query("ROLLBACK TO SAVEPOINT agent_mapping_private_denial");
+      await client.query("RELEASE SAVEPOINT agent_mapping_private_denial");
       const secretRows = await client.query("SELECT count(*)::int AS count FROM app.secret_references");
       expect(secretRows.rows[0].count).toBe(0);
       const visible = await client.query(
@@ -1229,6 +1285,33 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       throw error;
     } finally {
       await releaseTacClient(client);
+    }
+
+    await admin.query(
+      `UPDATE app.w3_tc_agent_mappings
+          SET mapping_state='revoked',mapping_generation=mapping_generation+1,revoked_at=now()
+        WHERE id=$1`,
+      [agentMappingId]
+    );
+    const revokedAgentClient = await app.connect();
+    try {
+      await revokedAgentClient.query("BEGIN");
+      const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
+      await revokedAgentClient.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
+      await revokedAgentClient.query("SAVEPOINT agent_revoked_mapping_denial");
+      await expect(revokedAgentClient.query(
+        "SELECT * FROM app.fn_w3_tc_agent_resolve($1,$2,$3,'w3-agent-sales')",
+        [tenantId,workspaceId,w3CurrentMapping.rows[0].source_generation_epoch]
+      )).rejects.toThrow(/identity mapping is absent/);
+      await revokedAgentClient.query("ROLLBACK TO SAVEPOINT agent_revoked_mapping_denial");
+      await revokedAgentClient.query("RELEASE SAVEPOINT agent_revoked_mapping_denial");
+      await revokedAgentClient.query("COMMIT");
+    } catch (error) {
+      await revokedAgentClient.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(revokedAgentClient);
     }
 
     // Rotation installs a pre-created vault reference atomically and increments
