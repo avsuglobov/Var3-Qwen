@@ -57,3 +57,17 @@ The initial audit found all four branches still identical to the dispatch baseli
 5. Keep all existing no-production/no-customer-data/no-live-payment/no-merge restrictions.
 
 A workflow run triggered by the shared baseline is not evidence that a specific workstream task was executed. Only runs attached to that workstream's own commit and exercising its acceptance criteria count.
+
+
+## Live dispatch status — 2027-01-02 14:15 UTC+07
+
+The initial dispatch table above is historical. The live branch inventory and evidence now live in [REPOSITORY-BRANCH-STATUS-20270102.md](reports/REPOSITORY-BRANCH-STATUS-20270102.md).
+
+Material changes since dispatch:
+- SECURITY has an active implementation branch `security/ASYNC-TENANT-ISOLATION-20270101` at `d00b6f8`; staging/preflight/drift and W-3.1 PG17 passed, while CI/W-4/UI acceptance remains queued/in progress. PR #180 is open/unmerged. Old `security/SAAS-SECURITY-20261231` remains at the shared baseline and is stale.
+- OPS, AI PLATFORM and COMMERCIAL remain at shared baseline `bcc0b1d` without unique commits or task-specific Actions runs. Issues #177–#179 remain open; their work is NOT STARTED / NOT EVIDENCED.
+- CORE now has two active branches: existing Tenant isolation branch `4ab931f` (W-4 PG16/PG17 PASS on ancestor `1afedb3`, exact HEAD recheck needed) and P0-E durable storage branch `04688b4` (PG17 PITR/restore PASS, remaining checks queued; older authoritative-storage run shows PG17 Typecheck failure).
+- DESIGN branch `335905d` has exact-HEAD full UI audit failure on system browser regressions for PG16 and PG17; issue #175 remains open.
+- main `d731f1c` CI #53249467893 passed.
+
+Agents must report progress against the live branch SHA and task-specific CI, not shared baseline runs. Owner-only restrictions and no-production guardrails remain unchanged.
