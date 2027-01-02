@@ -491,3 +491,10 @@ PR #127 содержит W-4 SaaS foundation и новый disposable source out
 - 13 закрытых без merge остаются историческими; отсутствие их source branch в текущих refs не является основанием для автоматического удаления.
 
 Новых PR и новых merge transitions с предыдущего среза не обнаружено; изменился HEAD открытого PR #127.
+
+
+## Live PR checkpoint — 2027-01-02 11:29 UTC+07
+
+- SECURITY PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) remains OPEN / UNMERGED; exact latest branch HEAD `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb` still requires completed OX-0004 acceptance and review.
+- CORE and DESIGN changes referenced in the current owner status are branch-only; this snapshot does not establish a merged PR for them.
+- This is a focused active-workstream update, not a complete PR inventory recount. No PR was merged, closed or retargeted.
