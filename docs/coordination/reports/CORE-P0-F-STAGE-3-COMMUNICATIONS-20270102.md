@@ -15,6 +15,7 @@ Communications includes conversations, durable messages, channel/provider identi
   - `createConversationCommand`: workspace-scoped source/external identity serialization, duplicate rejection, TC UUID identity, legacy projection envelope, audit and outbox.
   - `updateConversationCommand`: scoped update of mode/status/agent and projection; ownership and provider identity are not patchable.
   - `appendConversationMessageCommand`: durable `app.messages` child row, conversation update timestamp, audit and outbox in TX-2.
+- `archiveConversationCommand` (new): tombstone archive (`status='closed'`, `txcore_archived` marker), audit and outbox in TX-2; no physical DELETE.
   - channel normalization maps legacy `site` to `web_widget` and `phone` to `api`, matching the existing physical schema.
 - Added `web/tests/txcore-communications.test.ts` for create, duplicate rejection, update, message append and fail-closed validation.
 - Extended P0-F CI workflow to typecheck and run the Communications command suite alongside CRM/REST/V1 regressions.
@@ -33,9 +34,9 @@ Communications includes conversations, durable messages, channel/provider identi
 - Added `web/lib/server/tx/communications-runtime.ts`: user-TAC context resolution, TC read transaction with explicit actor-type verification, conversation read projection, and create/update/message command adapters.
 - Added feature-gated integration in `/api/collections/conversations` GET/POST and item GET/PUT. Gate: `AIWS_TXCORE_COMMUNICATIONS_ENABLED`, default OFF.
 - Added `POST /api/collections/conversations/:id/messages` behind the same OFF-by-default gate. It writes normalized child messages through the command boundary.
-- Conversation DELETE is fail-closed while the Communications gate is on; there is no approved archive command yet.
+- Conversation DELETE now routes through the TC archive command while the Communications gate is on; the command preserves a tombstone and emits audit/outbox rather than physically deleting the row.
 - Provider message append now serializes on Workspace + conversation + provider message ID. Same identity/same payload returns the existing message; same identity/different payload fails closed.
-- Added a live PG integration test for user TAC, conversation/message persistence, provider dedupe, audit/outbox atomicity and sibling-Workspace RLS visibility.
+- Added a live PG integration test for user TAC, conversation/message persistence, provider dedupe, audit/outbox atomicity, sibling-Workspace RLS visibility and archive tombstone semantics.
 - W-4 workflow was extended to include the P0-F stacked branch and Communications integration test path. The current PG16/17 run is being monitored; prior matrix attempts were cancelled by the workflow's cancel-in-progress concurrency policy after subsequent commits.
 - Latest typecheck found a TypeScript inference issue in the new runtime and it was fixed in commit `7329a514cfd69162adb1192daed37064fc2551a5`; the newer CI run must confirm the fix.
 
@@ -54,7 +55,7 @@ Communications includes conversations, durable messages, channel/provider identi
 - The current message append command is the authenticated user path. Provider inbound idempotency must be wired to the existing trusted webhook inbox/inbound command flow, not exposed to arbitrary user request payloads.
 - Outbound delivery needs a durable delivery/outbox state machine and provider idempotency strategy. Do not send to providers before a durable command/receipt is committed; do not retry an uncertain provider send without a provider-supported idempotency key or reconciliation rule.
 - Existing legacy conversations embed messages in JSON. Backfill, source-ID mapping, projection parity, attachment/blob references, event history and dual-read comparison are not implemented in this wave.
-- No PG16/17 Communications integration tests or end-to-end route tests have run yet. Unit tests/typecheck CI is pending for this branch.
+- The archive implementation's new TypeScript/unit/PG16/PG17 CI is pending on final SHA `a09a16a94780d2593253ac38efc93ffcfadb9e48`; no route-level end-to-end acceptance has run.
 - No runtime flags are enabled, no credentials or real principals are provisioned, and no production/staging traffic is switched.
 
 ## Acceptance checklist
