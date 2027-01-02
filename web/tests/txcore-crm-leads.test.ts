@@ -87,7 +87,7 @@ describe("Transaction Core CRM lead command specs", () => {
       }];
       return [];
     });
-    const spec = updateCrmLeadCommand(context, "tac-202701-test-1", "request-update-1", "LD-9001", {name:"Иван Петрович",stageId:"qualified",events:[{t:"13:00",actor:"human",text:"Повторный контакт"}]});
+    const spec = updateCrmLeadCommand(context, "tac-202701-test-1", "request-update-1", "LD-9001", {name:"Иван Петрович",stageId:"qualified",events:[...lead.events,{t:"13:00",actor:"human",text:"Повторный контакт"}]});
     const result = await spec.execute(fake.tx);
     expect(result.name).toBe("Иван Петрович");
     expect(fake.calls.some(c => c.sql.includes("UPDATE app.contacts"))).toBe(true);
