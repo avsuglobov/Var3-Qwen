@@ -256,6 +256,21 @@ describe("маршруты /api/v1 на живом store (этап 28)", () => {
     expect(audit.items.some((a) => a.route === "/api/v1/tasks" && a.status === 200)).toBe(true);
   });
 
+  it("Transaction Core gate requires an explicit Idempotency-Key on public V1 lead create", async () => {
+    const key = await createKey("TC CRM idempotency", { cookie: adminCookie });
+    const previous = process.env.AIWS_TXCORE_CRM_LEADS_ENABLED;
+    process.env.AIWS_TXCORE_CRM_LEADS_ENABLED = "true";
+    try {
+      const missing = await leadsPost(post("/api/v1/leads", { name: "TC gated lead" }, { "x-api-key": key.secret }));
+      expect(missing.status).toBe(400);
+      const body = await missing.json() as { code?: string; error?: string };
+      expect(JSON.stringify(body)).toMatch(/Idempotency-Key/);
+    } finally {
+      if (previous === undefined) delete process.env.AIWS_TXCORE_CRM_LEADS_ENABLED;
+      else process.env.AIWS_TXCORE_CRM_LEADS_ENABLED = previous;
+    }
+  });
+
   it("rate limiting: 61-й запрос ключа за минуту — 429 с Retry-After; отказ 429 в аудите", async () => {
     const key = await createKey("лимитируемый", { cookie: adminCookie });
     const h = { "x-api-key": key.secret };
