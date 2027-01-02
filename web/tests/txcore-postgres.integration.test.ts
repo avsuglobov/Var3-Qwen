@@ -1436,16 +1436,39 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
   });
 
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
+    const inboundW3Mapping = await admin.query(
+      `SELECT mapping_id,source_generation_epoch FROM app.w3_tc_workspace_mappings
+        WHERE source_tenant_id=$1 AND source_workspace_id=$2 AND mapping_state='approved'`,
+      [tenantId,workspaceId]
+    );
+    expect(inboundW3Mapping.rows).toHaveLength(1);
+    const inboundTargetAgentId = randomUUID();
+    await admin.query(
+      `INSERT INTO app.agents(id,tenant_id,workspace_id,name,role,status,instruction)
+       VALUES ($1,$2,$3,'Inbound projection agent','sales','online','Review the inbound request and prepare the next sales action.')`,
+      [inboundTargetAgentId,tenantId,workspaceId]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_agent_mappings
+         (workspace_mapping_id,tenant_id,workspace_id,source_agent_id,target_agent_id,
+          mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,$2,$3,'agent-sales',$4,'approved',1,
+         'synthetic:inbound-agent-evidence','synthetic-owner','synthetic:inbound-agent-approval',now())`,
+      [inboundW3Mapping.rows[0].mapping_id,tenantId,workspaceId,inboundTargetAgentId]
+    );
     const inboundWorkerGrant = {
       principalId: workerActorId, tenantId, workspaceId,
-      principalType: "worker" as const, tacKeyId: WORKER_KEY_ID
+      principalType: "worker" as const, tacKeyId: WORKER_KEY_ID,
+      sourceTenantId:tenantId,sourceWorkspaceId:workspaceId,
+      sourceGenerationEpoch:Number(inboundW3Mapping.rows[0].source_generation_epoch)
     };
     const inboundWorkerContext = workerTransactionContextFromTrustedGrant(inboundWorkerGrant);
     const mailEvent = {
       accountId: "imap-account-1", folder: "INBOX", uidValidity: "77", uid: 10,
       messageId: "<mail-10@example.test>", fromAddress: "customer@example.test",
       fromName: "Mail Customer", toAddress: "sales@example.test",
-      subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z"
+      subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z",
+      legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Mail Customer"}
     };
     const mail = await executeInboundMailCommand(app, inboundWorkerGrant, WORKER_KEY_ID, mailEvent);
     expect(mail.kind).toBe("committed");
@@ -1500,7 +1523,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     const telegramEvent = {
       accountId: "telegram-bot-1", chatId: "chat-900", messageId: "1",
       updateId: 100, fromUser: "Telegram Customer", username: "tg_customer", chatType: "private" as const,
-      text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z"
+      text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z",
+      legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Telegram Customer"}
     };
     const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, WORKER_KEY_ID, telegramEvent);
     expect(telegram.kind).toBe("committed");
@@ -1515,13 +1539,16 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
 
     const webhookGrant = {
       principalId: webhookActorId, tenantId, workspaceId,
-      principalType: "webhook" as const, tacKeyId: WEBHOOK_KEY_ID
+      principalType: "webhook" as const, tacKeyId: WEBHOOK_KEY_ID,
+      sourceTenantId:tenantId,sourceWorkspaceId:workspaceId,
+      sourceGenerationEpoch:Number(inboundW3Mapping.rows[0].source_generation_epoch)
     };
     switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, WEBHOOK_KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
       fromUser: "Webhook Customer", username: "webhook_customer", chatType: "group" as const,
-      text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z"
+      text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z",
+      legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Webhook Customer"}
     });
     expect(webhookTelegram.kind).toBe("committed");
     const webhookContext = workerTransactionContextFromTrustedGrant(webhookGrant);
