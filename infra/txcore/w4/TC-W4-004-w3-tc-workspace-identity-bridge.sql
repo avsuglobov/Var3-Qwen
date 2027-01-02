@@ -163,6 +163,10 @@ BEGIN
   IF p_entity_id IS NULL OR p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object' THEN
     RAISE EXCEPTION 'invalid identity revocation audit payload' USING ERRCODE = '22023';
   END IF;
+  IF NOT has_table_privilege(current_user, 'app.w3_tc_identity_audit', 'INSERT') THEN
+    RAISE EXCEPTION 'identity audit append privilege is not granted to the SECURITY DEFINER owner'
+      USING ERRCODE = '42501';
+  END IF;
   INSERT INTO app.w3_tc_identity_audit(actor_type,actor_id,action,entity_type,entity_id,payload)
   VALUES ('system',NULL,'w3_tc_user_mapping.revoked','w3_tc_user_mapping',p_entity_id,p_payload);
 END;
