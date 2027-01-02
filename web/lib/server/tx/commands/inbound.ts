@@ -320,7 +320,7 @@ async function persistInboundLegacyProjections(input: {
       messages:[...current.messages,messageDto],
       context:{
         ...current.context,
-        history:current.context.history ? current.context.history+"\n"+messageText : messageText,
+        history:current.context.history,
         files:current.context.files+attachments.length
       }
     };
