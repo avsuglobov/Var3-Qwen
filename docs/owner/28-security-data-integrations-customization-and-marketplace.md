@@ -163,3 +163,8 @@ W-4 должен предусмотреть контракты и точки р�
 
 ---
 **Граница текущей работы:** обновляется только аналитическая документация владельца. Изменения кода приложения, тестов, workflow, конфигурации и инфраструктуры этим документом не выполняются.
+
+
+## Security and integration activation update — 2027-01-02
+
+Security branch work has implemented OX-0004 bounded dead-letter replay design/implementation, but the latest branch HEAD `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb` still requires exact-HEAD PG16/PG17 and full CI acceptance. AUDIT-008/009 remain open. CORE secret resolution and encrypted Workspace vault provider have passed earlier disposable PG16/PG17 runs, but latest CORE W-4 is pending and consumer cutover remains blocked by approved binding metadata, resolver/RLS negative tests and projection backfill. No production worker, webhook/poller cutover, marketplace, live integration credential or external side effect is enabled.
