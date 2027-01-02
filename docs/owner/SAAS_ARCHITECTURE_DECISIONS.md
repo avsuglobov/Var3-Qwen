@@ -71,3 +71,16 @@ CORE выявил, что PostgreSQL Storage использует локальн
 - Refs at this documentation snapshot: main 2f3c312d6f779d6f13e76c212ec8cbb24e721d2f; Coordination 4514f2fab3a31438bdb2bf011146ed30f31ea39b; CORE f841bed67d8d268f294b85cfe34212922339ff32; UI b3af8182774b78b69a516df03fcaea29de15320e.
 
 Reports are tied to the code baselines above. Branch HEADs do not prove new runtime or CI acceptance. Recheck refs and checks before engineering changes.
+
+
+## Текущая проверка архитектурных ворот — 2027-01-02 11:40 UTC+07
+
+Предложения по PostgreSQL source of truth, durable outbox, shared session authority, backup/PITR и route-by-route Tenant fencing остаются рекомендациями/обязательными gates; они не стали production фактами из-за прохождения отдельных тестов.
+
+- Main `3ed1bcd36d3619601c1dc8b5a90883aa2021eff7`: CI #53248865414 SUCCESS.
+- CORE `dcea9577ec2d49d3982f1b6910582364ce10efc0`: W-4 #53249023366 FAILURE на PG16 и PG17; resolver/vault/projection work не считать принятой в main.
+- DESIGN `c17c9f59a91aff2d704e9498b5766a220b5f4adc`: UI audit #53248452116 IN_PROGRESS.
+- SECURITY `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb`: CI/W-4/W-3.1/static/drift PASS, UI audit #53248406581 IN_PROGRESS; PR #180 open/unmerged.
+- OPS/AI PLATFORM/COMMERCIAL: no workstream-specific commits or task CI.
+
+До измеренных multi-process consistency, shared session revoke, isolated restore drill, approved RPO/RTO/retention/residency и route-level negative tests остаётся NO-GO для multi-instance production/SaaS launch. Все рекомендации выше требуют owner decisions там, где это явно указано; этот документ не является разрешением на production DDL, migrations, payments, provider activation или customer-data admission.
