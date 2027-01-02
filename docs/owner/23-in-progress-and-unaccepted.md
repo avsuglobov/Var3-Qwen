@@ -338,3 +338,17 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 Main owner-doc refresh commit: `2c1ec969a965b5f766035fec32965d43c4d212b0`; exact-HEAD CI #53248634748 is queued. Main CI #53157980508 on parent `ef17be03` passed. No claim is made that the new docs-only HEAD has already passed CI.
 
 Customer-data admission, SaaS launch and production activation remain NO-GO.
+
+
+## Live unaccepted work — 2027-01-02 11:40 UTC+07
+
+| Stream | Current state | Acceptance still missing |
+|---|---|---|
+| CORE | HEAD `dcea9577ec2d49d3982f1b6910582364ce10efc0`; W-4 #53249023366 FAILED PG16/PG17. | Root-cause/remediation, new exact-HEAD W-4 PASS; DB-backed resolver/schema evolution, TC projection backfill and owner-approved bindings before cutover. |
+| DESIGN | HEAD `c17c9f59a91aff2d704e9498b5766a220b5f4adc`; full UI audit #53248452116 IN_PROGRESS PG16/PG17. | Review full artifacts; fix remaining touch targets/clipping/system E2E and obtain manual accessibility evidence. |
+| SECURITY | HEAD `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb`; CI/W-4/W-3.1/UI static/drift PASS; UI audit #53248406581 IN_PROGRESS. | Finish UI audit; verify async/cross-tenant evidence; AUDIT-008/009 remain open. PR #180 OPEN/UNMERGED. |
+| OPS | Shared baseline `bcc0b1d`; no task CI. | Storage/multi-instance/backup/PITR/restore/DR and measured RPO/RTO evidence. |
+| AI PLATFORM | Shared baseline `bcc0b1d`; no task CI. | Tenant-safe gateway/RAG/agent policy/reliability/usage PoC. |
+| COMMERCIAL | Shared baseline `bcc0b1d`; no task CI. | Tariffs/entitlements/AI ledger/subscription lifecycle evidence. |
+
+Main `3ed1bcd` CI #53248865414 SUCCESS. Coordination HEAD `f188cb0` does not yet include CORE `dcea957`; update the handoff so the coordinator and owner register agree. SaaS launch and customer-data admission remain NO-GO.
