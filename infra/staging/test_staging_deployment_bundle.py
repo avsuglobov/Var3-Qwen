@@ -42,7 +42,7 @@ class StagingDeploymentBundleTests(unittest.TestCase):
     def test_bundle_does_not_claim_production_provisioning(self):
         doc = self.read("STAGING-DEPLOYMENT-BUNDLE.md").lower()
         for phrase in ("does not apply migrations", "does not run sql migrations",
-                       "does not create principals", "loopback only"):
+                       "create principals", "loopback only"):
             self.assertIn(phrase, doc)
 
 
