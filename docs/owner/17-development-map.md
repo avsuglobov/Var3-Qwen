@@ -395,3 +395,8 @@ flowchart TD
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+## Execution map refresh — 2027-01-02
+
+The active dependency chain is now: CORE Tenant Lifecycle resolver/schema/projection acceptance → poller → webhook → UI/API, with SECURITY async tenant isolation and OX-0004 acceptance running in parallel; DESIGN accessibility/system-E2E remediation is a separate required gate. OPS storage/DR, AI PLATFORM gateway/RAG and COMMERCIAL tariff/ledger workstreams have assigned branches and issues but no substantive branch-specific commits yet. Do not schedule downstream cutover or launch work until the preceding exact-SHA gates pass and owner decisions are recorded. Current live SHAs and CI links are in [00-project-status.md](00-project-status.md).
