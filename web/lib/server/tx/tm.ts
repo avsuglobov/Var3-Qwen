@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { issueTacAssertion, issueWorkerTacAssertion, type VerifiedTacContext } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
 import { TransactionManagerError, classifyPostgresError } from "./errors";
+import type { WorkerTransactionContext } from "./context";
 
 export interface TxQueryResult { rows: Record<string, unknown>[]; rowCount: number | null }
 export interface TxClient {
@@ -254,7 +255,7 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
  */
 export async function executeReadTransaction<R>(
   pool: TxPool,
-  context: VerifiedTacContext,
+  context: WorkerTransactionContext,
   keyId: string,
   read: (client: TxClient) => Promise<R>
 ): Promise<R> {
