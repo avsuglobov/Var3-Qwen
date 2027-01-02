@@ -118,7 +118,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       const row = result.rows[0];
       return row ? { value: row.body, version: Number(row.version) } : null;
     },
-    async writeDocument<T>(input) {
+    async writeDocument<T>(input: AuthoritativeMutation & { namespace: string; key: string; expectedVersion: number; value: T; search?: SearchProjection | null }) {
       const result = await mutate(input, async (client) => {
         const written = await client.query<{ version: string }>(
           `INSERT INTO storage_documents(workspace_id,namespace,document_key,body,version,last_operation_id)
@@ -142,7 +142,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       });
       return { version: result.value, replayed: result.replayed };
     },
-    async putBlob(input) {
+    async putBlob(input: AuthoritativeMutation & { blobId: string; bytes: Buffer; mime?: string | null; ownerType: string; ownerId: string }) {
       const digest = createHash("sha256").update(input.bytes).digest("hex");
       if (digest !== input.blobId || !SHA256.test(input.blobId)) throw new Error("Blob id must equal SHA-256(bytes)");
       const result = await mutate(input, async (client) => {
@@ -164,7 +164,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       });
       return { sha256: result.value, replayed: result.replayed };
     },
-    async readBlob(workspaceId, blobId) {
+    async readBlob(workspaceId: string, blobId: string) {
       assertWorkspace(workspaceId);
       await ensureReady();
       const result = await pool.query<{ bytes: Buffer; mime: string | null }>(
@@ -173,7 +173,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       );
       return result.rows[0] ?? null;
     },
-    async releaseBlobReference(input) {
+    async releaseBlobReference(input: AuthoritativeMutation & { blobId: string; ownerType: string; ownerId: string; graceSeconds?: number }) {
       const result = await mutate(input, async (client) => {
         await client.query(
           "DELETE FROM storage_blob_references WHERE workspace_id=$1 AND owner_type=$2 AND owner_id=$3 AND blob_id=$4",
@@ -191,7 +191,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       });
       return { queued: result.value, replayed: result.replayed };
     },
-    async sweepBlobGc(workspaceId, limit = 100) {
+    async sweepBlobGc(workspaceId: string, limit = 100) {
       assertWorkspace(workspaceId);
       await ensureReady();
       const client = await pool.connect();
@@ -218,7 +218,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
         throw error;
       } finally { client.release(); }
     },
-    async enqueueSearch(input) {
+    async enqueueSearch(input: AuthoritativeMutation & { document: SearchProjection | null; documentKey: string }) {
       const result = await mutate(input, async (client) => {
         await client.query(
           `INSERT INTO storage_search_outbox(workspace_id,document_key,operation_id,action,payload)
@@ -229,7 +229,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       });
       return { queued: result.value, replayed: result.replayed };
     },
-    async processSearchOutbox(workspaceId, workerId, limit = 100) {
+    async processSearchOutbox(workspaceId: string, workerId: string, limit = 100) {
       assertWorkspace(workspaceId);
       await ensureReady();
       if (!workerId.trim()) throw new Error("Search worker id is required");
@@ -264,7 +264,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
         throw error;
       } finally { client.release(); }
     },
-    async search(workspaceId, query, limit = 20) {
+    async search(workspaceId: string, query: string, limit = 20) {
       assertWorkspace(workspaceId);
       await ensureReady();
       const result = await pool.query<SearchProjection>(
