@@ -230,3 +230,8 @@ External review also flags unaccepted coverage for workers/schedulers, AI knowle
 - **Required evidence:** deterministic tests against production code and PostgreSQL/HTTP boundaries; run relevant unit/type/lint checks and PG16/PG17 acceptance; record exact commit SHA, CI run URLs, test results, and remaining gaps. No mock may bypass the authorization boundary.
 - **Guardrails:** work only in the named branch; no additional branch/PR, no force-push, no merge, and no changes to `main`. Do not mark AUDIT-008/009 resolved and do not lift customer-data admission NO-GO until fixes and independent evidence are reviewed.
 - **Execution status:** task published in Issue #174 and GitHub Copilot was explicitly pinged; implementation/CI completion is **not yet verified**. Branch was still at its base SHA when last checked.
+
+
+## Current ten-branch synchronization snapshot — 2027-01-02 14:15 UTC+07
+
+This matrix contains historical synchronization snapshots above. For current refs, use [REPOSITORY-BRANCH-STATUS-20270102.md](reports/REPOSITORY-BRANCH-STATUS-20270102.md), which enumerates all ten live repository branches and exact workflow evidence. Current integration gates: CORE regression W-4 success is on ancestor SHA, not current HEAD; CORE P0-E only partial PG17 restore evidence; DESIGN exact-HEAD browser audit failure on PG16/17; SECURITY partial exact-HEAD pass with CI/W-4/UI pending; OPS/AI PLATFORM/COMMERCIAL and old SECURITY have no workstream-specific commits. Main CI passes. No branch sync, merge, or rebase was performed.
