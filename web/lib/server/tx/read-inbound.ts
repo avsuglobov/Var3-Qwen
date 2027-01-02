@@ -3,6 +3,8 @@ import { releaseTacClient } from "../tac/pool-hygiene";
 import { getTransactionPool } from "./pool";
 import type { TxClient, TxPool } from "./tm";
 import { resolveTransactionContextFromRequest } from "./context";
+import { parseTcLegacyConversationProjection, parseTcLegacyLeadProjection } from "./legacy-inbound-projection";
+import type { Conversation, Lead } from "@/lib/schemas";
 
 export interface InboundWorkspaceReadModel {
   leads: Record<string, unknown>[];
@@ -185,4 +187,39 @@ export async function readInboundWorkspaceForRequest(
 ): Promise<InboundWorkspaceReadModel> {
   const context = await resolveTransactionContextFromRequest(req);
   return readInboundWorkspace(context, keyId, limit);
+}
+
+
+export interface LegacyInboundWorkspaceReadModel {
+  leads: Lead[];
+  conversations: Conversation[];
+}
+
+/**
+ * Strict compatibility read adapter. Every selected TC row must carry a
+ * complete, versioned projection that passes the canonical DTO schema.
+ * Missing/incomplete projections fail the entire read; rows are never silently
+ * filtered and no identifiers, status, message history or context are invented.
+ */
+export async function readLegacyInboundWorkspaceWithPool(
+  pool: TxPool,
+  context: VerifiedTacContext,
+  keyId: string,
+  requestedLimit = 100
+): Promise<LegacyInboundWorkspaceReadModel> {
+  const normalized = await readInboundWorkspaceWithPool(pool,context,keyId,requestedLimit);
+  return {
+    leads: normalized.leads.map((row) => parseTcLegacyLeadProjection(row.data)),
+    conversations: normalized.conversations.map((row) => parseTcLegacyConversationProjection(row.data))
+  };
+}
+
+/** User-facing strict legacy projection read, authenticated from W-3.1 only. */
+export async function readLegacyInboundWorkspaceForRequest(
+  req: Request,
+  keyId: string,
+  limit = 100
+): Promise<LegacyInboundWorkspaceReadModel> {
+  const context = await resolveTransactionContextFromRequest(req);
+  return readLegacyInboundWorkspaceWithPool(await getTransactionPool(),context,keyId,limit);
 }
