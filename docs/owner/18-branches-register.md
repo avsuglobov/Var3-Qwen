@@ -259,3 +259,23 @@ This focused register covers the active SaaS workstreams, not every repository r
 | COMMERCIAL | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No unique commit or task CI. |
 
 This is the focused SaaS workstream register, not a complete list of every repository ref.
+
+
+## Полный live inventory всех веток репозитория — 2027-01-02 14:15 UTC+07
+
+GitHub API показывает **10 существующих веток**. Подробный operational status и workflow refs опубликованы в Coordination: [REPOSITORY-BRANCH-STATUS-20270102.md](https://github.com/avsuglobov/Var3-Qwen/blob/Coordination/docs/coordination/reports/REPOSITORY-BRANCH-STATUS-20270102.md).
+
+| Branch | Current HEAD | Status |
+|---|---|---|
+| `main` | `d731f1cff1c597350751ece6891f969d2112bab6` | CI #53249467893 SUCCESS. |
+| `Coordination` | `a38b974c4dab4e50cd9e7fc84b09d7b1fc07b6af` | Active documentation branch. |
+| `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` | `4ab931fc6f4f6d59e5df76726de11a4133c30837` | W-4 #53263059896 PG16/PG17 PASS on ancestor SHA `1afedb3`, not exact HEAD. |
+| `core/P0-E-DURABLE-STORAGE-20270102` | `04688b473ba8376a8694585d22a9191aaa6a5a78` | PG17 PITR/restore PASS; PG16 and remaining tests queued; older authoritative-storage run has PG17 Typecheck failure. |
+| `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230` | `335905d136c288843765eb3617506ac216579d7b` | Exact-HEAD UI audit FAILED on PG16/PG17 browser regressions. |
+| `security/ASYNC-TENANT-ISOLATION-20270101` | `d00b6f8b290ef5f79444260fc71179f85fdcd81c` | Preflight/staging/drift/W-3.1 PG17 PASS; CI/W-4/UI checks pending/running; PR #180 open. |
+| `ops/SAAS-OPS-DR-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | NOT STARTED / no task-specific commit or CI. |
+| `ai-platform/SAAS-AI-PLATFORM-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | NOT STARTED / no task-specific commit or CI. |
+| `commercial/SAAS-COMMERCIAL-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | NOT STARTED / no task-specific commit or CI. |
+| `security/SAAS-SECURITY-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | STALE / superseded by active async SECURITY branch. |
+
+Only open PR: #180 (SECURITY → main), not merged. Open workstream issues: #174–#179. Main CI PASS is not equivalent to workstream acceptance. Customer-data admission and SaaS launch remain NO-GO.
