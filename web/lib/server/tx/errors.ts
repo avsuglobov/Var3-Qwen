@@ -5,7 +5,8 @@ export class TransactionManagerError extends Error {
     message: string,
     readonly classification: TxFailureClass,
     readonly httpStatus: number,
-    readonly causeCode?: string
+    readonly causeCode?: string,
+    readonly causeMessage?: string
   ) {
     super(message);
     this.name = "TransactionManagerError";
