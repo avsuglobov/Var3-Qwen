@@ -204,6 +204,19 @@ export function readWorkspaceCredentialsForVault(workspaceId: string): Credentia
 }
 
 /**
+ * Provisioning-only full Workspace secret-file writer. Never accepts the default/global
+ * Workspace and never writes the global auth block into a tenant file.
+ */
+export function writeWorkspaceCredentialsForVault(workspaceId: string, file: CredentialsFile): void {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(workspaceId) || workspaceId === DEFAULT_WORKSPACE_ID) {
+    throw new Error("A named W-3 Workspace is required for vault provisioning");
+  }
+  const workspaceFile: CredentialsFile = {...file};
+  delete workspaceFile.auth;
+  writeSecretsFile(wsSecretsPath(workspaceId),workspaceFile);
+}
+
+/**
  * Provisioning-only metadata update. The binding is stored inside the already encrypted
  * Workspace secrets file; no credential value is copied into TC JSONB or audit records.
  */
