@@ -22,6 +22,7 @@ interface StoredHandle {
  * Secret-reference IDs/key versions are metadata in that encrypted file; credentials are
  * read only into this process, kept for at most 30 seconds, and exposed only inside a
  * one-shot provider callback. Handles are process-local and cannot be replayed elsewhere.
+ * The DB assertion callback is retained with each handle and re-run immediately before use.
  */
 export class WorkspaceFileIntegrationVaultHandleProvider implements ConsumableIntegrationVaultHandleProvider {
   private readonly handles = new Map<string,StoredHandle>();
