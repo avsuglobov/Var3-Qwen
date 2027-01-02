@@ -243,3 +243,19 @@ The main row above records the parent snapshot 64b4c9a1. This row cleanup is an 
 | COMMERCIAL | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No unique commits. |
 
 This focused register covers the active SaaS workstreams, not every repository ref. Branch existence alone is not progress evidence.
+
+
+## Current branch refs — 2027-01-02 11:40 UTC+07
+
+| Branch | HEAD | Latest evidence |
+|---|---|---|
+| main | `3ed1bcd36d3619601c1dc8b5a90883aa2021eff7` | CI #53248865414 SUCCESS. |
+| Coordination | `f188cb09ffff70db613ea347d9fcdbdc0b606978` | Does not yet include CORE latest commit dcea957. |
+| CORE | `dcea9577ec2d49d3982f1b6910582364ce10efc0` | W-4 #53249023366 FAILURE PG16/PG17. |
+| DESIGN | `c17c9f59a91aff2d704e9498b5766a220b5f4adc` | UI audit #53248452116 IN_PROGRESS PG16/PG17. |
+| SECURITY | `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb` | CI/W-4/W-3.1/UI static/drift PASS; UI audit #53248406581 IN_PROGRESS; PR #180 open. |
+| OPS | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No unique commit or task CI. |
+| AI PLATFORM | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No unique commit or task CI. |
+| COMMERCIAL | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No unique commit or task CI. |
+
+This is the focused SaaS workstream register, not a complete list of every repository ref.
