@@ -16,8 +16,10 @@ export interface InboundAttachmentMetadata {
   name: string;
   size: number;
   mime?: string | null;
-  /** Only opaque blob references are accepted; raw base64 is never copied into TC JSONB. */
+  /** Only opaque blob references are persisted in JSONB; bytes are written to app.blobs in TX-2. */
   data?: string;
+  /** Raw bytes are captured outside the idempotency payload and stored atomically in app.blobs. */
+  bytes?: Buffer;
 }
 
 export interface InboundMailEvent {
@@ -269,10 +271,21 @@ function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): Inboun
   if (attachments.length > 3) throw new Error("Legacy projection supports at most three message attachments");
   return attachments.map((attachment) => {
     const name = required(attachment.name,"attachment name",300);
-    if (!Number.isSafeInteger(attachment.size) || attachment.size < 1 || attachment.size > 1_048_576) {
+    if (!Number.isSafeInteger(attachment.size) || attachment.size < 1 || attachment.size > 10_485_760) {
       throw new Error("Invalid inbound attachment size");
     }
-    const data = attachment.data;
+    let data = attachment.data;
+    if (attachment.bytes !== undefined) {
+      if (!Buffer.isBuffer(attachment.bytes) || attachment.bytes.length !== attachment.size ||
+          attachment.bytes.length < 1 || attachment.bytes.length > 10_485_760) {
+        throw new Error("Inbound attachment bytes do not match the declared size");
+      }
+      const digest = createHash("sha256").update(attachment.bytes).digest("hex");
+      if (data && data.toLowerCase() !== "blob:" + digest) {
+        throw new Error("Inbound attachment blob reference does not match its content hash");
+      }
+      data = "blob:" + digest;
+    }
     if (data !== undefined && !/^blob:[a-f0-9]{64}$/i.test(data)) {
       throw new Error("Inbound attachment data must be an opaque blob reference, not inline content");
     }
@@ -283,6 +296,58 @@ function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): Inboun
       ...(data ? { data } : {})
     };
   });
+}
+
+async function persistInboundAttachmentBlobs(
+  tx: TxHandle,
+  tenantId: string,
+  workspaceId: string,
+  messageId: string,
+  attachments: InboundAttachmentMetadata[],
+  supplied?: InboundAttachmentMetadata[]
+): Promise<void> {
+  const contentByRef = new Map<string, InboundAttachmentMetadata>();
+  for (const item of supplied ?? []) {
+    if (item.bytes) {
+      const digest = createHash("sha256").update(item.bytes).digest("hex");
+      contentByRef.set("blob:" + digest,item);
+    }
+  }
+  for (const attachment of attachments) {
+    if (!attachment.data) continue;
+    const digest = attachment.data.slice("blob:".length);
+    const bytes = contentByRef.get(attachment.data)?.bytes;
+    let blobId: string;
+    if (bytes) {
+      const stored = await tx.client.query(
+        `INSERT INTO app.blobs
+           (tenant_id,workspace_id,sha256,size_bytes,mime,storage,content,gc_after)
+         VALUES ($1,$2,$3,$4,$5,'db_bytea',$6,now()+interval '7 days')
+         ON CONFLICT (workspace_id,sha256)
+         DO UPDATE SET gc_after=GREATEST(app.blobs.gc_after,now()+interval '7 days')
+         RETURNING id,size_bytes,content`,
+        [tenantId,workspaceId,Buffer.from(digest,"hex"),bytes.length,attachment.mime ?? null,bytes]
+      );
+      const row = stored.rows[0];
+      if (!row || Number(row.size_bytes) !== bytes.length ||
+          !Buffer.isBuffer(row.content) || !row.content.equals(bytes)) {
+        throw new Error("Existing TC blob content does not match its SHA-256 identity");
+      }
+      blobId = String(row.id);
+    } else {
+      const existing = await tx.client.query(
+        "SELECT id FROM app.blobs WHERE tenant_id=$1 AND workspace_id=$2 AND sha256=$3",
+        [tenantId,workspaceId,Buffer.from(digest,"hex")]
+      );
+      if (!existing.rows[0]) throw new Error("Opaque TC blob reference does not exist in this Workspace");
+      blobId = String(existing.rows[0].id);
+    }
+    await tx.client.query(
+      `INSERT INTO app.message_attachments (message_id,tenant_id,workspace_id,blob_id)
+       VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+      [messageId,tenantId,workspaceId,blobId]
+    );
+  }
 }
 
 async function resolveLegacyProjectionAgent(
@@ -534,6 +599,7 @@ export async function executeInboundMailCommand(
   const body = event.body ?? null;
   if (body !== null && Buffer.byteLength(body, "utf8") > 100000) throw new Error("IMAP body exceeds TC email_messages limit");
   const attachments = normalizeLegacyAttachments(event.attachments);
+  const suppliedAttachments = event.attachments;
   const legacyProjection = event.legacyProjection ? {
     sourceAgentId:required(event.legacyProjection.sourceAgentId,"source agent ID",128),
     stageId:required(event.legacyProjection.stageId,"stage ID",128),
@@ -630,6 +696,7 @@ export async function executeInboundMailCommand(
          VALUES ($1,$2,$3,'in',$4,$5::jsonb) RETURNING id`,
         [context.tenantId, context.workspaceId, conversation.id, body,JSON.stringify(messageData)]
       );
+      await persistInboundAttachmentBlobs(tx,context.tenantId,context.workspaceId!,String(message.rows[0].id),attachments,suppliedAttachments);
       if (projectionAgent && normalized.legacyProjection && projectionText) {
         await persistInboundLegacyProjections({
           tx,tenantId:context.tenantId,workspaceId:context.workspaceId!,channel:"email",
@@ -687,6 +754,7 @@ export async function executeInboundTelegramCommand(
     throw new Error("Invalid Telegram update_id");
   }
   const attachments = normalizeLegacyAttachments(event.attachments);
+  const suppliedAttachments = event.attachments;
   const legacyProjection = event.legacyProjection ? {
     sourceAgentId:required(event.legacyProjection.sourceAgentId,"source agent ID",128),
     stageId:required(event.legacyProjection.stageId,"stage ID",128),
@@ -783,6 +851,7 @@ export async function executeInboundTelegramCommand(
          VALUES ($1,$2,$3,'in',$4,$5::jsonb) RETURNING id`,
         [context.tenantId, context.workspaceId, conversation.id, text,JSON.stringify(messageData)]
       );
+      await persistInboundAttachmentBlobs(tx,context.tenantId,context.workspaceId!,String(message.rows[0].id),attachments,suppliedAttachments);
       if (projectionAgent && normalized.legacyProjection && projectionText) {
         await persistInboundLegacyProjections({
           tx,tenantId:context.tenantId,workspaceId:context.workspaceId!,channel:"telegram",
