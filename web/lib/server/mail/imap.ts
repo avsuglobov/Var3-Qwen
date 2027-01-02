@@ -206,7 +206,7 @@ export async function imapConnect(cfg: ImapConfig, socketFactory: ImapSocketFact
     async selectFolder(folder) {
       let uidValidity: string | null = null;
       await expectOk(`SELECT ${quote(folder)}`, `SELECT ${folder}`, (line) => {
-        const match = /\\bUIDVALIDITY\\s+(\\d+)/i.exec(line);
+        const match = /\bUIDVALIDITY\s+(\d+)/i.exec(line);
         if (match) uidValidity = match[1];
       });
       return uidValidity;
