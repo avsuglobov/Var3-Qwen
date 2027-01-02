@@ -198,7 +198,7 @@ export function updateCrmLeadCommand(
       }
       await tx.audit({ action: "crm.lead.update", entityType: "lead", entityId: String(row.id), payload: { sourceId, fields: Object.keys(patch) } });
       await tx.outbox({ eventType: "crm.lead.updated", payload: { leadId: String(row.id), sourceId, fields: Object.keys(patch) } });
-      return { ...(data as unknown as Lead), id: sourceId, name, channel: (patch.channel ?? data.source_channel ?? "site") as Lead["channel"], stageId: stage, funnelId, value: value as number | null };
+      return { ...(data as unknown as Lead), id: sourceId, name, channel: (patch.channel ?? (data as Record<string, unknown>).source_channel ?? "site") as Lead["channel"], stageId: stage, funnelId, value: value as number | null };
     }
   };
 }
