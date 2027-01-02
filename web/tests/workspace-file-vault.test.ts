@@ -78,7 +78,7 @@ describe("Workspace encrypted-file vault handles", () => {
     const assertCurrent = vi.fn(async () => undefined);
     const imapHandle = await vault.issueHandle({
       sourceWorkspaceId:workspaceId,assertCurrent,
-      secretReferenceId:mailRef,tenantId,workspaceId:tcWorkspaceId,
+      secretReferenceId:mailRef,accountKey:"mail-sales",tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:1,keyVersion:1,provider:"imap",audience:"imap-worker"
     });
     expect(imapHandle.value).not.toContain(mailAccount.pass);
@@ -92,7 +92,7 @@ describe("Workspace encrypted-file vault handles", () => {
     const telegramAssertCurrent = vi.fn(async () => undefined);
     const botHandle = await vault.issueHandle({
       sourceWorkspaceId:workspaceId,assertCurrent:telegramAssertCurrent,
-      secretReferenceId:telegramRef,tenantId,workspaceId:tcWorkspaceId,
+      secretReferenceId:telegramRef,accountKey:"bot-sales",tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:1,keyVersion:1,provider:"telegram",audience:"telegram-poller"
     });
     expect(botHandle.value).not.toContain(telegramBot.token);
@@ -104,7 +104,7 @@ describe("Workspace encrypted-file vault handles", () => {
   it("rejects cross-provider, wrong-version, rotated and absent Workspace references", async () => {
     const vault = new WorkspaceFileIntegrationVaultHandleProvider();
     const common = {
-      sourceWorkspaceId:workspaceId,assertCurrent:async () => undefined,
+      sourceWorkspaceId:workspaceId,accountKey:"mail-sales",assertCurrent:async () => undefined,
       tenantId,workspaceId:tcWorkspaceId,bindingId,bindingGeneration:1,audience:"imap-worker"
     };
     await expect(vault.issueHandle({
