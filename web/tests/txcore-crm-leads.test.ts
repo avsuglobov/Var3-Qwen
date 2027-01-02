@@ -57,7 +57,9 @@ describe("Transaction Core CRM lead command specs", () => {
     expect(result.id).toBe("LD-9001");
     expect(fake.calls.some(c => c.sql.includes("pg_advisory_xact_lock"))).toBe(true);
     expect(fake.calls.some(c => c.sql.includes("INSERT INTO app.contacts"))).toBe(true);
+    expect(fake.calls.some(c => c.sql.includes("fn_w3_tc_agent_identity_resolve"))).toBe(true);
     expect(fake.calls.some(c => c.sql.includes("INSERT INTO app.leads"))).toBe(true);
+    expect(fake.calls.some(c => c.sql.includes("fn_append_user_lead_events"))).toBe(true);
     expect(fake.audits).toHaveLength(1);
     expect(fake.outbox).toHaveLength(1);
     expect(fake.outbox[0]).toMatchObject({eventType:"crm.lead.created"});
@@ -82,10 +84,11 @@ describe("Transaction Core CRM lead command specs", () => {
       }];
       return [];
     });
-    const spec = updateCrmLeadCommand(context, "tac-202701-test-1", "request-update-1", "LD-9001", {name:"Иван Петрович",stageId:"qualified"});
+    const spec = updateCrmLeadCommand(context, "tac-202701-test-1", "request-update-1", "LD-9001", {name:"Иван Петрович",stageId:"qualified",events:[{t:"13:00",actor:"human",text:"Повторный контакт"}]});
     const result = await spec.execute(fake.tx);
     expect(result.name).toBe("Иван Петрович");
     expect(fake.calls.some(c => c.sql.includes("UPDATE app.contacts"))).toBe(true);
+    expect(fake.calls.some(c => c.sql.includes("fn_append_user_lead_events"))).toBe(true);
     expect(fake.calls.some(c => c.sql.includes("UPDATE app.leads") && c.sql.includes("agent_id=$5"))).toBe(true);
     expect(fake.audits).toHaveLength(1);
     expect(fake.outbox).toHaveLength(1);
