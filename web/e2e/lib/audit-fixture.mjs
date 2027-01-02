@@ -146,3 +146,28 @@ export async function provisionA11yTenant(base, { includeIdentity = false } = {}
 
 // Backward-compatible name for the dedicated accessibility suite.
 export const resetA11yFixture = resetUiAuditFixture;
+
+
+/**
+ * Grant Platform Operator authority only to an explicitly named synthetic user in the
+ * disposable UI-audit PostgreSQL database. Production grants remain owner-approved.
+ */
+export async function grantUiAuditPlatformOperator(userId) {
+  if (typeof userId !== "string" || userId.trim().length === 0) {
+    throw new Error("UI audit Platform Operator fixture requires a user ID");
+  }
+  if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
+    throw new Error("UI audit Platform Operator fixture requires its isolated PostgreSQL service");
+  }
+  const { Pool } = require("pg");
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await assertUiAuditDatabase(pool);
+    await pool.query(
+      "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)",
+      [userId]
+    );
+  } finally {
+    await pool.end();
+  }
+}
