@@ -1575,13 +1575,13 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     expect(mailCursorInit.kind).toBe("committed");
 
     const archiveCursorSeed = await executeAdvanceIntegrationAccountCursorCommand(app,inboundWorkerGrant,WORKER_KEY_ID,{
-      provider:"imap",accountId:"mailbox-support",cursorKind:imapAccountCursorKind("Archive"),
-      cursorEpoch:"77",cursorOrder:5,cursorValue:{folder:"Archive",uidValidity:"77",uid:5}
+      provider:"imap",accountId:"mailbox-support",cursorKind:imapAccountCursorKind("Sent"),
+      cursorEpoch:"77",cursorOrder:5,cursorValue:{folder:"Sent",uidValidity:"77",uid:5}
     });
     expect(archiveCursorSeed.kind).toBe("committed");
     const archiveEpochReset = await executeAdvanceIntegrationAccountCursorCommand(app,inboundWorkerGrant,WORKER_KEY_ID,{
-      provider:"imap",accountId:"mailbox-support",cursorKind:imapAccountCursorKind("Archive"),
-      cursorEpoch:"78",cursorOrder:1,cursorValue:{folder:"Archive",uidValidity:"78",uid:1},resetEpoch:true
+      provider:"imap",accountId:"mailbox-support",cursorKind:imapAccountCursorKind("Sent"),
+      cursorEpoch:"78",cursorOrder:1,cursorValue:{folder:"Sent",uidValidity:"78",uid:1},resetEpoch:true
     });
     expect(archiveEpochReset.kind).toBe("committed");
 
