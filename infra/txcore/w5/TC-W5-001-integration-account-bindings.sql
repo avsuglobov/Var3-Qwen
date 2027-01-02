@@ -108,6 +108,8 @@ BEGIN
   NEW.updated_at := now();
   RETURN NEW;
 END $$;
+ALTER FUNCTION app.fn_guard_integration_account_binding() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_guard_integration_account_binding() FROM PUBLIC;
 CREATE TRIGGER integration_account_binding_guard
   BEFORE INSERT OR UPDATE ON app.tenant_integration_accounts
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_integration_account_binding();
