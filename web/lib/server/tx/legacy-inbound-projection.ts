@@ -46,3 +46,29 @@ export function parseTcLegacyConversationProjection(data: unknown): Conversation
   }
   return parsed.data;
 }
+
+
+export interface VersionedTcLegacyProjection<T> {
+  version: 1;
+  dto: T;
+}
+
+/** Validate and encode a complete Lead DTO before persisting it in TC JSONB. */
+export function createTcLegacyLeadProjection(dto: unknown): VersionedTcLegacyProjection<Lead> {
+  const parsed = leadSchema.safeParse(dto);
+  if (!parsed.success) {
+    throw new Error("Cannot persist incomplete TC Lead projection: " +
+      parsed.error.issues.map((issue) => issue.path.join(".") || "root").join(", "));
+  }
+  return { version: 1, dto: parsed.data };
+}
+
+/** Validate and encode a complete Conversation DTO before persisting it in TC JSONB. */
+export function createTcLegacyConversationProjection(dto: unknown): VersionedTcLegacyProjection<Conversation> {
+  const parsed = conversationSchema.safeParse(dto);
+  if (!parsed.success) {
+    throw new Error("Cannot persist incomplete TC Conversation projection: " +
+      parsed.error.issues.map((issue) => issue.path.join(".") || "root").join(", "));
+  }
+  return { version: 1, dto: parsed.data };
+}
