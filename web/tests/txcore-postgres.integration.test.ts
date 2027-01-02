@@ -1555,7 +1555,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       await client.query(
         `INSERT INTO app.csat_responses
            (tenant_id,workspace_id,request_id,inbox_event_id,rating,provider_user_id,callback_query_id)
-         VALUES ($1,$2,$3,$4,5,'900','csat-callback-query:'+ $5)`,
+         VALUES ($1,$2,$3,$4,5,'900','csat-callback-query:' || $5)`,
         [tenantId,workspaceId,requestId,inboxId,randomUUID()]
       );
       await client.query("COMMIT");
@@ -1577,13 +1577,13 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     await expect(admin.query(
       `INSERT INTO app.csat_responses
          (tenant_id,workspace_id,request_id,inbox_event_id,rating,provider_user_id,callback_query_id)
-       VALUES ($1,$2,$3,$4,4,'900','duplicate:'+ $5)`,
+       VALUES ($1,$2,$3,$4,4,'900','duplicate:' || $5)`,
       [tenantId,workspaceId,requestId,inboxId,randomUUID()]
     )).rejects.toMatchObject({code:"23514"});
     await expect(admin.query(
       `INSERT INTO app.csat_responses
          (tenant_id,workspace_id,request_id,inbox_event_id,rating,provider_user_id,callback_query_id)
-       VALUES ($1,$2,$3,$4,6,'900','invalid-rating:'+ $5)`,
+       VALUES ($1,$2,$3,$4,6,'900','invalid-rating:' || $5)`,
       [tenantId,workspaceId,requestId,inboxId,randomUUID()]
     )).rejects.toMatchObject({code:"23514"});
   });
