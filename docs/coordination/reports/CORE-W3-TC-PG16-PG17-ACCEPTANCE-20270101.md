@@ -152,3 +152,10 @@ Important boundary: this is the resolver's policy core and interface contract, n
 ### Typecheck findings and correction — resolver policy core (2027-01-02)
 
 W-4 run [#53233211621](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233211621) failed at the typecheck step on PG17 before any focused or PostgreSQL acceptance tests ran; PG16 was cancelled by the subsequent push. Diagnostics found three stale arguments to the generic deny helper and a widened union in negative-test fixtures. Corrected the deny calls and explicitly narrowed fixture descriptors in CORE. New exact-HEAD commit `5c2b217cfe5591d357f1ba7209462cccd0d91f04` triggered W-4 [#53233452286](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233452286), PG16 and PG17 queued/in progress at this update. No pass is claimed until both jobs complete. The failed run remains recorded as failed, not hidden.
+
+
+### Exact-HEAD W-4 acceptance — resolver and DTO contract suites (2027-01-02)
+
+CORE commit `5c2b217cfe5591d357f1ba7209462cccd0d91f04` passed W-4 run [#53233452286](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233452286): PG16 SUCCESS and PG17 SUCCESS. Both jobs passed TypeScript typecheck, strict inbound compatibility tests, and the new TC integration-secret resolver / Lead-Conversation projection contract test suites. The full existing Tenant lifecycle, SaaS foundation, AI/commercial runtime, TC-0101..0108, TC-W4-001..004, TAC/TX-1/TX-2, RLS and W-3 identity bridge acceptance also passed on both versions.
+
+Scope qualification: resolver tests are application policy/unit tests; no new DB control-plane SECURITY DEFINER function, child-binding migration, vault integration, or DB-backed secret-resolution RLS negative test was added. DTO tests validate strict versioned projections; no TC writer/read adapter yet materializes those complete projections. Thus this is a green contract/policy gate, not provider cutover acceptance. No poller/webhook/UI/API consumer was switched, no dual-write, no production provisioning/runtime enablement. Customer-data admission remains **NO-GO**.
