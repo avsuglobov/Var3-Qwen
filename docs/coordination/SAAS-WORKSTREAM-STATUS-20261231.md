@@ -603,3 +603,6 @@ CORE integration registry review (2027-01-02): refined finding — encrypted leg
 
 
 CORE exact-SHA CI update (2027-01-02): `11722f3a15c817a45a1d6e93860e8d324997efc1` W-4 workflow [#53231090130](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231090130) **PASS** on PG16 and PG17, including new strict compatibility mapping tests. Newer CORE commit `0d9b77b782296a5dfc01ee1b02ff7d8c74944ce6` adds PostgreSQL integration assertions proving Telegram chatType survives write/read for worker and webhook messages; exact-HEAD W-4 [#53231429051](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231429051) is **IN PROGRESS**, so this change is not yet accepted. Provider binding design constraint and no-cutover boundary remain as documented.
+
+
+CORE CI correction: exact-HEAD run [#53231429051](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231429051) failed PG16+PG17 at typecheck because the new test fixture widened `chatType` enum literals to `string`; integration tests were skipped. Fixed fixture typing using `as const` in CORE commit `5f5802609e2b737ab9e078fa9864924bbefbde8e`. Awaiting fresh exact-HEAD W-4 acceptance; do not treat Telegram DB read assertion as accepted until it passes.
