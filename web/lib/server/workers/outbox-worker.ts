@@ -7,7 +7,7 @@ const OX_MIGRATION_MANIFEST = {
   "OX-0001": "9ba51ac28c1e33f62a1dcabee8b30c6196efc36d67a32655306a98ccb069b3f3",
   "OX-0002": "4202a86b7af5dd10a037f5354e0f6abb1570cbd6653cfc8a0d2f61be160d316e",
   "OX-0003": "010cdd2d8cf859303227aec019ed917253179961f8112faea484585dbbb6d4a0",
-  "OX-0004": "13b6e0db4f7915526b6c420933684b6e5d3ead4a97bf454ed8de3d5a13d1efd1"
+  "OX-0004": "1b7a0be9b59c06e1f17d5d481cde1fc0641a423f7463a67875e1456c39acdd02"
 } as const;
 
 export interface OutboxDelivery {
