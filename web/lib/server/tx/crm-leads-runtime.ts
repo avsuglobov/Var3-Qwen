@@ -47,7 +47,7 @@ export async function readLeadsViaTransactionCore(req: Request): Promise<Lead[]>
   const pool = await getTransactionPool();
   const client = await pool.connect();
   try {
-    await client.query("BEGIN READ ONLY");
+    await client.query("BEGIN");
     await client.query("SET LOCAL statement_timeout = '5s'");
     await client.query(
       "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
