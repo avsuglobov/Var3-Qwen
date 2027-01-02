@@ -142,6 +142,8 @@ jobs:
       # `postgres` для привилегированного LOGIN — кластер поднимается под
       # ним; trust-auth, поэтому DSN без пароля.
       TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/aiws
+      DATABASE_URL: postgresql://postgres@127.0.0.1:5432/aiws
+      AIWS_PG_MIGRATION_URL: postgresql://postgres@127.0.0.1:5432/aiws
       AIWS_PG_LIVE_REQUIRED: "1"
       AIWS_DATA_DIR: /tmp/aiws-w1
       NEXT_TELEMETRY_DISABLED: "1"
