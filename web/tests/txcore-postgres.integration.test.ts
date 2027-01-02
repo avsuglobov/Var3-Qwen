@@ -1659,7 +1659,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
 
     const telegramEvent = {
       accountId: "bot-support", chatId: "chat-900", messageId: "1",
-      updateId: 100, fromUser: "Telegram Customer", username: "tg_customer", chatType: "private" as const,
+      updateId: 100, fromUser: "Telegram Customer", username: "tg_customer", phone: "+1 (555) 123-4567", chatType: "private" as const,
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z",
       attachments:[{name:"note.txt",size:5,mime:"text/plain",bytes:Buffer.from("hello")}],
       legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Telegram Customer"}
@@ -1740,6 +1740,11 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       inbox_count: 3, channel_count: 3, message_count: 3,
       lead_count: 1, audit_count: 3, outbox_count: 3, blob_count: 2, attachment_count: 4
     });
+    const telegramPhone = await admin.query(
+      "SELECT phone FROM app.contacts WHERE workspace_id=$1 AND data->>'telegram_chat_id'='chat-900'",
+      [workspaceId]
+    );
+    expect(telegramPhone.rows).toEqual([{ phone: "+15551234567" }]);
     const telegramCursor = await admin.query(
       "SELECT cursor_epoch, cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind=$2",
       [inboundTelegramBinding.rows[0].id, TELEGRAM_ACCOUNT_CURSOR_KIND]
@@ -1769,6 +1774,13 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         [tenantId,workspaceId]
       );
       expect(visibleBlobs.rows[0].count).toBe(2);
+      const chatOnlyContact = await blobPolicyClient.query(
+        `INSERT INTO app.contacts (tenant_id,workspace_id,name,data)
+         VALUES ($1,$2,'Chat-only contact',jsonb_build_object('telegram_chat_id','chat-only-rls'))
+         RETURNING id`,
+        [tenantId,workspaceId]
+      );
+      expect(chatOnlyContact.rows).toHaveLength(1);
       const siblingBlobs = await blobPolicyClient.query(
         "SELECT count(*)::int AS count FROM app.blobs WHERE tenant_id=$1 AND workspace_id=$2",
         [tenantId,otherWorkspaceId]
