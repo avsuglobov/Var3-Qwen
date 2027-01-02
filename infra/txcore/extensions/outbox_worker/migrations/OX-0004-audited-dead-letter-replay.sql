@@ -226,7 +226,7 @@ BEGIN
     RETURN false;
   END IF;
   v_journal_ok := app.fn_outbox_journal_manifest_matches(v_manifest);
-  SELECT count()=4
+  SELECT count(*)=4
      AND bool_and(pg_get_userbyid(p.proowner)='aiws_rls_helper')
      AND bool_and(has_function_privilege(session_user,p.oid,'EXECUTE'))
     INTO v_functions_ok
