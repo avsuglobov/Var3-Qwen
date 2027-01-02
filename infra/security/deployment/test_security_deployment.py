@@ -57,7 +57,7 @@ class SecurityDeploymentContractTests(unittest.TestCase):
 
     def test_mapping_must_require_approval_and_generation_epoch(self):
         inputs = dict(self.inputs)
-        inputs["sql_004"] = inputs["sql_004"].replace("mapping_state = 'approved'", "mapping_state = 'pending'", 1)
+        inputs["sql_004"] = inputs["sql_004"].replace("mapping_state = 'approved'", "mapping_state = 'pending'")
         self.assertTrue(any("mapping_state = 'approved'" in e for e in validate_contract(self.contract, **inputs)))
 
 
