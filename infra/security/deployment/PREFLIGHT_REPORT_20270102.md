@@ -2,7 +2,7 @@
 
 ## Status
 
-**PREPARED / CI PENDING.** This is a repository-only preparation stage. No VPS
+**PREPARED / NEGATIVE-TEST FIXED; EXACT-HEAD RERUN PENDING.** This is a repository-only preparation stage. No VPS
 was available, no database was contacted, and no production migration,
 crosswalk, principal, TAC key, or external adapter was provisioned or enabled.
 
@@ -34,7 +34,9 @@ crosswalk, principal, TAC key, or external adapter was provisioned or enabled.
 
 - SECURITY deployment preflight run:
   https://github.com/avsuglobov/Var3-Qwen/actions/runs/53263519131
-- At report preparation time, run status was **queued**; no PASS is claimed.
+- Initial run #4 reached the static checker successfully, then exposed a faulty negative-test mutation (only the first occurrence of the approval predicate was altered).
+- Corrected the test to remove every matching approval predicate; fix commit: `4c08039a0794a90ae921a8ab1367ec88d0edc4de`.
+- The initial run is **FAIL** by design of the test gate; no PASS is claimed until a fresh run on the corrected exact HEAD completes.
 - Full CI, W-4 PG16/PG17, W-3.1, drift and UI checks are also attached to the
   same PR candidate and must be checked at the final exact HEAD before acceptance.
 
