@@ -1,7 +1,7 @@
 import re
 
-_BASELINE = re.compile(r"Failed to load resource.*status of (?:401|403|500)|^(?:401|403|500)\\s")
-_CONSOLE = re.compile(r"Failed to load resource.*status of (\\d{3}) \\(")
+_BASELINE = re.compile(r"Failed to load resource.*status of (?:401|403|500)|^(?:401|403|500)[ ]")
+_CONSOLE = re.compile(r"Failed to load resource.*status of ([0-9]{3}) [(]")
 _ALLOWED = {
     ("D", "auth", "first-run-bootstrap-form"): ("503", {
         "/api/collections/conversations", "/api/collections/emails",
