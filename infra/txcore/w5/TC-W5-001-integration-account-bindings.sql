@@ -1,5 +1,6 @@
 -- TC-W5-001 — Workspace-scoped provider account bindings and RLS-preserving resolver.
 -- Additive post-W-4 extension. TC-0101..TC-0108 and their reference slices are immutable.
+-- W5 deployment and PG16/PG17 tests are wired through the W-4 acceptance workflow.
 -- Apply only after TC-W4-003/004 on disposable PG16/PG17; production needs a separate
 -- reviewed deployment plan. No plaintext credentials or external vault locator is returned.
 
