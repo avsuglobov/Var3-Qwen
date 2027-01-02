@@ -1183,13 +1183,14 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
               has_column_privilege('aiws_rls_helper','app.tenant_integrations','updated_at','UPDATE') AS parent_lock,
               has_table_privilege('aiws_rls_helper','app.integration_account_secret_refs','UPDATE') AS secret_binding_update,
               has_table_privilege('aiws_rls_helper','app.lead_events','INSERT') AS lead_event_insert,
+              has_column_privilege('aiws_rls_helper','app.lead_events','id','SELECT') AS lead_event_id_select,
               (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid='app.fn_resolve_integration_account(uuid,text,bigint,text,text)'::regprocedure) AS resolver_owner,
               (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid='app.fn_append_inbound_lead_event(uuid,text,jsonb,timestamptz)'::regprocedure) AS lead_event_fn_owner,
               (SELECT prosecdef FROM pg_proc WHERE oid='app.fn_append_inbound_lead_event(uuid,text,jsonb,timestamptz)'::regprocedure) AS lead_event_fn_security_definer`
     );
     expect(helperPrivileges.rows[0]).toEqual({
       parent_select: true, catalog_select: true, version_select: true, parent_lock: true,
-      secret_binding_update: true, lead_event_insert: true,
+      secret_binding_update: true, lead_event_insert: true, lead_event_id_select: true,
       resolver_owner: "aiws_rls_helper", lead_event_fn_owner: "aiws_rls_helper",
       lead_event_fn_security_definer: true
     });
