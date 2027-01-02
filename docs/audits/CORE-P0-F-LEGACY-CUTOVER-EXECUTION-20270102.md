@@ -111,3 +111,11 @@ The four-stage execution plan is recorded in `docs/coordination/reports/CORE-P0-
 - Stage 2 command work started with `web/lib/server/tx/commands/crm-leads.ts` and `web/tests/txcore-crm-leads.test.ts`: create/update/archive specs, scoped contact linkage, lead events, audit/outbox, legacy source ID retention, and tombstone archive.
 - A broad web TypeScript check failed in the first CRM validation workflow; CRM tests were skipped in that run because of step ordering. Workflow now runs the focused CRM tests with `if: always()` and retains the registry artifact even when typecheck fails. No typecheck/test PASS is claimed until the next run completes.
 - No application route has yet switched to TC: reads still need a tenant-fenced TC read adapter and a safe legacy projection/compatibility contract. Runtime remains disabled until owner-provisioned TAC keyring, crosswalk and dedicated TC DB environment exist.
+
+
+### Registry discovery gate PASS and CRM command validation (2027-01-02)
+
+- Exact head `01663453575b5bde5f9dedd25b6fc6cc33d77318`; CI run [53269209063](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269209063) SUCCESS.
+- Registry coverage: 128 API route handlers, 0 `use server` action files, 9 worker candidates, 137 records, 100% route discovery coverage. Domain and migration evidence summaries are included in the uploaded artifact.
+- 50 records have direct legacy-path evidence; 87 have no direct persistence token in the route/file itself and remain explicit review blockers. They are not certified migrated; indirect helper behavior must be resolved during vertical cutover.
+- CRM command module now includes create/update/archive and atomic batch-create specs; unit tests and web TypeScript check PASS in the same CI job. No CRM route/read switch has been enabled: tenant-fenced TC read adapter and legacy projection parity are prerequisites.
