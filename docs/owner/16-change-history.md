@@ -7,3 +7,8 @@
 - Обновлены текущий статус, owner README, Tenant/security/operations/roadmap/risk/audit records. Исторические записи не удалялись; новая запись явно supersedes устаревшие статусы.
 - Изменялась только документация `docs/owner`; application code, tests, workflows, infrastructure, branch refs и PR state не изменялись. Merge и production actions не выполнялись.
 - Неопределённости сохранены: CORE W-4 exact HEAD pending; DESIGN audit exact HEAD отсутствует; SECURITY OX-0004 exact HEAD pending; AUDIT-008/009 открыты; OPS/AI PLATFORM/COMMERCIAL не начаты; customer-data admission NO-GO.
+
+
+## Дополнение к owner-doc refresh — 2027-01-02
+
+После первичной статусной сводки дополнительно синхронизированы архитектура, AI system, tariffs/billing, testing, decisions, development map, AI usage и security/integrations (документы 03, 04, 06, 09, 13, 17, 26, 28). Совокупно в этой волне обновлён 21 существующий документ в `docs/owner`; только Markdown-документация, без кода и конфигурации. Последний проверенный HEAD до финальной статусной записи: `f4ca733ea420b32eaa7875705d5dcf17eeafb6c4`.
