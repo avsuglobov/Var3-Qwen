@@ -3,7 +3,7 @@
 **Дата:** 2027-01-02  
 **Интеграционная ветка:** `core/CORE-TENANT-ISOLATION-REGRESSION-20261230`  
 **Рабочая ветка:** `core/P0-F-LEGACY-CUTOVER-20270102`  
-**Связанный execution baseline:** [CORE-P0-F-LEGACY-CUTOVER-EXECUTION-20270102](../audits/CORE-P0-F-LEGACY-CUTOVER-EXECUTION-20270102.md)
+**Связанный execution baseline:** [CORE-P0-F-LEGACY-CUTOVER-EXECUTION-20270102](../../audits/CORE-P0-F-LEGACY-CUTOVER-EXECUTION-20270102.md)
 
 ## Цель и неизменяемые ограничения
 
