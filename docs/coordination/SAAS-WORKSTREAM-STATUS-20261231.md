@@ -658,3 +658,22 @@ both runtime entrypoints; an OX-0004 rollout must update the DB readiness
 function and both compiled manifests atomically. Updated design:
 [3796be3](https://github.com/avsuglobov/Var3-Qwen/commit/3796be370510e80c89f09cefd31cd6470477d822).
 Implementation has not begun; dead rows remain terminal.
+
+
+## SECURITY OX-0004 audited dead-letter replay — 2027-01-02
+
+Branch `security/ASYNC-TENANT-ISOLATION-20270101`, latest checked HEAD
+`6a29e4027b37214b789fc4f6384588670124935a`; PR #180 remains open/unmerged.
+
+Implementation is committed: additive OX-0004 migration, bounded three-generation
+replay, immutable forced-RLS audit, dedicated replay-admin role and SECURITY
+DEFINER API, session_user-based operator attribution, replay CLI, exact four-entry
+worker readiness manifests, and initial PG acceptance cases for idempotency,
+concurrency, ceiling, cross-Tenant/non-dead rejection and DML denial.
+
+**Status: ACCEPTANCE PENDING.** Intermediate Actions runs were cancelled by
+subsequent commits; no OX-0004 PG16/PG17 or full-CI PASS is claimed. Verify
+migration checksum, re-run/no-op, runtime readiness and live replay behavior on
+the exact latest HEAD before acceptance. No production/staging DDL, admin
+principal provisioning, event replay or worker activation. Detailed evidence:
+[SECURITY OX-0004 implementation report](reports/SECURITY-OX-0004-DEAD-LETTER-REPLAY-IMPLEMENTATION-20270102.md).
