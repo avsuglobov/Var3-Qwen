@@ -231,3 +231,8 @@ Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264a
 ## Актуальные архитектурные решения SaaS
 
 - [SAAS_ARCHITECTURE_DECISIONS.md](./SAAS_ARCHITECTURE_DECISIONS.md) — сводные решения и рекомендации по Storage, Auth/Session, Tenant/Workspace, Authorization, API contracts, UI acceptance, последовательности P0 и открытым вопросам владельца.
+
+
+## Проверка актуальности — 2027-01-02 11:29 UTC+07
+
+Owner-doc refresh завершён на main HEAD `1a0498c11fdb442c20fea8e95ac043c87f0fdeaa`. Exact-HEAD CI [#53248711322](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248711322) ожидает выполнения; не считать документационную актуализацию CI-verified до его завершения. См. [текущий статус](00-project-status.md), [реестр веток](18-branches-register.md), [реестр незавершённых работ](23-in-progress-and-unaccepted.md).
