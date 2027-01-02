@@ -1148,7 +1148,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
 
     const telegramEvent = {
       accountId: "telegram-bot-1", chatId: "chat-900", messageId: "1",
-      updateId: 100, fromUser: "Telegram Customer", username: "tg_customer",
+      updateId: 100, fromUser: "Telegram Customer", username: "tg_customer", chatType: "private",
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z"
     };
     const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, WORKER_KEY_ID, telegramEvent);
@@ -1169,7 +1169,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, WEBHOOK_KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
-      fromUser: "Webhook Customer", username: "webhook_customer",
+      fromUser: "Webhook Customer", username: "webhook_customer", chatType: "group",
       text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z"
     });
     expect(webhookTelegram.kind).toBe("committed");
@@ -1236,6 +1236,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     const tcRead = await readInboundWorkspaceWithPool(app, inboundWorkerContext, WORKER_KEY_ID, 100);
     expect(tcRead.emails).toHaveLength(2);
     expect(tcRead.telegram).toHaveLength(3);
+    expect(tcRead.telegram.find((row) => row.external_message_id === "1")?.chat_type).toBe("private");
+    expect(tcRead.telegram.find((row) => row.external_message_id === "wh-1")?.chat_type).toBe("group");
     expect(tcRead.messages).toHaveLength(5);
     expect(tcRead.leads.some((lead) =>
       (lead.data as Record<string, unknown>)?.external_id === "email:customer@example.test"
