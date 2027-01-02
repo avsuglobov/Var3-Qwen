@@ -108,7 +108,7 @@ The four-stage execution plan is recorded in `docs/coordination/reports/CORE-P0-
 
 - Registry CI PASS: run [53268220058](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53268220058), exact SHA `1359a9fc62befb905eacc3c59428a89f975dd5ec`. Fixture tests and full inventory artifact generation passed.
 - 128 API route handler files are present in the repository tree and are enumerated by the scanner. Semantic completeness for every server action/worker remains reviewable; filename/content heuristics are not treated as migration proof.
-- Stage 2 command work started with `web/lib/server/tx/commands/crm-leads.ts` and `web/tests/txcore-crm-leads.test.ts`: create/update/archive specs, scoped contact linkage, lead events, audit/outbox, legacy source ID retention, and tombstone archive.
+- Stage 2 command work started with `web/lib/server/tx/commands/crm-leads.ts` and `web/tests/txcore-crm-leads.test.ts`: create/update/archive specs, scoped contact linkage, versioned legacy projection, audit/outbox, legacy source ID retention, and tombstone archive.
 - A broad web TypeScript check failed in the first CRM validation workflow; CRM tests were skipped in that run because of step ordering. Workflow now runs the focused CRM tests with `if: always()` and retains the registry artifact even when typecheck fails. No typecheck/test PASS is claimed until the next run completes.
 - No application route has yet switched to TC: reads still need a tenant-fenced TC read adapter and a safe legacy projection/compatibility contract. Runtime remains disabled until owner-provisioned TAC keyring, crosswalk and dedicated TC DB environment exist.
 
