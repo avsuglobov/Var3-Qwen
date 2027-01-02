@@ -23,8 +23,8 @@ function senderAddress(value: string): string {
 
 /**
  * TC-native IMAP poller. It is intentionally opt-in and does not fall back to
- * legacy persistence. A message with attachments is left unacknowledged until
- * the TC blob/attachment adapter is available; its UID is not advanced.
+ * legacy persistence. Message bytes and their app.blobs links are committed in
+ * the same TX-2 as the Inbox, domain projection, audit, Outbox and cursor.
  */
 export async function mailPollTickTc(
   deps: { socketFactory?: Parameters<typeof emailFetchIncoming>[3] } = {}
