@@ -240,3 +240,8 @@ This entry supersedes earlier SECURITY PR #180 snapshots in this copy of the reg
 ## Live SECURITY branch checkpoint — 2027-01-02 19:59 +07
 
 This entry supersedes earlier SECURITY PR #180 snapshots in this copy of the registry/matrix. Active branch: `security/ASYNC-TENANT-ISOLATION-20270101`; exact HEAD `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`; PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) OPEN / UNMERGED (mergeable=true). Exact-HEAD W-4 PG16/PG17, W-3.1, security drift, staging bundle and deployment preflight are SUCCESS. CI is QUEUED; UI audit, W-1 PG16/PG17, UI W-4 static and CORE hosted E2E are IN PROGRESS. See [SECURITY-BRANCH-RECONCILIATION-20270102.md](reports/SECURITY-BRANCH-RECONCILIATION-20270102.md) and PR #180 for live evidence. Do not mark the branch fully accepted or merge-ready while required runs are incomplete. No merge or production action is authorized.
+
+
+## Correction — current PR head after documentation-only commits (2027-01-02 20:02 +07)
+
+PR #180 current HEAD is `0ed665c60023ff4534bd4c18221f2b7dcda9f2bb`, OPEN / UNMERGED / mergeable=true. The earlier `f8726fb...` is the code-validation SHA for the completed W-4/W-3.1/security checks, not the current PR head. The intervening active-branch commits changed documentation only. Fresh workflows for current HEAD are queued/pending: CI #53301285741, CORE hosted E2E #53301285686, UI audit #53301285678, W-4 PG16/PG17 #53301285689, W-3.1 #53301285693, SECURITY staging #53301285687, deployment preflight #53301285706, W-1 PG16/PG17 #53301285722, security drift #53301285679, UI W-4 static #53301285654. Do not treat prior SHA results as exact-current-HEAD PASS. PR remains NOT READY TO MERGE until required checks complete and formal security review is recorded.
