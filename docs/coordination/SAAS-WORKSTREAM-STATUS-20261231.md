@@ -729,3 +729,21 @@ the existing long-running loop. Exact candidate HEAD
 [#53251861417] and drift-check [#53251861424] are queued/in progress.
 Acceptance remains pending on that SHA. No production adapters or runtime
 activation.
+
+
+## CORE continuation — exact-HEAD poller adapter acceptance (2027-01-02)
+
+This section supersedes earlier CORE HEAD/run references above.
+
+| Stream | Branch / exact HEAD | CI evidence | Status / next action |
+|---|---|---|---|
+| CORE | `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` — `16653debd172c6ed9e6f5df612fc49eb3d8b519f` | [W-4 TC/TX acceptance #53253547681](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53253547681): **SUCCESS**; PG16 and PG17 both **36/36 steps**. Includes TypeScript, W5-003/W5-004 migrations, TC PostgreSQL integration, IMAP/Telegram unit tests, TC-native poller tests and Workspace context regressions. | **IMPLEMENTED / TESTED; CUTOVER NOT READY.** TC-native IMAP poller adapter is behind two disabled gates. TC-native Telegram adapter exists but is not wired to the scheduler: CSAT callback persistence and transactional Outbox delivery are prerequisites. UI/API read compatibility and evidence-backed Workspace principal provisioning remain open. No production migration, flag activation, webhook switch or customer data. Customer-data admission remains **NO-GO**. |
+
+Changed CORE areas include:
+- `web/lib/server/workspaces/context.ts`, `web/lib/server/workspaces/index.ts`, `web/lib/server/tx/postgres-integration-secret-repository.ts`: verified W-3 generation propagation and one-shot worker credential callback.
+- `web/lib/server/mail/imap.ts`, `web/lib/server/mail/channel.ts`, `web/lib/server/mail/tc-poller.ts`, `web/lib/server/mail/poller.ts`: UIDVALIDITY-safe TC IMAP adapter with explicit disabled cutover gates.
+- `web/lib/server/telegram/tc-poller.ts` and `web/lib/server/tx/commands/inbound.ts`: TC Telegram adapter, phone/chat identity matching and atomic inbound blob persistence.
+- `infra/txcore/w5/TC-W5-003-worker-blob-attachment-policies.sql`, `TC-W5-004-telegram-chat-contact-identity.sql`: additive scoped RLS and contact identity evolution; frozen TC-0104/0107/0108 files unchanged.
+- `.github/workflows/w4-txcore-postgres.yml` and new mail/Telegram poller tests: PG16/PG17 regression coverage.
+
+Next ordered work: finish Telegram CSAT projection and transactional Outbox claim/delivery/ack/retry; then wire the Telegram poller behind an independent disabled gate and test mixed message/callback batches. Only after both pollers are accepted should webhook ingress be moved to TC, followed by complete TC read DTO and UI/API cutover. No direct or dual-write fallback is permitted.
