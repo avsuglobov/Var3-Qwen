@@ -156,3 +156,54 @@ mapping, TAC key provisioning and a separately reviewed route contract.
 PR #180 remains open/unmerged. Production worker remains disabled; no
 production/staging DDL, service-principal provisioning, external adapter
 activation, dead-letter replay or customer-data cutover occurred.
+
+
+## 14. W-3 → TC identity bridge dependency audit — 2027-01-02
+
+The complete UI audit for SECURITY work HEAD
+`81764b2181a38a5eccf2374477f65133c7338b90` subsequently completed **SUCCESS**
+([#53254971182](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971182)).
+This closes the exact-HEAD UI acceptance matrix for the TX-2 producer coverage
+recorded above.
+
+A cross-branch dependency audit was then performed before attempting to wire a
+real API route:
+
+- SECURITY branch currently contains only `TC-W4-001` and `TC-W4-002` under
+  `infra/txcore/w4/`. Its request context still rejects any W-3 Workspace ID
+  that is not already a canonical UUID.
+- CORE branch
+  `core/CORE-TENANT-ISOLATION-REGRESSION-20261230`, current HEAD
+  `5290b3d30cfbedc9557825d8519432089fb6447b`, contains
+  `TC-W4-003-worker-principals.sql` and
+  `TC-W4-004-w3-tc-workspace-identity-bridge.sql`, plus the DB-backed
+  `fn_w3_tc_identity_resolve` request resolver and provisioning utilities.
+- CORE exact-HEAD W-4 run
+  [#53255887510](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53255887510)
+  completed **SUCCESS** on both PG17
+  [job 164923559976](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53255887510/job/164923559976)
+  and PG16
+  [job 164923560267](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53255887510/job/164923560267).
+
+The CORE bridge is additive and explicitly evidence-backed: W-3 source Tenant,
+Workspace and generation are mapped to TC Tenant/Workspace UUIDs; W-3 source
+users map to active TC users; resolution requires approved mappings, active
+memberships and active Tenant/Workspace controls. It does not infer mappings
+from UUID shape, names, slugs or positional coincidence. The migration is
+bundled with the worker-principal contract in TC-W4-003/004 and is not yet
+present on the SECURITY branch. No actual source/target crosswalk rows,
+worker principal, TAC key, or deployment grant were provisioned.
+
+**Decision:** do not wire `/api/v1/leads` to `createContactWithOutbox`.
+That route creates a Lead through the legacy Store, while the tested TX-2
+producer creates a TC Contact; these are not interchangeable domain contracts.
+Do not cast legacy Workspace TEXT IDs to UUID or invent a contact/lead mapping.
+The SECURITY branch needs the approved CORE identity-bridge foundation and a
+route-specific domain contract before a safe API cutover.
+
+**Next source-only implementation block:** reconcile TC-W4-003/004 and their
+resolver/provisioning dependencies into the SECURITY acceptance line (without
+changing TC-0101..0108 or the OX migration ledger), then add a real route-specific
+TX-2 integration slice only where the domain model and API semantics match.
+Re-run exact-HEAD PG16/PG17 W-4, CI, W-3.1, drift and UI acceptance. Production
+runtime, real mapping rows, secrets, worker and external adapters remain off.
