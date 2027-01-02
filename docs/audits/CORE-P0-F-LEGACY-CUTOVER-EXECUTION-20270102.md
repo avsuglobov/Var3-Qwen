@@ -83,3 +83,15 @@ Required acceptance per route: payload validation; server-derived actor/tenant/w
 ## Safety decision
 
 No application data path was force-switched, no legacy guard was weakened, no database migration or destructive cleanup was run, and no production deployment was attempted. The next safe code change is the route-to-command registry plus a single CRM vertical cutover with its integration tests—not a bulk rewrite of every route without command contracts and acceptance evidence.
+
+
+## Coordination plan and Stage 1 implementation update (2027-01-02)
+
+The four-stage execution plan is recorded in `docs/coordination/reports/CORE-P0-F-FOUR-STAGE-EXECUTION-PLAN-20270102.md`. Stage 1 implementation has begun:
+
+- Added `scripts/txcore-route-registry.mjs`, a deterministic scanner for API route handlers, `use server` action files, and likely worker/webhook/cron/queue files.
+- Added `npm run txcore:registry` and `npm run txcore:registry:json` entry points.
+- Repository tree inspection at the current baseline found 128 `web/app/api/**/route.ts` handlers. This is a path count, not yet a runtime registry output or proof of coverage for server actions/workers.
+- The scanner classifies method surface, likely mutation, domain, `executeCommand` usage and legacy/direct persistence indicators. Its statuses are deliberately review-required/unverified; it does not mark a handler migrated merely because a token is present.
+
+**Stage 1 status remains IN PROGRESS.** The script has been committed to the execution branch but has not yet been executed in a checked-out runtime or validated by CI. Therefore no registry coverage percentage or CI PASS is claimed. Next work is to run it in CI, correct scanner false positives/negatives, add deterministic fixtures/tests, and establish an explicit reviewed route/action/worker manifest before Stage 2 CRM cutover.
