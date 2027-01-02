@@ -9,7 +9,7 @@ import { syncToCrmForEntity } from "@/lib/server/crm-triggers";
 import type { Agent, Conversation } from "@/lib/schemas";
 import { archiveLeadViaTransactionCore, crmCommandResponse, readLeadViaTransactionCore, updateLeadViaTransactionCore } from "@/lib/server/tx/crm-leads-runtime";
 import type { CrmLeadPatch } from "@/lib/server/tx/commands/crm-leads";
-import { communicationsCommandResponse, readConversationViaTransactionCore, updateConversationViaTransactionCore } from "@/lib/server/tx/communications-runtime";
+import { archiveConversationViaTransactionCore, communicationsCommandResponse, readConversationViaTransactionCore, updateConversationViaTransactionCore } from "@/lib/server/tx/communications-runtime";
 
 const txCoreCrmLeadsEnabled = () => process.env.AIWS_TXCORE_CRM_LEADS_ENABLED === "true";
 const txCoreCommunicationsEnabled = () => process.env.AIWS_TXCORE_COMMUNICATIONS_ENABLED === "true";
@@ -116,7 +116,8 @@ export async function DELETE(req: Request, ctx: Ctx) {
     try {
     const { collection, id } = await ctx.params;
     if (collection === "conversations" && txCoreCommunicationsEnabled()) {
-      throw new ApiError("unavailable", "Удаление диалогов в Transaction Core запрещено до отдельной приёмки архивирования");
+      const result = await archiveConversationViaTransactionCore(req, id);
+      return communicationsCommandResponse(result, 204);
     }
     if (collection === "leads" && txCoreCrmLeadsEnabled()) {
       const result = await archiveLeadViaTransactionCore(req, id);
