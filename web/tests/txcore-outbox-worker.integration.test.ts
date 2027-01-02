@@ -742,6 +742,27 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     }
   });
 
+  it("times out a hung adapter, aborts it and records a retryable failure", async () => {
+    const eventId = await insertOutbox("test.adapter-timeout", 3);
+    let adapterSignal: AbortSignal | undefined;
+    const result = await deliverOutboxBatch({
+      pool: app, context: workerContext, keyId: KEY_ID,
+      workerId: "worker-adapter-timeout", deliveryTimeoutMs: 100,
+      deliver: async (_event, signal) => {
+        adapterSignal = signal;
+        return new Promise<void>(() => undefined);
+      }
+    });
+    expect(result).toMatchObject({ claimed: 1, delivered: 0, failed: 1, dead: 0, stale: 0 });
+    expect(adapterSignal?.aborted).toBe(true);
+    const state = await admin.query(
+      "SELECT status,attempts,last_error FROM app.transactional_outbox WHERE id=$1", [eventId]
+    );
+    expect(state.rows[0]).toEqual({
+      status: "failed", attempts: 1, last_error: "OutboxDeliveryTimeoutError"
+    });
+  });
+
   it("revocation invalidates in-flight claims, blocks delivery/ACK and remains audited", async () => {
     const eventId = await insertOutbox("test.revoke-in-flight");
     const claimant = await app.connect();
