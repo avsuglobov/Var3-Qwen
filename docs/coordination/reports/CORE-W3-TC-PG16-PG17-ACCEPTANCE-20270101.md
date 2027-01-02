@@ -133,3 +133,17 @@ CORE commit `5f5802609e2b737ab9e078fa9864924bbefbde8e` passed W-4 workflow [#532
 - The extended TC PostgreSQL integration test that writes Telegram `chatType=private` through the worker path and `chatType=group` through the webhook path, then asserts the scoped TC read adapter returns those exact values from normalized message metadata.
 
 This proves chat-type metadata persistence and retrieval in the isolated PG16/PG17 acceptance harness. It does not complete the legacy DTO/UI/API cutover, resolve provider account secrets through TC, provision real Workspace principals, or authorize production activation. Customer-data admission remains **NO-GO**.
+
+
+## Resolver and legacy DTO contracts (2027-01-02)
+
+CORE branch `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` adds:
+- `docs/txcore/TC-INTEGRATION-SECRET-RESOLVER-AND-MULTI-ACCOUNT-CONTRACT.md`: least-privilege resolver boundary, multiple account/bot binding model, rotation/revocation semantics, and explicit consumer acceptance sequence. TC-0106/0108 reference slices are unchanged.
+- `web/lib/server/tx/integration-secret-resolver.ts`: fail-closed policy core requiring exact Tenant/Workspace/provider/account match, enabled parent and child, active catalog/version, current secret reference/key version, current binding generation, unexpired audience-bound handle, and successful audit before returning an opaque handle. Vault failures are audited as denials; audit failure denies resolution.
+- `web/tests/tx-integration-secret-resolver.test.ts`: negative policy tests for cross-Tenant/Workspace, disabled/revoked parent and child, inactive catalog/version, missing ref, key rotation, stale generation, expired/wrong-audience handle, wrong principal, and vault/audit failures.
+- `web/lib/server/tx/legacy-inbound-projection.ts` and `web/tests/tx-legacy-inbound-projection.test.ts`: versioned projections must pass canonical `leadSchema` / `conversationSchema`; missing required identifiers, messages or context are rejected rather than fabricated.
+- W-4 now runs both new focused suites on the PG16/PG17 matrix.
+
+Exact current CORE commit at this report update: `196932be5502e02574870016c3240dbe72343b9e`. W-4 run [#53233211621](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233211621) is queued for PG16 and PG17; no pass is claimed yet. Earlier attempts #53233137578 and #53233180007 were cancelled by subsequent pushes and are not acceptance evidence.
+
+Important boundary: this is the resolver's policy core and interface contract, not yet a production DB SECURITY DEFINER/control-plane implementation or vault adapter. The schema-evolution child binding tables are specified but not migrated. The legacy projection parser is implemented, but TC writers/readers do not yet produce complete versioned projections. Therefore poller/webhook and UI/API cutover remain **blocked**; no consumer switched, no dual-write, no production provisioning or runtime enablement. Customer-data admission remains **NO-GO**.
