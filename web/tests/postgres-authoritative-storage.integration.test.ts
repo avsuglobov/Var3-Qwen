@@ -7,8 +7,10 @@ import { createAuthoritativeStorage, StorageIdempotencyConflictError, StorageVer
 const URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
 const REQUIRED = process.env.AIWS_PG_LIVE_REQUIRED === "1";
 let pool: Pool | null = null;
+let peerPool: Pool | null = null;
 let workspaceId = "";
 let storage: ReturnType<typeof createAuthoritativeStorage> | null = null;
+let storagePeer: ReturnType<typeof createAuthoritativeStorage> | null = null;
 
 describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
   beforeAll(async () => {
@@ -17,17 +19,23 @@ describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
       return;
     }
     pool = new Pool({ connectionString: URL, max: 8 });
+    peerPool = new Pool({ connectionString: URL, max: 4 });
     await pool.query("SELECT 1");
-    await migratePostgres(pool);
+    // Two independent pools race the same additive migration; advisory locking must serialize them.
+    await Promise.all([migratePostgres(pool), migratePostgres(peerPool)]);
+    const schema = await pool.query("SELECT value FROM pg_schema_meta WHERE key='version'");
+    expect(schema.rows[0]?.value).toBe("11");
     workspaceId = "p0e-vitest-" + randomUUID();
     await ensureWorkspaceRow(pool, workspaceId);
     storage = createAuthoritativeStorage(pool);
+    storagePeer = createAuthoritativeStorage(peerPool);
   }, 30000);
 
   afterAll(async () => {
     if (pool) {
       if (workspaceId) await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]).catch(() => undefined);
       await pool.end();
+      await peerPool?.end();
     }
   });
 
@@ -52,7 +60,7 @@ describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     let effects = 0;
     const input = { workspaceId, operationId, requestHash };
     const first = await storage.mutate(input, async () => ({ effect: ++effects }));
-    const replay = await storage.mutate(input, async () => ({ effect: ++effects }));
+    const replay = await storagePeer!.mutate(input, async () => ({ effect: ++effects }));
     expect(first).toMatchObject({ value: { effect: 1 }, replayed: false });
     expect(replay).toMatchObject({ value: { effect: 1 }, replayed: true });
     expect(effects).toBe(1);
@@ -64,9 +72,12 @@ describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     const bytes = Buffer.from("p0e-shared-blob");
     const blobId = createHash("sha256").update(bytes).digest("hex");
     await storage.putBlob({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("blob-put").digest("hex"), blobId, bytes, mime: "text/plain", ownerType: "test", ownerId: "owner-a" });
-    await storage.releaseBlobReference({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("blob-release").digest("hex"), blobId, ownerType: "test", ownerId: "owner-a", graceSeconds: 60 });
-    expect(await storage.sweepBlobGc(workspaceId)).toBe(0);
-    expect((await storage.readBlob(workspaceId, blobId))?.bytes.toString()).toBe("p0e-shared-blob");
+    await storagePeer!.putBlob({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("blob-put-peer").digest("hex"), blobId, bytes, mime: "text/plain", ownerType: "test", ownerId: "owner-b" });
+    await storage.releaseBlobReference({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("blob-release-a").digest("hex"), blobId, ownerType: "test", ownerId: "owner-a", graceSeconds: 60 });
+    await pool!.query("UPDATE storage_blob_gc_queue SET gc_after=now()-interval '1 second' WHERE workspace_id=$1 AND blob_id=$2", [workspaceId, blobId]);
+    expect(await storage.sweepBlobGc(workspaceId)).toBe(0); // peer reference protects the shared object
+    expect((await storagePeer!.readBlob(workspaceId, blobId))?.bytes.toString()).toBe("p0e-shared-blob");
+    await storagePeer!.releaseBlobReference({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("blob-release-b").digest("hex"), blobId, ownerType: "test", ownerId: "owner-b", graceSeconds: 60 });
     await pool!.query("UPDATE storage_blob_gc_queue SET gc_after=now()-interval '1 second' WHERE workspace_id=$1 AND blob_id=$2", [workspaceId, blobId]);
     expect(await storage.sweepBlobGc(workspaceId)).toBe(1);
     expect(await storage.readBlob(workspaceId, blobId)).toBeNull();
@@ -79,7 +90,8 @@ describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     const document = { key: "search-1", type: "article", refId: "article-1", title: "Тарифы", body: "Стоимость тарифов и обслуживания", section: "kb", typeLabel: "Статья" };
     await storage.writeDocument({ workspaceId, operationId, requestHash, namespace: "search-source", key: document.key, expectedVersion: 0, value: document, search: document });
     expect(await storage.search(workspaceId, "тарифы")).toHaveLength(0);
-    expect(await storage.processSearchOutbox(workspaceId, "vitest-worker")).toBe(1);
+    const projected = await Promise.all([storage.processSearchOutbox(workspaceId, "vitest-worker"), storagePeer!.processSearchOutbox(workspaceId, "peer-worker")]);
+    expect(projected.reduce((sum, count) => sum + count, 0)).toBe(1);
     expect(await storage.search(workspaceId, "тарифы")).toHaveLength(1);
     await storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("delete-search-doc").digest("hex"), namespace: "search-source", key: document.key, expectedVersion: 1, value: { deleted: true }, search: null });
     expect(await storage.processSearchOutbox(workspaceId, "vitest-worker")).toBe(1);
