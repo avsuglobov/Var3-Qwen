@@ -1,6 +1,14 @@
 name: P0-F Transaction Core registry
 
 on:
+  push:
+    branches:
+      - core/P0-F-LEGACY-CUTOVER-20270102
+    paths:
+      - "scripts/txcore-route-registry*"
+      - "web/**"
+      - "package.json"
+      - ".github/workflows/p0f-txcore-registry.yml"
   pull_request:
     branches:
       - core/CORE-TENANT-ISOLATION-REGRESSION-20261230
