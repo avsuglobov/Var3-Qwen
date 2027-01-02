@@ -154,11 +154,23 @@ describe("Workspace encrypted-file vault handles", () => {
       .rejects.toThrow(/absent, expired, mismatched or already consumed/);
 
     const useTimeRevocation = await vault.issueHandle({
-      sourceWorkspaceId:workspaceId,accountKey:"mail-sales",assertCurrent:async () => { throw new Error("binding revoked"); },
+      sourceWorkspaceId:workspaceId,accountKey:"mail-sales",
+      assertCurrent:(() => { let calls=0; return async () => {
+        calls += 1; if (calls > 1) throw new Error("binding revoked");
+      }; })(),
       secretReferenceId:mailRef,tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:3,keyVersion:1,provider:"imap",audience:"imap-worker"
     });
     await expect(vault.withImapAccount(resolved(useTimeRevocation),async () => "must not run"))
       .rejects.toThrow("binding revoked");
+
+    const wrongAudience = await vault.issueHandle({
+      sourceWorkspaceId:workspaceId,accountKey:"mail-sales",assertCurrent:async () => undefined,
+      secretReferenceId:mailRef,tenantId,workspaceId:tcWorkspaceId,
+      bindingId,bindingGeneration:3,keyVersion:1,provider:"imap",audience:"imap-worker"
+    });
+    await expect(vault.withImapAccount(
+      {...resolved(wrongAudience),audience:"different-audience"},async () => "must not run"
+    )).rejects.toThrow(/absent, expired, mismatched or already consumed/);
   });
 });
