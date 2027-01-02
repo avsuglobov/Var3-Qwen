@@ -292,7 +292,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
          (SELECT count(*)::int FROM app.audit_events
            WHERE entity_id = $1::uuid AND action = 'contact.created') AS audits,
          (SELECT count(*)::int FROM app.transactional_outbox
-           WHERE event_type = 'contact.created' AND payload->>'contactId' = $1) AS outbox,
+           WHERE event_type = 'contact.created' AND payload->>'contactId' = $1::text) AS outbox,
          (SELECT count(*)::int FROM app.operation_receipts WHERE operation_id = $2::uuid) AS receipts`,
       [contactId, first.operationId]
     );
