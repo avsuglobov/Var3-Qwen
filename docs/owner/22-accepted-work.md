@@ -185,3 +185,8 @@ flowchart TB
 The main application baseline remains separate from ongoing work in CORE, DESIGN and SECURITY. Previous successful PG16/PG17 checks for CORE W5/resolver/encrypted-vault work and previous SECURITY OX-0004 checks are valid only for their cited exact SHAs; they do not prove the latest branch heads are accepted. Latest CORE W-4 is queued, DESIGN has no exact-HEAD full UI audit, and SECURITY exact-HEAD OX-0004 checks remain pending. These items must stay in the in-progress register until the latest SHA passes required checks and the approved integration/review path completes.
 
 No OPS, AI PLATFORM or COMMERCIAL deliverable has been evidenced on its assigned branch. No production cutover, real payment activation or customer-data admission is accepted.
+
+
+## Current acceptance boundary — 2027-01-02 11:40 UTC+07
+
+В main на текущем HEAD `3ed1bcd36d3619601c1dc8b5a90883aa2021eff7` подтверждён CI PASS #53248865414; этот commit содержит owner-doc refresh, а не новую SaaS feature integration. CORE W5 latest code remains branch-only and its latest W-4 #53249023366 failed on PG16/PG17. DESIGN latest audit and SECURITY latest UI audit are still running; SECURITY technical CI/W-4/W-3.1/static/drift checks passed on its exact HEAD. PR #180 remains open/unmerged. Поэтому не расширять список accepted-in-main за счёт новых веточных изменений. Customer-data admission and production activation remain NO-GO.
