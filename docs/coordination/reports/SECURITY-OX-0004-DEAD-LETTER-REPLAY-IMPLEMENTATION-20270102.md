@@ -5,7 +5,7 @@
 **IMPLEMENTATION COMMITTED / EXACT-HEAD ACCEPTANCE PENDING.**
 
 - Work branch: `security/ASYNC-TENANT-ISOLATION-20270101`
-- Latest checked work HEAD: `54119c980b3650beaaa861fba2c21a490c6c9edf`
+- Latest checked work HEAD: `f3aa43e5da98a8c93bfd470f01c54d943a8d00e7`
 - PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), open and unmerged.
 - No production/staging DDL, admin principal provisioning, event replay, or worker activation.
 
@@ -52,3 +52,39 @@
 - Dead-letter replay is implemented but not operationally provisioned or used.
 - Next: obtain exact-HEAD CI and PG16/PG17 results, fix any SQL/privilege/test
   findings, rerun against the resulting exact SHA, then publish final evidence.
+
+
+## 11. First live acceptance findings and remediation — 2027-01-02
+
+The first full CI run on `54119c980b3650beaaa861fba2c21a490c6c9edf`
+failed identically on PG16 and PG17 in the F-001 TXCORE outbox integration
+suite. The suite reported three failing cases (the same three on both engine
+versions), not two distinct platform-specific defects:
+
+1. The readiness test still supplied the OX-0001..OX-0003 manifest. Updated it
+   to the exact four-entry OX-0004 manifest and renamed the test accordingly.
+2. Deleting a test outbox row caused PostgreSQL's FK check to access the private
+   `outbox_replay_audit` table as the deleting role. Removed the event FK:
+   the audit intentionally retains the immutable event UUID and must remain
+   inaccessible to application roles; the FK is not needed for audit integrity.
+3. The user-disable path did not fence the in-flight claim in that run. Added
+   explicit, idempotent claim invalidation in the user-disable trigger path and
+   strengthened the integration test to assert the row is `delivering` before
+   disable and the registry is revoked before checking the fenced row.
+
+The OX-0004 migration checksum was recalculated from the corrected SQL and
+updated consistently in both worker entrypoints and the integration manifest:
+`a73547188472c36459dc52abe2064dbb81a0aa033733353b8a08f441e417dcfc`.
+
+Current exact-HEAD validation on `f3aa43e5da98a8c93bfd470f01c54d943a8d00e7`:
+- CI [#53239301453] — queued.
+- W-4 TC/TX PostgreSQL acceptance [#53239301481] — in progress.
+- W-3.1 [#53239301360] — in progress.
+- Drift-check [#53239301482] — queued.
+- UI audit [#53239301581] — queued.
+- UI W-4 [#53239301411] — queued.
+
+**No PASS is claimed for the corrected head.** The third finding remains
+unverified until the strengthened PG16/PG17 tests complete. The initial failed
+run is retained as evidence; no tests were weakened and the audit table remains
+private. PR #180 remains open/unmerged and production worker remains disabled.
