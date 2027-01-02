@@ -990,9 +990,10 @@ async function main() {
     check("этап 24: удаление аккаунта возвращает пустое состояние (не мусорим соседним наборам)", true);
 
     // этап 16 + 31: AI-маршруты — production fail-closed: 503 unavailable/ai_not_configured + handoff.
-    const stAi0 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
+    const stAi0Response = await page.request.get(BASE + "/api/ai/status");
+    const stAi0 = await stAi0Response.json();
     check("этап 16: /api/ai/status без блока ai — провайдер не настроен", stAi0.configured === false && stAi0.apiKeyMask === null);
-    const repAi0 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
+    const repAi0 = await page.request.post(BASE + "/api/ai/reply", { data: { scope: "boss", message: "какая цена тарифа?" } });
     const repAi0Body = await repAi0.json();
     check("этап 31: /api/ai/reply без провайдера — 503 unavailable/ai_not_configured + «Требует человека»", repAi0.status === 503 && repAi0Body.code === "unavailable" && repAi0Body.detail === "ai_not_configured" && repAi0Body.message.includes("Требует человека"));
     // The audit is running inside the approved named Workspace: AI credentials are
@@ -1027,15 +1028,16 @@ async function main() {
     // Plain JSON is a supported legacy read format; restore the original encrypted
     // bytes below so the test never changes the persisted fixture format.
     fs.writeFileSync(aiSecretsPath, JSON.stringify(secretsWithAi), { mode: 0o600 });
-    const stAi1 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
-    check("этап 16: статус с провайдером — configured true, ключ уходит только маской", stAi1.configured === true && stAi1.provider === "openai" && stAi1.apiKeyMask === "••••7890" && !JSON.stringify(stAi1).includes("test-key"));
-    const repFail = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
+    const stAi1Response = await page.request.get(BASE + "/api/ai/status");
+    const stAi1 = await stAi1Response.json();
+    check("этап 16: статус с провайдером — configured true, ключ уходит только маской", stAi1Response.status() === 200 && stAi1.configured === true && stAi1.provider === "openai" && stAi1.apiKeyMask === "••••7890" && !JSON.stringify(stAi1).includes("test-key"), JSON.stringify({ status: stAi1Response.status(), body: stAi1 }));
+    const repFail = await page.request.post(BASE + "/api/ai/reply", { data: { scope: "boss", message: "какая цена тарифа?" } });
     const repFailBody = await repFail.json();
     check("этап 16: недоступный LLM — 503 unavailable с честной причиной, демо-подмены нет", repFail.status === 503 && repFailBody.code === "unavailable" && /недоступен/.test(repFailBody.message));
     // Restore the exact workspace-scoped fixture without touching global auth/secrets.
     if (hadAiSecretsFile) fs.writeFileSync(aiSecretsPath, secretsBeforeAi, { mode: 0o600 });
     else fs.rmSync(aiSecretsPath, { force: true });
-    const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
+    const repAi2 = await page.request.post(BASE + "/api/ai/reply", { data: { scope: "boss", message: "какая цена тарифа?" } });
     check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
 
     // этап 31: биллинг-заглушка — карта (маской), счёт, QR-SVG, fail-closed /pay/<token> без одобренной Tenant mapping
