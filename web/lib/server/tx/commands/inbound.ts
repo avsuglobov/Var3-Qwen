@@ -156,6 +156,8 @@ async function resolveIntegrationAccountBinding(
 
 async function advanceAccountCursor(
   tx: TxHandle,
+  tenantId: string,
+  workspaceId: string,
   bindingId: string,
   cursorKind: string,
   epoch: string,
@@ -169,8 +171,8 @@ async function advanceAccountCursor(
   const json = JSON.stringify(value);
   if (json === undefined) throw new Error("Integration account cursor must be JSON serializable");
   await tx.client.query(
-    `INSERT INTO app.integration_account_cursors(binding_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
-     VALUES($1,$2,$3,$4,$5::jsonb)
+    `INSERT INTO app.integration_account_cursors(tenant_id,workspace_id,binding_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
+     VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)
      ON CONFLICT(binding_id,cursor_kind) DO UPDATE
        SET cursor_epoch=EXCLUDED.cursor_epoch,
            cursor_order=CASE WHEN app.integration_account_cursors.cursor_epoch=EXCLUDED.cursor_epoch
@@ -183,7 +185,7 @@ async function advanceAccountCursor(
            updated_at=now()
      WHERE app.integration_account_cursors.cursor_epoch<>EXCLUDED.cursor_epoch
         OR EXCLUDED.cursor_order>=app.integration_account_cursors.cursor_order`,
-    [bindingId,cursorKind,epoch,order,json]
+    [tenantId,workspaceId,bindingId,cursorKind,epoch,order,json]
   );
 }
 function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): InboundAttachmentMetadata[] {
@@ -481,7 +483,7 @@ export async function executeInboundMailCommand(
       const cursorKind = imapAccountCursorKind(folder);
       const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "imap", externalId, normalized);
       if (inbox.duplicate) {
-        await advanceAccountCursor(tx,bindingId,cursorKind,uidValidity,event.uid,{folder,uidValidity,uid:event.uid,messageId});
+        await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,cursorKind,uidValidity,event.uid,{folder,uidValidity,uid:event.uid,messageId});
         return { duplicate: true, inboxId: inbox.id };
       }
       const projectionAgent = normalized.legacyProjection
@@ -516,7 +518,7 @@ export async function executeInboundMailCommand(
           throw new Error("IMAP provider key collision with different stored message content");
         }
         await markInboxApplied(tx, inbox.id);
-        await advanceAccountCursor(tx,bindingId,cursorKind,uidValidity,event.uid,
+        await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,cursorKind,uidValidity,event.uid,
           {folder,uidValidity,uid:event.uid,messageId});
         return { duplicate: true, inboxId: inbox.id, providerMessageId: String(old.id) };
       }
@@ -575,7 +577,7 @@ export async function executeInboundMailCommand(
         eventType: "channel.email.received",
         payload: { emailMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId:lead.id, conversationId:conversation.id }
       });
-      await advanceAccountCursor(tx,bindingId,cursorKind,uidValidity,event.uid,
+      await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,cursorKind,uidValidity,event.uid,
         {folder,uidValidity,uid:event.uid,messageId});
       await markInboxApplied(tx, inbox.id);
       return {
@@ -633,7 +635,7 @@ export async function executeInboundTelegramCommand(
       const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "telegram", externalId, normalized);
       if (inbox.duplicate) {
         if (context.principal === "worker" && event.updateId !== undefined) {
-          await advanceAccountCursor(tx,bindingId,TELEGRAM_ACCOUNT_CURSOR_KIND,TELEGRAM_ACCOUNT_CURSOR_EPOCH,event.updateId,{updateId:event.updateId});
+          await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,TELEGRAM_ACCOUNT_CURSOR_KIND,TELEGRAM_ACCOUNT_CURSOR_EPOCH,event.updateId,{updateId:event.updateId});
         }
         return { duplicate: true, inboxId: inbox.id };
       }
@@ -665,7 +667,7 @@ export async function executeInboundTelegramCommand(
         }
         await markInboxApplied(tx, inbox.id);
         if (context.principal === "worker" && event.updateId !== undefined) {
-          await advanceAccountCursor(tx,bindingId,TELEGRAM_ACCOUNT_CURSOR_KIND,TELEGRAM_ACCOUNT_CURSOR_EPOCH,event.updateId,{updateId:event.updateId});
+          await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,TELEGRAM_ACCOUNT_CURSOR_KIND,TELEGRAM_ACCOUNT_CURSOR_EPOCH,event.updateId,{updateId:event.updateId});
         }
         return { duplicate: true, inboxId: inbox.id, providerMessageId: String(old.id) };
       }
@@ -729,7 +731,7 @@ export async function executeInboundTelegramCommand(
         payload: { channelMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId:lead.id, conversationId:conversation.id }
       });
       if (context.principal === "worker" && event.updateId !== undefined) {
-        await advanceAccountCursor(tx,bindingId,TELEGRAM_ACCOUNT_CURSOR_KIND,TELEGRAM_ACCOUNT_CURSOR_EPOCH,event.updateId,{updateId:event.updateId});
+        await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,TELEGRAM_ACCOUNT_CURSOR_KIND,TELEGRAM_ACCOUNT_CURSOR_EPOCH,event.updateId,{updateId:event.updateId});
       }
       await markInboxApplied(tx, inbox.id);
       return {
