@@ -1502,6 +1502,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       await releaseTacClient(webhookClient);
       switchTestKeyring([KEY_ID,WORKER_KEY_ID]);
     }
+    switchTestKeyring([KEY_ID, WORKER_KEY_ID]);
   });
 
   it("stores CSAT responses once under webhook TAC and fences Workspace scope", async () => {
