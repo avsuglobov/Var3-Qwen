@@ -106,18 +106,20 @@ export function createCrmLeadCommand(
                 AND (($3::text IS NOT NULL AND lower(email) = lower($3))
                   OR ($4::text IS NOT NULL AND phone = $4)
                   OR ($5::text IS NOT NULL AND lower(telegram_username) = lower($5)))
-              ORDER BY created_at LIMIT 1 FOR UPDATE`,
+              FOR UPDATE`,
             [context.tenantId, context.workspaceId, payload.email ?? null,
              payload.phone ?? null, payload.telegramUsername ?? null]
           );
-          if (!found.rows.length) throw new Error("CRM contact uniqueness conflict could not be resolved");
+          if (found.rows.length !== 1) {
+            throw new Error("CRM email/phone identity matches zero or multiple contacts; explicit reconciliation is required");
+          }
           contactId = String(found.rows[0].id);
         }
       }
 
       const tcId = randomUUID();
       const { id: sourceId, name, channel, stageId, funnelId, agentId, value, events, ...rest } = payload;
-      const data = { ...rest, legacy_id: sourceId, stageId, funnelId, agentId, events };
+      const data = { ...rest, legacy_id: sourceId, source_channel: channel, stageId, funnelId, agentId, events };
       await tx.client.query(
         `INSERT INTO app.leads
            (id, tenant_id, workspace_id, contact_id, name, channel, stage, funnel_id, value, data)
@@ -186,11 +188,17 @@ export function updateCrmLeadCommand(
         [context.tenantId, context.workspaceId, String(row.id), name, channel, stage, funnelId, value, JSON.stringify(data)]
       );
       if (patch.events) {
-        for (const event of patch.events) await writeLeadEvent(tx, context.tenantId, context.workspaceId!, String(row.id), event);
+        const previous = Array.isArray((row.data as Record<string, unknown>).events)
+          ? (row.data as Record<string, unknown>).events as Lead["events"]
+          : [];
+        const additions = patch.events.filter((event) =>
+          !previous.some((existing) => JSON.stringify(existing) === JSON.stringify(event))
+        );
+        for (const event of additions) await writeLeadEvent(tx, context.tenantId, context.workspaceId!, String(row.id), event);
       }
       await tx.audit({ action: "crm.lead.update", entityType: "lead", entityId: String(row.id), payload: { sourceId, fields: Object.keys(patch) } });
       await tx.outbox({ eventType: "crm.lead.updated", payload: { leadId: String(row.id), sourceId, fields: Object.keys(patch) } });
-      return { ...(data as unknown as Lead), id: sourceId, name, channel: patch.channel ?? (String(row.channel) as Lead["channel"]), stageId: stage, funnelId, value: value as number | null };
+      return { ...(data as unknown as Lead), id: sourceId, name, channel: (patch.channel ?? data.source_channel ?? "site") as Lead["channel"], stageId: stage, funnelId, value: value as number | null };
     }
   };
 }
