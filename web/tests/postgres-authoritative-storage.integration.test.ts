@@ -46,12 +46,13 @@ liveSuite("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     const hash = createHash("sha256").update("v1").digest("hex");
     const first = await storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: hash, namespace: "test", key: "doc", expectedVersion: 0, value: { value: 1 } });
     expect(first.version).toBe(1);
-    const [a, b] = await Promise.all([
-      storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("a").digest("hex"), namespace: "test", key: "doc", expectedVersion: 1, value: { value: "a" } }),
-      storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("b").digest("hex"), namespace: "test", key: "doc", expectedVersion: 1, value: { value: "b" } }).catch(e => e)
+    const results = await Promise.all([
+      storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("a").digest("hex"), namespace: "test", key: "doc", expectedVersion: 1, value: { value: "a" } }).then(value => ({ status: "fulfilled" as const, value }), error => ({ status: "rejected" as const, error })),
+      storagePeer!.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("b").digest("hex"), namespace: "test", key: "doc", expectedVersion: 1, value: { value: "b" } }).then(value => ({ status: "fulfilled" as const, value }), error => ({ status: "rejected" as const, error }))
     ]);
-    expect(a.version).toBe(2);
-    expect(b).toBeInstanceOf(StorageVersionConflictError);
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find(result => result.status === "rejected");
+    expect(rejected?.status === "rejected" ? rejected.error : null).toBeInstanceOf(StorageVersionConflictError);
     expect(await storage.readDocument(workspaceId, "test", "doc")).toMatchObject({ version: 2 });
   });
 
