@@ -7,6 +7,7 @@ on:
     paths:
       - "web/lib/server/storage/**"
       - "web/tests/postgres-authoritative-storage.integration.test.ts"
+      - "web/tests/postgres-authoritative-guard.test.ts"
       - "web/scripts/postgres-two-process-harness.mjs"
       - ".github/workflows/core-p0e-postgres.yml"
   workflow_dispatch: {}
