@@ -124,7 +124,7 @@ describe("TC-native IMAP poller", () => {
     );
   });
 
-  it("does not advance the cursor when attachment persistence is not yet available", async () => {
+  it("passes IMAP attachment bytes to atomic TC blob persistence", async () => {
     mocks.readIntegrationAccountCursor.mockResolvedValue({
       cursorEpoch: "77", cursorOrder: 9, cursorValue: { uid: 9 }
     });
@@ -135,7 +135,28 @@ describe("TC-native IMAP poller", () => {
 
     const result = await mailPollTickTc();
 
-    expect(result.errors["sales@example.test"]).toContain("TC blob adapter");
+    expect(result.errors).toEqual({});
+    expect(mocks.executeInboundMailCommand).toHaveBeenCalledWith(
+      {}, grant, grant.tacKeyId, expect.objectContaining({
+        attachments: [expect.objectContaining({ name: "quote.pdf", size: 3, bytes: Buffer.from("pdf") })]
+      })
+    );
+    expect(mocks.executeAdvanceIntegrationAccountCursorCommand).not.toHaveBeenCalled();
+  });
+
+
+  it("does not advance the cursor when an attachment has no usable size", async () => {
+    mocks.readIntegrationAccountCursor.mockResolvedValue({
+      cursorEpoch: "77", cursorOrder: 9, cursorValue: { uid: 9 }
+    });
+    mocks.emailFetchIncoming.mockResolvedValue({
+      messages: [{ ...message, attachments: [{ filename: "unknown.bin", contentType: null, bytes: Buffer.alloc(0) }] }],
+      cursor: 10, cursorEpoch: "77", cursorReset: false
+    });
+
+    const result = await mailPollTickTc();
+
+    expect(result.errors["sales@example.test"]).toContain("no valid size metadata");
     expect(mocks.executeInboundMailCommand).not.toHaveBeenCalled();
     expect(mocks.executeAdvanceIntegrationAccountCursorCommand).not.toHaveBeenCalled();
   });
