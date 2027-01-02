@@ -56,6 +56,21 @@ liveSuite("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     expect(await storage.readDocument(workspaceId, "test", "doc")).toMatchObject({ version: 2 });
   });
 
+  it("rejects creation with a non-zero expected version", async () => {
+    if (!storage) throw new Error("P0-E live PostgreSQL storage was not initialized");
+    const key = "missing-" + randomUUID();
+    await expect(storage.writeDocument({
+      workspaceId,
+      operationId: randomUUID(),
+      requestHash: createHash("sha256").update("invalid-create-version").digest("hex"),
+      namespace: "test",
+      key,
+      expectedVersion: 7,
+      value: { shouldNotExist: true }
+    })).rejects.toBeInstanceOf(StorageVersionConflictError);
+    expect(await storage.readDocument(workspaceId, "test", key)).toBeNull();
+  });
+
   it("replays idempotent operations and rejects request-hash reuse", async () => {
     if (!storage) return;
     const operationId = randomUUID();
@@ -99,5 +114,29 @@ liveSuite("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     await storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("delete-search-doc").digest("hex"), namespace: "search-source", key: document.key, expectedVersion: 1, value: { deleted: true }, search: null });
     expect(await storage.processSearchOutbox(workspaceId, "vitest-worker")).toBe(1);
     expect(await storage.search(workspaceId, "тарифы")).toHaveLength(0);
+  });
+
+  it("preserves per-document order when concurrent search workers drain newer events", async () => {
+    if (!storage || !storagePeer) throw new Error("P0-E live PostgreSQL storage was not initialized");
+    const key = "ordered-search-" + randomUUID();
+    const older = { key, type: "article", refId: key, title: "Старая версия", body: "old projection", section: "kb", typeLabel: "Статья" };
+    const newer = { ...older, title: "Новая версия", body: "new projection" };
+    await storage.enqueueSearch({
+      workspaceId, operationId: randomUUID(),
+      requestHash: createHash("sha256").update("ordered-old-" + key).digest("hex"),
+      documentKey: key, document: older
+    });
+    await storage.enqueueSearch({
+      workspaceId, operationId: randomUUID(),
+      requestHash: createHash("sha256").update("ordered-new-" + key).digest("hex"),
+      documentKey: key, document: newer
+    });
+    await Promise.all([
+      storage.processSearchOutbox(workspaceId, "ordered-worker-a"),
+      storagePeer.processSearchOutbox(workspaceId, "ordered-worker-b")
+    ]);
+    await storage.processSearchOutbox(workspaceId, "ordered-worker-c");
+    const projected = await pool!.query("SELECT title,body FROM storage_search_documents WHERE workspace_id=$1 AND document_key=$2", [workspaceId, key]);
+    expect(projected.rows).toEqual([{ title: "Новая версия", body: "new projection" }]);
   });
 });
