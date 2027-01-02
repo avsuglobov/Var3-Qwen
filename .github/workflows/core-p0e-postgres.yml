@@ -1,0 +1,60 @@
+name: CORE P0-E authoritative storage — PG16/PG17
+
+on:
+  push:
+    branches:
+      - core/P0-E-DURABLE-STORAGE-20270102
+    paths:
+      - "web/lib/server/storage/**"
+      - "web/tests/postgres-authoritative-storage.integration.test.ts"
+      - "web/scripts/postgres-two-process-harness.mjs"
+      - ".github/workflows/core-p0e-postgres.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  authoritative-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p0e-${{ github.run_id }}-${{ matrix.pg }}
+          POSTGRES_DB: p0e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d p0e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:p0e-${{ github.run_id }}-${{ matrix.pg }}@127.0.0.1:5432/p0e
+      AIWS_PG_LIVE_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+      - name: Run authoritative storage integration tests
+        working-directory: web
+        run: npx vitest run tests/postgres-authoritative-storage.integration.test.ts --no-file-parallelism --reporter=verbose
+      - name: Run two-independent-process concurrency harness
+        working-directory: web
+        run: node scripts/postgres-two-process-harness.mjs
