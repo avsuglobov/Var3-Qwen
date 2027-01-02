@@ -2,10 +2,10 @@
 
 ## Status
 
-**IMPLEMENTATION COMMITTED / EXACT-HEAD ACCEPTANCE PENDING.**
+**IMPLEMENTATION ACCEPTED / EXACT-HEAD ACCEPTANCE PASS; PRODUCTION BLOCKED BY INFRASTRUCTURE.**
 
 - Work branch: `security/ASYNC-TENANT-ISOLATION-20270101`
-- Latest checked work HEAD: `f3aa43e5da98a8c93bfd470f01c54d943a8d00e7`
+- Latest checked work HEAD: `9433c518eabaa02320040d1e871da036d360e9a7`
 - PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), open and unmerged.
 - No production/staging DDL, admin principal provisioning, event replay, or worker activation.
 
@@ -282,3 +282,46 @@ The deployment bundle and static/preflight validation are ready. The disposable 
 ### Next step
 
 Proceed with a controlled staging-host bring-up only after the owner supplies/provisions the VPS and a secret-manager destination, then run the documented PG16/PG17 staging bundle using newly generated environment secrets. Keep PR #180 open/unmerged and all production activation gates disabled.
+
+
+## 17. Final five-point SECURITY audit and merge readiness — 2027-01-02
+
+**Final branch HEAD: `9433c518eabaa02320040d1e871da036d360e9a7`.** PR #180 remains open and unmerged. All required source/CI acceptance gates on this exact HEAD completed successfully.
+
+### P1 — migration, RLS and privileged SQL audit
+Reviewed OX-0001..OX-0004 and TC-W4-003/004, including forced RLS, direct-DML denial, narrow grants, SECURITY DEFINER ownership/search paths, actor/session fencing, immutable replay audit and checksum-pinned migration readiness. Exact-head disposable PostgreSQL 16/17 TXCORE cluster integration passed. No confirmed cross-Tenant policy bypass was found in the reviewed paths.
+
+### P2 — CORE / SECURITY / OX / TX-2 consistency
+The W-3→TC bridge requires explicit approved crosswalks and current source generation epoch; TEXT identifiers are not coerced to UUID and mappings are never inferred from names/slugs. Workspace worker/webhook principals remain separate from Tenant-scoped OX actors. TX-2 Contact + audit + outbox + receipt remains an atomic command helper, not a silently substituted HTTP route.
+
+### P3 — fail-closed and tenant-isolation regression
+TAC, active membership, Tenant/Workspace controls and generation checks fail closed. Cross-Tenant access, revoked crosswalks, invalid/stale worker authority and missing membership DB fail closed in the exact-head test matrix. Real-HTTP two-Tenant acceptance passed **72/72, 0 failures on PG16** and **72/72, 0 failures on PG17**.
+
+### P4 — secret and exposure review
+PR patch scan found no committed private key, GitHub token, AWS access key or production credential. Pattern matches were limited to generated CI-only PostgreSQL connection strings and a synthetic test-only login password. No production secret was written to source, runbook or logs. Staging database ports remain loopback-only.
+
+### P5 — blockers and merge readiness
+- PR #180 is **OPEN / UNMERGED**; GitHub reports `mergeable=true`.
+- Branch comparison: 257 commits ahead / 51 behind current `main`; the 51 main-side commits since the common ancestor modify 26 paths, with **zero overlapping paths** against the PR's 53 changed files.
+- No VPS exists. Staging databases have not been started.
+- No real crosswalk rows, TAC secrets, worker/webhook principals, deployment grants, external adapters, production worker or replay operation were provisioned.
+- Production deployment and customer-data admission remain **NO-GO** until the owner-controlled infrastructure and provisioning gates exist.
+
+### Exact-head GitHub Actions evidence
+
+- CORE hosted end-to-end [#53270017213](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017213) — **SUCCESS**, including real-HTTP PG16/PG17, TXCORE PG16/PG17, AST audit, tenant integration and the required gate (no mandatory job skipped).
+- CI [#53270017194](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017194) — **SUCCESS**, including F-001 TXCORE isolation PG16/PG17, W-4 entitlement/outbox and security E2E.
+- W-4 TC/TX [#53270017249](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017249) — **SUCCESS**.
+- W-3.1 live Tenant integration [#53270017223](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017223) — **SUCCESS**.
+- Drift-check [#53270017143](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017143) — **SUCCESS**.
+- UI W-4 static acceptance [#53270017247](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017247) — **SUCCESS**.
+- Staging bundle [#53270017328](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017328) and deployment preflight [#53270017163](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017163) — **SUCCESS**.
+
+The full screenshot-based UI audit [#53270017178](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270017178) was still running at this report update. It is not part of the SECURITY required gate and is not claimed as passed.
+
+### CI defects found and corrected in this block
+1. `.github/workflows/core-hosted-e2e.yml` had only `workflow_dispatch`; it now runs on SECURITY branch pushes and same-repository SECURITY PRs to `main`/CORE base branches.
+2. Real-HTTP Tenant acceptance now runs on both PG16 and PG17 for PRs; the required gate rejects skipped, cancelled or failed mandatory HTTP jobs.
+3. TXCORE cluster integration now applies TC-W4-001..004 before running bridge-dependent tests. The earlier exact-head run exposed the missing TC-W4-003/004 harness migrations; the corrected PG16/PG17 jobs pass.
+
+**Disposition:** SECURITY implementation and required acceptance are complete; safe to merge PR #180 into `main`. Do not interpret this as production readiness. Keep all production worker, external adapters, real secrets/principals and data cutover disabled until VPS/secret-manager provisioning and separate staging acceptance.
