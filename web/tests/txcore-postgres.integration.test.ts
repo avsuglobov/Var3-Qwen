@@ -19,6 +19,7 @@ import { workerTransactionContextFromTrustedGrant } from "@/lib/server/tx/contex
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 import { createCrmLeadCommand, updateCrmLeadCommand } from "@/lib/server/tx/commands/crm-leads";
+import { createConversationCommand, appendConversationMessageCommand } from "@/lib/server/tx/commands/communications";
 import type { Lead } from "@/lib/schemas";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
@@ -2113,6 +2114,57 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       ...revokeFence, idempotencyKey: "worker-command-after-key-revocation",
       payload: { value: "denied" }, execute: async () => ({ committed: true })
     })).rejects.toMatchObject({ classification: "security" });
+  });
+
+
+  it("persists Communications conversations/messages under user TAC with provider dedupe and workspace RLS", async () => {
+    switchTestKeyring([KEY_ID]);
+    const conversation = await executeCommand(app, createConversationCommand(context, KEY_ID, "communications-pg-conv-1", {
+      sourceId: "pg-communications-conversation-1",
+      channel: "web_widget",
+      projection: { contactName: "PG Communications fixture", messages: [] }
+    }));
+    expect(conversation.kind).toBe("committed");
+    if (conversation.kind !== "committed") throw new Error("Expected Communications conversation commit");
+    const event = {
+      direction: "in" as const, text: "PG integration message",
+      sourceMessageId: "provider-event-communications-1",
+      data: { provider: "test-provider", providerMessageId: "provider-event-communications-1" }
+    };
+    const first = await executeCommand(app, appendConversationMessageCommand(
+      context, KEY_ID, "communications-pg-message-1", "pg-communications-conversation-1", event
+    ));
+    expect(first.kind).toBe("committed");
+    const providerReplay = await executeCommand(app, appendConversationMessageCommand(
+      context, KEY_ID, "communications-pg-message-2", "pg-communications-conversation-1", event
+    ));
+    expect(providerReplay.kind).toBe("committed");
+    if (first.kind !== "committed" || providerReplay.kind !== "committed") throw new Error("Expected message commands to commit");
+    expect(providerReplay.result.id).toBe(first.result.id);
+    const evidence = await admin.query(
+      `SELECT
+         (SELECT count(*)::int FROM app.conversations WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'legacy_id'='pg-communications-conversation-1') AS conversations,
+         (SELECT count(*)::int FROM app.messages WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'source_message_id'='provider-event-communications-1') AS messages,
+         (SELECT count(*)::int FROM app.audit_events WHERE workspace_id=$2 AND action IN ('communications.conversation.create','communications.message.append')) AS audits,
+         (SELECT count(*)::int FROM app.transactional_outbox WHERE workspace_id=$2 AND event_type IN ('communications.conversation.created','communications.message.appended')) AS outbox`,
+      [tenantId, workspaceId]
+    );
+    expect(evidence.rows[0]).toEqual({ conversations: 1, messages: 1, audits: 2, outbox: 2 });
+    const isolated = await executeCommand(app, {
+      namespace: "communications.integration.foreign_workspace_read",
+      context: { ...context, workspaceId: otherWorkspaceId },
+      keyId: KEY_ID, idempotencyKey: "communications-foreign-read",
+      payload: { read: true },
+      execute: async (tx) => {
+        const rows = await tx.client.query(
+          "SELECT count(*)::int AS count FROM app.conversations WHERE tenant_id=$1 AND workspace_id=$2",
+          [tenantId, otherWorkspaceId]
+        );
+        return { count: rows.rows[0].count };
+      }
+    });
+    expect(isolated.kind).toBe("committed");
+    if (isolated.kind === "committed") expect(isolated.result.count).toBe(0);
   });
 
   it("serializes W-3 mapping revocation and denies subsequent worker TX authorization", async () => {
