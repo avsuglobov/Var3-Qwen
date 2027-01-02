@@ -16,7 +16,7 @@ SPEC.loader.exec_module(migrate)
 class ExtensionRegistryTests(unittest.TestCase):
     def test_loads_ordered_checksumming_registry(self):
         items = migrate.load_registry()
-        self.assertEqual([item["id"] for item in items], ["OX-0001", "OX-0002", "OX-0003"])
+        self.assertEqual([item["id"] for item in items], ["OX-0001", "OX-0002", "OX-0003", "OX-0004"])
         self.assertEqual(len(items[0]["checksum"]), 64)
         self.assertEqual(len(items[1]["checksum"]), 64)
         self.assertIn("fn_lock_outbox_service_actor_identity", items[1]["sql"])
@@ -30,6 +30,11 @@ class ExtensionRegistryTests(unittest.TestCase):
         self.assertIn("fn_outbox_worker_readiness", items[2]["sql"])
         self.assertIn("CREATE UNIQUE INDEX outbox_service_actors_actor_id_unique", items[2]["sql"])
         self.assertIn("fn_lock_outbox_service_actor_identity", items[2]["sql"])
+        self.assertEqual(len(items[3]["checksum"]), 64)
+        self.assertIn("fn_outbox_replay_dead", items[3]["sql"])
+        self.assertIn("aiws_outbox_replay_admin", items[3]["sql"])
+        self.assertIn("outbox_replay_audit", items[3]["sql"])
+        self.assertIn("fn_outbox_worker_readiness", items[3]["sql"])
 
     def test_rejects_migration_gap(self):
         with tempfile.TemporaryDirectory() as directory:
