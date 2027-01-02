@@ -941,14 +941,35 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   });
 
   it("gracefully stops the long-running loop and releases undispatched claims", async () => {
-    // Earlier tests deliberately leave retryable events behind; isolate this
-    // loop test so its two events are the only eligible rows in the Tenant.
+    // Use a dedicated disposable Tenant so prior test events cannot affect
+    // which rows the worker claims, and no existing actor state is reused.
+    const shutdownTenantId = randomUUID();
+    const shutdownActorId = randomUUID();
+    const first = randomUUID();
+    const second = randomUUID();
     await admin.query(
-      "UPDATE app.transactional_outbox SET status='delivered',claim_token=NULL,lease_until=NULL,locked_by=NULL WHERE tenant_id=$1 AND status IN ('pending','failed')",
-      [tenantId]
+      "INSERT INTO app.users (id,login,pass_hash,pass_salt,status) VALUES ($1,$2,'synthetic','synthetic','active')",
+      [shutdownActorId, "ox-shutdown-" + shutdownActorId.slice(0, 8)]
     );
-    const first = await insertOutbox("test.loop.shutdown.first");
-    const second = await insertOutbox("test.loop.shutdown.second");
+    await admin.query(
+      "INSERT INTO app.tenants (id,slug,name,status) VALUES ($1,$2,'Outbox Shutdown Tenant','active')",
+      [shutdownTenantId, "ox-shutdown-" + shutdownTenantId.slice(0, 8)]
+    );
+    await admin.query(
+      "INSERT INTO app.tenant_control (tenant_id,status,generation) VALUES ($1,'active',1)",
+      [shutdownTenantId]
+    );
+    await admin.query(
+      "INSERT INTO app.outbox_service_actors (tenant_id,actor_id,created_by) VALUES ($1,$2,'shutdown-integration-test')",
+      [shutdownTenantId, shutdownActorId]
+    );
+    await admin.query(
+      "INSERT INTO app.transactional_outbox (id,tenant_id,event_type,payload) VALUES ($1,$3,'test.loop.shutdown.first',$4::jsonb),($2,$3,'test.loop.shutdown.second',$5::jsonb)",
+      [first, second, shutdownTenantId, JSON.stringify({ eventId: first }), JSON.stringify({ eventId: second })]
+    );
+    const shutdownContext: VerifiedTacContext = {
+      actorId: shutdownActorId, tenantId: shutdownTenantId, workspaceId: null, scope: "tenant"
+    };
     const controller = new AbortController();
     let markStarted!: () => void;
     let markLoopError!: (error: unknown) => void;
@@ -957,7 +978,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
 
     const loop = runOutboxWorkerLoop({
       pool: app,
-      context: workerContext,
+      context: shutdownContext,
       keyId: KEY_ID,
       workerId: "worker-loop-shutdown",
       limit: 2,
@@ -982,8 +1003,8 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     await loop;
 
     const states = await admin.query(
-      "SELECT id,status,claim_token FROM app.transactional_outbox WHERE id = ANY($1::uuid[]) ORDER BY id",
-      [[first, second]]
+      "SELECT id,status,claim_token FROM app.transactional_outbox WHERE tenant_id=$1 ORDER BY id",
+      [shutdownTenantId]
     );
     expect(states.rows).toHaveLength(2);
     expect(states.rows.every((row) => row.status === "failed" && row.claim_token === null)).toBe(true);
