@@ -19,7 +19,7 @@ import { workerTransactionContextFromTrustedGrant } from "@/lib/server/tx/contex
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 import { createCrmLeadCommand, updateCrmLeadCommand } from "@/lib/server/tx/commands/crm-leads";
-import { createConversationCommand, appendConversationMessageCommand } from "@/lib/server/tx/commands/communications";
+import { createConversationCommand, appendConversationMessageCommand, archiveConversationCommand } from "@/lib/server/tx/commands/communications";
 import type { Lead } from "@/lib/schemas";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
@@ -2165,6 +2165,20 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     });
     expect(isolated.kind).toBe("committed");
     if (isolated.kind === "committed") expect(isolated.result.count).toBe(0);
+    const archived = await executeCommand(app, archiveConversationCommand(
+      context, KEY_ID, "communications-pg-archive-1", "pg-communications-conversation-1"
+    ));
+    expect(archived.kind).toBe("committed");
+    const archiveState = await admin.query(
+      "SELECT status,data->>'txcore_archived' AS archived FROM app.conversations WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'legacy_id'='pg-communications-conversation-1'",
+      [tenantId, workspaceId]
+    );
+    expect(archiveState.rows).toEqual([{ status: "closed", archived: "true" }]);
+    const archiveEvidence = await admin.query(
+      "SELECT count(*)::int AS count FROM app.transactional_outbox WHERE workspace_id=$1 AND event_type='communications.conversation.archived'",
+      [workspaceId]
+    );
+    expect(archiveEvidence.rows[0].count).toBe(1);
   });
 
   it("serializes W-3 mapping revocation and denies subsequent worker TX authorization", async () => {
