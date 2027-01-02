@@ -51,3 +51,30 @@ Do not mark this stage TESTED/VERIFIED until CI lint/type/unit/build and live Po
 - Disposable receiver remains test-only. No SMTP, webhook, Telegram or other external adapter was implemented or activated.
 - Production worker remains disabled; no production DB/data/secrets/payments were touched.
 - Next: finish exact-SHA lint/unit/build and dedicated PG16/PG17 acceptance; fix any failures; then record final job-level evidence. A separate reviewed OX migration/admin contract is still required before implementing explicit dead-letter replay; terminal dead rows are not manually reset by this stage.
+
+
+## Final exact-HEAD acceptance — 2027-01-02
+
+The previous pending labels are superseded by completed GitHub Actions on exact
+HEAD `f3c61c0d1c0514c3b0e39c5acbc5d4c068501d69`:
+
+- Full CI [#53233435384](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435384): **SUCCESS**. Quality/unit/eval/production build, e2e security, W-4 entitlement outbox/projection, and all F-001 isolated PostgreSQL jobs passed; TXCORE cluster isolation passed on PG16 and PG17.
+- Full UI audit [#53233435295](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435295): **SUCCESS**.
+- W-4 TC/TX acceptance [#53233435337](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435337): **SUCCESS**.
+- W-3.1 live Tenant integration [#53233435363](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435363): **SUCCESS**.
+- TXCORE drift-check [#53233435343](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435343): **SUCCESS**.
+
+PR #180 remains open and unmerged. Branch and PR head matched the exact SHA
+above when checked. No production worker or external adapter was enabled.
+
+## Next block — OX-0004 replay design
+
+Added
+[OX-0004 Dead-letter replay contract](https://github.com/avsuglobov/Var3-Qwen/blob/security/ASYNC-TENANT-ISOLATION-20270101/docs/security/OX-0004-DEAD-LETTER-REPLAY-CONTRACT-20270102.md)
+on the SECURITY branch (design-only commit
+[b26a2a6](https://github.com/avsuglobov/Var3-Qwen/commit/b26a2a66fcd0244934b53cd67ecfa9b17841a77f)).
+It defines bounded replay generations, immutable audit/idempotency, operator
+authorization, Tenant/control fencing, concurrency and PG16/PG17 acceptance.
+No OX-0004 migration or replay runtime has been applied. Dead rows remain
+terminal until implementation gates (canonical operator identity, audit source,
+composite event key and function-owner privilege model) are verified.
