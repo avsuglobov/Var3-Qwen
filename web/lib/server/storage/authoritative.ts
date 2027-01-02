@@ -122,7 +122,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       const result = await mutate(input, async (client) => {
         const written = await client.query<{ version: string }>(
           `INSERT INTO storage_documents(workspace_id,namespace,document_key,body,version,last_operation_id)
-           VALUES($1,$2,$3,$4::jsonb,1,$5)
+           SELECT $1,$2,$3,$4::jsonb,1,$5 WHERE $6=0
            ON CONFLICT(workspace_id,namespace,document_key) DO UPDATE
              SET body=EXCLUDED.body, version=storage_documents.version+1,
                  last_operation_id=EXCLUDED.last_operation_id, updated_at=now()
