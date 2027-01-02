@@ -236,3 +236,10 @@ Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264a
 ## Проверка актуальности — 2027-01-02 11:29 UTC+07
 
 Owner-doc refresh завершён на main HEAD `1a0498c11fdb442c20fea8e95ac043c87f0fdeaa`. Exact-HEAD CI [#53248711322](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248711322) ожидает выполнения; не считать документационную актуализацию CI-verified до его завершения. См. [текущий статус](00-project-status.md), [реестр веток](18-branches-register.md), [реестр незавершённых работ](23-in-progress-and-unaccepted.md).
+
+
+## Последняя проверка источников — 2027-01-02 11:40 UTC+07
+
+Сверяй текущие статусы только по разделу [актуальной контрольной точки](00-project-status.md), который supersedes исторические таблицы ниже. На момент проверки main `3ed1bcd`, CI #53248865414 SUCCESS; CORE `dcea957` W-4 #53249023366 FAILED на PG16/PG17; DESIGN UI audit #53248452116 и SECURITY UI audit #53248406581 IN_PROGRESS. SECURITY CI/W-4/W-3.1/UI static/drift PASS на точном HEAD `d4e6dd8`. OPS/AI PLATFORM/COMMERCIAL не имеют task-specific commits/runs. PR inventory: 174 total / 131 merged / 42 closed-unmerged / 1 open (#180).
+
+В папке 32 файла: 30 numbered markdown files (00–28, включая два файла с префиксом 00) плюс README и SAAS_ARCHITECTURE_DECISIONS. Исторические и продуктовые документы не обязаны иметь одинаковую дату статуса; требования/решения нельзя интерпретировать как факт реализации.
