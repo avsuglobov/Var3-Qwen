@@ -53,7 +53,7 @@ describe("TC integration secret resolver fail-closed policy", () => {
     ["cross-Workspace", { workspaceId: "77777777-7777-4777-8777-777777777777" }],
     ["cross-Tenant", { tenantId: "88888888-8888-4888-8888-888888888888" }]
   ])("denies %s binding", async (_label, mismatch) => {
-    const repo = repository({ resolveBinding: vi.fn(async () => ({ ...binding, ...mismatch })) });
+    const repo = repository({ resolveBinding: vi.fn(async () => ({ ...binding, ...mismatch } as IntegrationBindingDescriptor)) });
     await expect(resolveIntegrationSecretHandle(repo, {
       scope, provider: "imap", accountKey: "sales-primary", audience: "imap-worker"
     })).rejects.toThrow("Integration secret resolution denied");
@@ -71,7 +71,7 @@ describe("TC integration secret resolver fail-closed policy", () => {
     ["missing secret ref", { secretReferenceId: null }],
     ["invalid key version", { secretKeyVersion: null }]
   ])("denies %s", async (_label, change) => {
-    const repo = repository({ resolveBinding: vi.fn(async () => ({ ...binding, ...change })) });
+    const repo = repository({ resolveBinding: vi.fn(async () => ({ ...binding, ...change } as IntegrationBindingDescriptor)) });
     await expect(resolveIntegrationSecretHandle(repo, {
       scope, provider: "imap", accountKey: "sales-primary", audience: "imap-worker"
     })).rejects.toThrow("Integration secret resolution denied");
