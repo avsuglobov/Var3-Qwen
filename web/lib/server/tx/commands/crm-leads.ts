@@ -122,10 +122,10 @@ export function createCrmLeadCommand(
       const data = { ...rest, legacy_id: sourceId, source_channel: channel, stageId, funnelId, agentId, events };
       await tx.client.query(
         `INSERT INTO app.leads
-           (id, tenant_id, workspace_id, contact_id, name, channel, stage, funnel_id, value, data)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+           (id, tenant_id, workspace_id, contact_id, name, channel, stage, stage_id, funnel_id, value, data)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`,
         [tcId, context.tenantId, context.workspaceId, contactId, name,
-         dbChannel(channel), stageId, funnelId, value ?? null, JSON.stringify(data)]
+         dbChannel(channel), stageId, stageId, funnelId, value ?? null, JSON.stringify(data)]
       );
       for (const event of events) await writeLeadEvent(tx, context.tenantId, context.workspaceId!, tcId, event);
       await tx.audit({
@@ -152,7 +152,7 @@ export function updateCrmLeadCommand(
 ): CommandSpec<{ sourceId: string; patch: CrmLeadPatch }, Lead> {
   assertScope(context);
   if (!ID_RE.test(sourceId)) throw new Error("Invalid source CRM lead id");
-  const patch = structuredClone(patchInput);
+  const patch = leadSchema.omit({ id: true }).partial().strict().parse(patchInput);
   const allowed = new Set(["name","channel","stageId","funnelId","agentId","value","lastActivity","note","email","phone","telegramChatId","telegramUsername","events","crmSync"]);
   if (!patch || Object.keys(patch).length === 0 || Object.keys(patch).some((key) => !allowed.has(key))) {
     throw new Error("CRM lead patch is empty or contains unsupported fields");
@@ -183,7 +183,7 @@ export function updateCrmLeadCommand(
       const value = Object.prototype.hasOwnProperty.call(patch, "value") ? patch.value ?? null : row.value;
       await tx.client.query(
         `UPDATE app.leads
-            SET name=$4, channel=$5, stage=$6, funnel_id=$7, value=$8, data=$9::jsonb, updated_at=now()
+            SET name=$4, channel=$5, stage=$6, stage_id=$6, funnel_id=$7, value=$8, data=$9::jsonb, updated_at=now()
           WHERE tenant_id=$1 AND workspace_id=$2 AND id=$3`,
         [context.tenantId, context.workspaceId, String(row.id), name, channel, stage, funnelId, value, JSON.stringify(data)]
       );
