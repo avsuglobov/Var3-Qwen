@@ -59,6 +59,7 @@ export interface InboundDomainResult {
   leadId?: string;
   conversationId?: string;
   providerMessageId?: string;
+  leadCreated?: boolean;
 }
 
 const MAX_ACCOUNT_KEY = 300;
@@ -656,7 +657,7 @@ export async function executeInboundMailCommand(
         {folder,uidValidity,uid:event.uid,messageId},event.resetCursorEpoch === true);
       await markInboxApplied(tx, inbox.id);
       return {
-        duplicate: false, inboxId: inbox.id, leadId:lead.id, conversationId:conversation.id,
+        duplicate: false, inboxId: inbox.id, leadId:lead.id, leadCreated:lead.created, conversationId:conversation.id,
         providerMessageId: String(stored.rows[0].id)
       };
     }
@@ -810,7 +811,7 @@ export async function executeInboundTelegramCommand(
       }
       await markInboxApplied(tx, inbox.id);
       return {
-        duplicate: false, inboxId: inbox.id, leadId:lead.id, conversationId:conversation.id,
+        duplicate: false, inboxId: inbox.id, leadId:lead.id, leadCreated:lead.created, conversationId:conversation.id,
         providerMessageId: String(stored.rows[0].id)
       };
     }
