@@ -11,7 +11,10 @@ ALTER TABLE app.transactional_outbox
 
 CREATE TABLE app.outbox_replay_audit (
   replay_id uuid PRIMARY KEY,
-  event_id uuid NOT NULL REFERENCES app.transactional_outbox(id),
+  -- Retain the immutable event UUID even if the operational outbox row is later purged.
+  -- Deliberately no FK: FK checks would require exposing this private audit table
+  -- to every role allowed to delete an outbox row.
+  event_id uuid NOT NULL,
   tenant_id uuid NOT NULL,
   prior_attempts integer NOT NULL CHECK (prior_attempts >= 0),
   prior_replay_count integer NOT NULL CHECK (prior_replay_count BETWEEN 0 AND 2),
