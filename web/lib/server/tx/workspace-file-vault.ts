@@ -100,6 +100,7 @@ export class WorkspaceFileIntegrationVaultHandleProvider implements ConsumableIn
     handle: ResolvedIntegrationSecret,
     action: (secret: TSecret) => Promise<T>
   ): Promise<T> {
+    this.pruneExpired();
     const entry = this.handles.get(handle.handle);
     if (!entry || entry.provider !== provider ||
         entry.bindingId !== handle.bindingId ||
