@@ -1,15 +1,17 @@
 export type TxFailureClass = "conflict" | "busy" | "retryable" | "security" | "unknown_outcome" | "unavailable";
 
 export class TransactionManagerError extends Error {
+  readonly causeMessage?: string;
   constructor(
     message: string,
     readonly classification: TxFailureClass,
     readonly httpStatus: number,
     readonly causeCode?: string,
-    readonly causeMessage?: string
+    causeMessage?: string
   ) {
     super(message);
     this.name = "TransactionManagerError";
+    Object.defineProperty(this,"causeMessage",{value:causeMessage,enumerable:false});
   }
 }
 
