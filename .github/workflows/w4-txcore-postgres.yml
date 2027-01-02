@@ -7,7 +7,7 @@ concurrency:
 
 on:
   pull_request:
-    branches: [main, core/CORE-TENANT-ISOLATION-REGRESSION-20261230]
+    branches: [main, core/CORE-TENANT-ISOLATION-REGRESSION-20261230, core/P0-F-LEGACY-CUTOVER-20270102]
     paths:
       - "infra/txcore/migrations/**"
       - "infra/txcore/migrate.py"
@@ -52,6 +52,7 @@ on:
       - "web/lib/server/storage/pg-safe-harness.ts"
       - "web/tests/txcore-postgres.integration.test.ts"
       - "web/tests/txcore-crm-leads.test.ts"
+      - "web/tests/txcore-communications.test.ts"
       - "web/tests/api-v1.test.ts"
       - "web/app/api/v1/leads/route.ts"
       - "web/app/api/collections/**"
