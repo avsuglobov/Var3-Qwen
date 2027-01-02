@@ -48,7 +48,7 @@ jobs:
       - name: CRM lead command tests
         if: always()
         working-directory: web
-        run: npx vitest run tests/txcore-crm-leads.test.ts tests/rest-adapter.test.ts
+        run: npx vitest run tests/txcore-crm-leads.test.ts tests/rest-adapter.test.ts tests/api-v1.test.ts
       - name: Upload inventory artifact
         if: always()
         uses: actions/upload-artifact@v4
