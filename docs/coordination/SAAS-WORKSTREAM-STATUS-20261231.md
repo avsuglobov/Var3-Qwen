@@ -683,3 +683,22 @@ migration checksum, re-run/no-op, runtime readiness and live replay behavior on
 the exact latest HEAD before acceptance. No production/staging DDL, admin
 principal provisioning, event replay or worker activation. Detailed evidence:
 [SECURITY OX-0004 implementation report](reports/SECURITY-OX-0004-DEAD-LETTER-REPLAY-IMPLEMENTATION-20270102.md).
+
+
+### SECURITY OX-0004 first live acceptance — corrective pass 2027-01-02
+
+First full CI on `54119c980b3650beaaa861fba2c21a490c6c9edf` exposed three
+outbox integration test failures identically on PG16 and PG17: stale OX-0003
+test manifest; private audit-table FK access on outbox deletion; and user-disable
+claim fencing not observed. Corrected the test manifest to OX-0004, removed the
+audit FK while retaining the immutable event UUID, and made user-disable claim
+invalidation explicit/idempotent. Strengthened the test to check the claim
+state before and after disable. Corrected OX-0004 SHA-256 pin in both worker
+entrypoints and test manifest.
+
+Current exact HEAD: `f3aa43e5da98a8c93bfd470f01c54d943a8d00e7`.
+CI [#53239301453] queued; W-4 TC/TX [#53239301481] in progress; W-3.1
+[#53239301360] in progress; drift [#53239301482], UI audit [#53239301581]
+and UI W-4 [#53239301411] queued. **Acceptance remains pending; no PASS claim.**
+The third fix is not accepted until exact-head PG16/PG17 tests pass.
+[Detailed failure and remediation report](reports/SECURITY-OX-0004-DEAD-LETTER-REPLAY-IMPLEMENTATION-20270102.md).
