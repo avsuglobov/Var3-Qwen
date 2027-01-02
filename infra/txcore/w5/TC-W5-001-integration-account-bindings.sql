@@ -45,6 +45,7 @@ CREATE TABLE app.integration_account_secret_refs (
   workspace_id uuid NOT NULL,
   tenant_integration_id uuid NOT NULL,
   secret_reference_id uuid NOT NULL,
+  provider text NOT NULL CHECK (provider IN ('imap','telegram')),
   key_version integer NOT NULL CHECK (key_version > 0),
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -125,7 +126,7 @@ ALTER TABLE app.integration_account_cursors OWNER TO aiws_migrator;
 REVOKE ALL ON app.tenant_integration_accounts, app.integration_account_secret_refs,
   app.integration_account_cursors FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
 GRANT SELECT ON app.tenant_integration_accounts TO aiws_app;
-GRANT SELECT ON app.tenant_integration_accounts, app.integration_account_secret_refs TO aiws_rls_helper;
+GRANT SELECT ON app.tenant_integration_accounts, app.integration_account_secret_refs, app.secret_references TO aiws_rls_helper;
 GRANT SELECT, INSERT, UPDATE ON app.integration_account_cursors TO aiws_app;
 GRANT INSERT ON app.audit_events TO aiws_rls_helper;
 
