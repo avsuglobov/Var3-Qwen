@@ -280,6 +280,15 @@ jobs:
               conn.execute(Path("infra/txcore/w5/TC-W5-003-worker-blob-attachment-policies.sql").read_text())
           print("applied W5 worker blob attachment RLS extension to isolated job-local PostgreSQL")
           PY
+      - name: Apply W-5 Telegram chat contact identity extension to isolated TXCORE database
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          with psycopg.connect(os.environ["TXCORE_TEST_ADMIN_URL"]) as conn:
+              conn.execute(Path("infra/txcore/w5/TC-W5-004-telegram-chat-contact-identity.sql").read_text())
+          print("applied W5 Telegram chat contact identity extension to isolated job-local PostgreSQL")
+          PY
       - name: Execute TAC, TX-1/TX-2, RLS, W-3 bridge and W-5 integration binding tests as app_login
         working-directory: web
         env:
