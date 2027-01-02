@@ -1043,7 +1043,7 @@ async function main() {
     check("этап 16: /api/ai/status без блока ai — провайдер не настроен", stAi0.configured === false && stAi0.apiKeyMask === null);
     const repAi0 = await page.request.post(BASE + "/api/ai/reply", { data: { scope: "boss", message: "какая цена тарифа?" } });
     const repAi0Body = await repAi0.json();
-    check("этап 31: /api/ai/reply без провайдера — 503 unavailable/ai_not_configured + «Требует человека»", repAi0.status === 503 && repAi0Body.code === "unavailable" && repAi0Body.detail === "ai_not_configured" && repAi0Body.message.includes("Требует человека"));
+    check("этап 31: /api/ai/reply без провайдера — 503 unavailable/ai_not_configured + «Требует человека»", repAi0.status() === 503 && repAi0Body.code === "unavailable" && repAi0Body.detail === "ai_not_configured" && repAi0Body.message.includes("Требует человека"), JSON.stringify({ status: repAi0.status(), body: repAi0Body }));
     // The audit is running inside the approved named Workspace: AI credentials are
     // workspace-scoped and must be written to secrets-ws/<workspaceId>.json, not the
     // global secrets.json (which intentionally contains auth only in this context).
@@ -1081,12 +1081,12 @@ async function main() {
     check("этап 16: статус с провайдером — configured true, ключ уходит только маской", stAi1Response.status() === 200 && stAi1.configured === true && stAi1.provider === "openai" && stAi1.apiKeyMask === "••••7890" && !JSON.stringify(stAi1).includes("test-key"), JSON.stringify({ status: stAi1Response.status(), body: stAi1 }));
     const repFail = await page.request.post(BASE + "/api/ai/reply", { data: { scope: "boss", message: "какая цена тарифа?" } });
     const repFailBody = await repFail.json();
-    check("этап 16: недоступный LLM — 503 unavailable с честной причиной, демо-подмены нет", repFail.status === 503 && repFailBody.code === "unavailable" && /недоступен/.test(repFailBody.message));
+    check("этап 16: недоступный LLM — 503 unavailable с честной причиной, демо-подмены нет", repFail.status() === 503 && repFailBody.code === "unavailable" && /недоступен/.test(repFailBody.message), JSON.stringify({ status: repFail.status(), body: repFailBody }));
     // Restore the exact workspace-scoped fixture without touching global auth/secrets.
     if (hadAiSecretsFile) fs.writeFileSync(aiSecretsPath, secretsBeforeAi, { mode: 0o600 });
     else fs.rmSync(aiSecretsPath, { force: true });
     const repAi2 = await page.request.post(BASE + "/api/ai/reply", { data: { scope: "boss", message: "какая цена тарифа?" } });
-    check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
+    check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status() === 503, JSON.stringify({ status: repAi2.status(), body: await repAi2.json() }));
 
     // этап 31: биллинг-заглушка — карта (маской), счёт, QR-SVG, fail-closed /pay/<token> без одобренной Tenant mapping
     await page.locator("[data-testid=settings-tab-data]").click();
@@ -1108,9 +1108,10 @@ async function main() {
     await page.locator(`[data-testid=billing-qr-${invNumber}]`).click();
     await page.waitForSelector("[data-testid=billing-qr-img]", { timeout: 8000 });
     const qrSrc = await page.locator("[data-testid=billing-qr-img]").getAttribute("src");
-    const qrRes = await fetch(BASE + qrSrc);
+    const qrRes = await page.request.get(BASE + qrSrc);
     const qrSvg = await qrRes.text();
-    check("этап 31 + R4B: QR-маршрут отдаёт SVG с матрицей QR (v5 для ссылки с токеном, тихая зона 8)", qrRes.status === 200 && (qrRes.headers.get("content-type") ?? "").includes("image/svg+xml") && qrSvg.includes('viewBox="0 0 45 45"'));
+    const qrContentType = qrRes.headers()["content-type"] ?? "";
+    check("этап 31 + R4B: QR-маршрут отдаёт SVG с матрицей QR (v5 для ссылки с токеном, тихая зона 8)", qrRes.status() === 200 && qrContentType.includes("image/svg+xml") && qrSvg.includes('viewBox="0 0 45 45"'), JSON.stringify({ status: qrRes.status(), contentType: qrContentType, body: qrSvg.slice(0, 240) }));
     // R4B: публичная ссылка/claim — по токену счёта (внутренний id на /pay больше не работает)
     const invPayToken = await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json()).then((d) => d.items[0].payToken));
     await page.locator("[data-testid=billing-qr-close]").click();
@@ -1118,15 +1119,15 @@ async function main() {
     // RLS/control-plane contract требует fail-closed: публичный токен не открывает счёт и не меняет статус.
     const payRes = await fetch(BASE + `/pay/${invPayToken}`);
     const payHtml = await payRes.text();
-    check("этап 31: /pay/<token> без одобренной Tenant mapping — единое состояние «Счёт не найден», без суммы/назначения/реквизитов", payRes.status === 200 && payHtml.includes("Счёт не найден") && !payHtml.includes('data-testid="pay-amount"') && !payHtml.includes("Абонентская плата за ноябрь (e2e)") && !payHtml.includes("4242 4242 4242 4242"));
+    check("этап 31: /pay/<token> без одобренной Tenant mapping — единое состояние «Счёт не найден», без суммы/назначения/реквизитов", payRes.status === 200 && payHtml.includes("Счёт не найден") && !payHtml.includes('data-testid="pay-amount"') && !payHtml.includes("Абонентская плата за ноябрь (e2e)") && !payHtml.includes("4242 4242 4242 4242"), JSON.stringify({ status: payRes.status, foundMessage: payHtml.includes("Счёт не найден"), amountLeaked: payHtml.includes('data-testid="pay-amount"'), purposeLeaked: payHtml.includes("Абонентская плата за ноябрь (e2e)"), cardLeaked: payHtml.includes("4242 4242 4242 4242") }));
     const claimRes = await fetch(BASE + "/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invPayToken }) });
     const claimBody = await claimRes.json();
-    check("этап 31: публичный claim без одобренной Tenant mapping — 404, статус не раскрывается и не меняется", claimRes.status === 404 && claimBody.error === "not_found");
+    check("этап 31: публичный claim без одобренной Tenant mapping — 404, статус не раскрывается и не меняется", claimRes.status === 404 && claimBody.error === "not_found", JSON.stringify({ status: claimRes.status, body: claimBody }));
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-data]").click(); // после reload активная вкладка сбрасывается на «Профиль»
     await page.waitForSelector("[data-testid=billing-invoice]", { timeout: 8000 });
     const invStatus1 = await page.locator("[data-testid=billing-invoice-status]").first().innerText();
-    check("этап 31: без одобренной Tenant mapping счёт остаётся «Ожидает оплаты», кнопка подтверждения недоступна", /ожидает/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 0, invStatus1);
+    check("этап 31: без одобренной Tenant mapping счёт остаётся «Ожидает оплаты», кнопка подтверждения недоступна", /ожидает/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 0, JSON.stringify({ status: invStatus1, confirmButtons: await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count() }));
 
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);
