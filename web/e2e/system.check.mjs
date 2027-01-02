@@ -989,6 +989,13 @@ async function main() {
     await page.waitForSelector("[data-testid=settings-caldav-empty]", { timeout: 8000 });
     check("этап 24: удаление аккаунта возвращает пустое состояние (не мусорим соседним наборам)", true);
 
+    // Later auth/session scenarios may change the active Workspace. Re-select the exact
+    // Tenant Workspace whose secrets file is used by this fixture before every AI assertion.
+    const aiWorkspaceRestore = await page.request.post(BASE + "/api/workspaces/switch", { data: { workspaceId: workspace28.id } });
+    const aiWorkspaceRestoreBody = aiWorkspaceRestore.ok() ? await aiWorkspaceRestore.json() : {};
+    check("этап 16: перед AI-проверками восстановлен исходный Tenant Workspace", aiWorkspaceRestore.status() === 200 && aiWorkspaceRestoreBody.activeWorkspaceId === workspace28.id, JSON.stringify({ status: aiWorkspaceRestore.status(), body: aiWorkspaceRestoreBody }));
+    if (!aiWorkspaceRestore.ok()) throw new Error("этап 16: не удалось восстановить Tenant Workspace — " + aiWorkspaceRestore.status() + " " + (await aiWorkspaceRestore.text()).slice(0, 180));
+
     // этап 16 + 31: AI-маршруты — production fail-closed: 503 unavailable/ai_not_configured + handoff.
     const stAi0Response = await page.request.get(BASE + "/api/ai/status");
     const stAi0 = await stAi0Response.json();
