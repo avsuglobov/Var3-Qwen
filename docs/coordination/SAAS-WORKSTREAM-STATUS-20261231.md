@@ -606,3 +606,6 @@ CORE exact-SHA CI update (2027-01-02): `11722f3a15c817a45a1d6e93860e8d324997efc1
 
 
 CORE CI correction: exact-HEAD run [#53231429051](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231429051) failed PG16+PG17 at typecheck because the new test fixture widened `chatType` enum literals to `string`; integration tests were skipped. Fixed fixture typing using `as const` in CORE commit `5f5802609e2b737ab9e078fa9864924bbefbde8e`. Awaiting fresh exact-HEAD W-4 acceptance; do not treat Telegram DB read assertion as accepted until it passes.
+
+
+CORE security review addendum: TC-0108 dynamic RLS gives `tenant_integrations` a Workspace policy; a worker sees only rows with matching workspace_id. A null-workspace tenant-level integration is visible only to a tenant manager in tenant scope. `secret_references` has tenant_id but no workspace_id and is tenant-scoped, so Workspace workers cannot read it directly. Direct worker join to resolve vault secrets is therefore unavailable by design. Need narrow audited control-plane resolver or formally approved workspace-scoped secret-binding schema; no broad RLS grants/plaintext exposure. Negative authorization/revocation tests required before cutover.
