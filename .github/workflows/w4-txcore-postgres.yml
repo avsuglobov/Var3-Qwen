@@ -192,7 +192,7 @@ jobs:
         run: npm run typecheck
       - name: Run IMAP UIDVALIDITY, mail, Telegram and scheduled Workspace context regression tests
         working-directory: web
-        run: npx vitest run tests/mail.test.ts tests/tx-mail-poller.test.ts tests/tx-telegram-poller.test.ts tests/telegram.test.ts tests/telegram-production.test.ts tests/workspace-context.test.ts --reporter=verbose
+        run: npx vitest run tests/mail.test.ts tests/tx-mail-poller.test.ts tests/tx-telegram-poller.test.ts tests/tx-telegram-callback-inbox.test.ts tests/tx-telegram-webhook.test.ts tests/telegram-poller-gate.test.ts tests/telegram.test.ts tests/telegram-production.test.ts tests/workspace-context.test.ts --reporter=verbose
       - name: Run strict TC inbound compatibility mapping tests
         working-directory: web
         run: npx vitest run tests/tx-inbound-compat.test.ts --reporter=verbose
