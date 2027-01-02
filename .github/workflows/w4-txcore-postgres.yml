@@ -77,10 +77,14 @@ on:
       - "infra/saas/w4/W4-004-ai-settlement-idempotency.sql"
       - ".github/workflows/w4-txcore-postgres.yml"
   push:
-    branches: [main, core/CORE-TENANT-ISOLATION-REGRESSION-20261230]
+    branches: [main, core/CORE-TENANT-ISOLATION-REGRESSION-20261230, core/P0-E-DURABLE-STORAGE-20270102]
     paths:
       - "infra/txcore/migrations/**"
       - "infra/txcore/migrate.py"
+      - "web/lib/server/storage/authoritative.ts"
+      - "web/lib/server/storage/authoritative-migrations.ts"
+      - "web/tests/postgres-authoritative-storage.integration.test.ts"
+      - "web/scripts/postgres-two-process-harness.mjs"
       - "infra/txcore/w4/**"
       - "infra/txcore/contracts/tc0201_0205_v1/**"
       - "web/lib/server/tac/**"
