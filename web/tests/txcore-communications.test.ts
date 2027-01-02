@@ -48,7 +48,7 @@ describe("Transaction Core communications commands",()=>{
   expect(f.audits).toHaveLength(1);expect(f.outbox).toHaveLength(1);
  });
  it("appends a message as a durable child row in the same command",async()=>{
-  const f=fakeTx(sql=>sql.includes("SELECT id FROM app.conversations")?[{id:"55555555-5555-4555-8555-555555555555"}]:[]);
+  const f=fakeTx(sql=>sql.includes("SELECT id,channel,external_id FROM app.conversations")?[{id:"55555555-5555-4555-8555-555555555555",channel:"telegram",external_id:"chat-42"}]:[]);
   const spec=appendConversationMessageCommand(context,"tac-test","msg-append-1","legacy-conv-1",{
    direction:"out",text:"Hello",sourceMessageId:"provider-msg-1",occurredAt:"2027-01-02T10:00:00.000Z"
   });
@@ -56,7 +56,14 @@ describe("Transaction Core communications commands",()=>{
   expect(result.conversationId).toBe("55555555-5555-4555-8555-555555555555");
   expect(f.calls.some(c=>c.sql.includes("INSERT INTO app.messages"))).toBe(true);
   expect(f.calls.some(c=>c.sql.includes("UPDATE app.conversations SET updated_at"))).toBe(true);
-  expect(f.audits).toHaveLength(1);expect(f.outbox).toHaveLength(1);
+  expect(f.audits).toHaveLength(1);
+  expect(f.outbox).toMatchObject([
+   {eventType:"communications.message.appended"},
+   {eventType:"communications.message.delivery.requested",payload:{
+    messageId:result.id,conversationId:result.conversationId,channel:"telegram",
+    conversationExternalId:"chat-42",providerIdempotencyKey:"tc-message:"+result.id
+   }}
+  ]);
  });
  it("fails closed for malformed identity and empty message",()=>{
   expect(()=>createConversationCommand(context,"tac-test","bad key",{sourceId:"x",channel:"not-a-channel",projection:{}})).toThrow();
