@@ -178,3 +178,10 @@ flowchart TB
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+## Accepted versus branch-only — 2027-01-02 11:29 UTC+07
+
+The main application baseline remains separate from ongoing work in CORE, DESIGN and SECURITY. Previous successful PG16/PG17 checks for CORE W5/resolver/encrypted-vault work and previous SECURITY OX-0004 checks are valid only for their cited exact SHAs; they do not prove the latest branch heads are accepted. Latest CORE W-4 is queued, DESIGN has no exact-HEAD full UI audit, and SECURITY exact-HEAD OX-0004 checks remain pending. These items must stay in the in-progress register until the latest SHA passes required checks and the approved integration/review path completes.
+
+No OPS, AI PLATFORM or COMMERCIAL deliverable has been evidenced on its assigned branch. No production cutover, real payment activation or customer-data admission is accepted.
