@@ -1084,6 +1084,171 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     switchTestKeyring([KEY_ID, WORKER_KEY_ID]);
   });
 
+  it("resolves account bindings under TAC, isolates sibling Workspaces, rotates refs and enforces revocation", async () => {
+    const workerGrant = {
+      principalId: workerActorId, tenantId, workspaceId,
+      principalType: "worker" as const, tacKeyId: WORKER_KEY_ID
+    };
+    const workerContext = workerTransactionContextFromTrustedGrant(workerGrant);
+    const assertion = issueWorkerTacAssertion(workerContext, WORKER_KEY_ID);
+    const imapCatalog = await admin.query(
+      "INSERT INTO app.integration_catalog(code,name,is_active) VALUES ('imap','IMAP',true) ON CONFLICT(code) DO UPDATE SET is_active=true RETURNING id"
+    );
+    const tgCatalog = await admin.query(
+      "INSERT INTO app.integration_catalog(code,name,is_active) VALUES ('telegram','Telegram',true) ON CONFLICT(code) DO UPDATE SET is_active=true RETURNING id"
+    );
+    const imapVersion = await admin.query(
+      "INSERT INTO app.integration_versions(integration_id,version,is_active) VALUES ($1,'w5-test',true) ON CONFLICT(integration_id,version) DO UPDATE SET is_active=true RETURNING id",
+      [imapCatalog.rows[0].id]
+    );
+    const tgVersion = await admin.query(
+      "INSERT INTO app.integration_versions(integration_id,version,is_active) VALUES ($1,'w5-test',true) ON CONFLICT(integration_id,version) DO UPDATE SET is_active=true RETURNING id",
+      [tgCatalog.rows[0].id]
+    );
+    const imapParent = await admin.query(
+      `INSERT INTO app.tenant_integrations(tenant_id,workspace_id,integration_id,integration_version_id,status,enabled_at)
+       VALUES ($1,$2,$3,$4,'enabled',now())
+       ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=EXCLUDED.workspace_id,
+         integration_version_id=EXCLUDED.integration_version_id,status='enabled',enabled_at=now(),disabled_at=NULL
+       RETURNING id`,
+      [tenantId, workspaceId, imapCatalog.rows[0].id, imapVersion.rows[0].id]
+    );
+    const tgParent = await admin.query(
+      `INSERT INTO app.tenant_integrations(tenant_id,workspace_id,integration_id,integration_version_id,status,enabled_at)
+       VALUES ($1,$2,$3,$4,'enabled',now())
+       ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=EXCLUDED.workspace_id,
+         integration_version_id=EXCLUDED.integration_version_id,status='enabled',enabled_at=now(),disabled_at=NULL
+       RETURNING id`,
+      [tenantId, workspaceId, tgCatalog.rows[0].id, tgVersion.rows[0].id]
+    );
+    const bindingA = randomUUID(), bindingB = randomUUID(), bindingBot = randomUUID();
+    const refA1 = randomUUID(), refA2 = randomUUID(), refB = randomUUID(), refBot = randomUUID();
+    await admin.query(
+      `INSERT INTO app.tenant_integration_accounts(id,tenant_id,workspace_id,tenant_integration_id,provider,account_key)
+       VALUES ($1,$2,$3,$4,'imap','mailbox-sales'),($5,$2,$3,$4,'imap','mailbox-support'),
+              ($6,$2,$3,$7,'telegram','bot-support')`,
+      [bindingA,tenantId,workspaceId,imapParent.rows[0].id,bindingB,bindingBot,tgParent.rows[0].id]
+    );
+    await admin.query(
+      `INSERT INTO app.secret_references(id,tenant_id,tenant_integration_id,provider,external_ref,key_version)
+       VALUES ($1,$2,$3,'imap','vault://synthetic/mailbox-sales/v1',1),
+              ($4,$2,$3,'imap','vault://synthetic/mailbox-support/v1',1),
+              ($5,$2,$6,'telegram','vault://synthetic/bot-support/v1',1)`,
+      [refA1,tenantId,imapParent.rows[0].id,refB,refBot,tgParent.rows[0].id]
+    );
+    await admin.query(
+      `INSERT INTO app.integration_account_secret_refs(binding_id,tenant_id,workspace_id,tenant_integration_id,
+           secret_reference_id,provider,key_version)
+       VALUES ($1,$2,$3,$4,$5,'imap',1),($6,$2,$3,$4,$7,'imap',1),
+              ($8,$2,$3,$9,$10,'telegram',1)`,
+      [bindingA,tenantId,workspaceId,imapParent.rows[0].id,refA1,
+       bindingB,refB,bindingBot,tgParent.rows[0].id,refBot]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_workspace_mappings
+         (source_tenant_id,source_workspace_id,source_generation_epoch,target_tenant_id,target_workspace_id,
+          mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,'w3-other-workspace',1,$1,$2,'approved',1,'synthetic:w5-other','synthetic-owner','synthetic:w5-approval',now())
+       ON CONFLICT(source_tenant_id,source_workspace_id) DO NOTHING`,
+      [tenantId,otherWorkspaceId]
+    );
+
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId,assertion.nonce,assertion.until,assertion.actorId,
+         assertion.tenantId,assertion.workspaceId,assertion.scope,assertion.signature]
+      );
+      const privilege = await client.query(
+        "SELECT has_table_privilege(session_user,'app.secret_references','SELECT') AS can_read_secret_refs"
+      );
+      expect(privilege.rows[0].can_read_secret_refs).toBe(false);
+      const visible = await client.query(
+        "SELECT account_key FROM app.tenant_integration_accounts ORDER BY account_key"
+      );
+      expect(visible.rows).toEqual([
+        { account_key: "bot-support" }, { account_key: "mailbox-sales" }, { account_key: "mailbox-support" }
+      ]);
+      const resolved = await client.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
+        [tenantId,workspaceId]
+      );
+      expect(resolved.rows).toEqual([expect.objectContaining({
+        binding_id: bindingA, tenant_integration_id: imapParent.rows[0].id,
+        provider: "imap", account_key: "mailbox-sales",
+        binding_generation: "1", secret_reference_id: refA1, key_version: 1
+      })]);
+      await expect(client.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,'w3-other-workspace',1,'imap','mailbox-sales')",
+        [tenantId]
+      )).rejects.toThrow(/W-3 mapping mismatch/);
+      await expect(client.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,$2,2,'imap','mailbox-sales')",
+        [tenantId,workspaceId]
+      )).rejects.toThrow(/W-3 mapping mismatch/);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
+
+    // Rotation installs a pre-created vault reference atomically and increments
+    // the binding generation; the resolver never returns the external_ref.
+    await admin.query(
+      "INSERT INTO app.secret_references(id,tenant_id,tenant_integration_id,provider,external_ref,key_version) VALUES ($1,$2,$3,'imap','vault://synthetic/mailbox-sales/v2',2)",
+      [refA2,tenantId,imapParent.rows[0].id]
+    );
+    await admin.query("SELECT app.fn_rotate_integration_account_secret($1,$2,2)",[bindingA,refA2]);
+    const clientAfterRotation = await app.connect();
+    try {
+      await clientAfterRotation.query("BEGIN");
+      const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
+      await clientAfterRotation.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
+      const rotated = await clientAfterRotation.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
+        [tenantId,workspaceId]
+      );
+      expect(rotated.rows[0]).toMatchObject({
+        binding_id: bindingA, binding_generation: "2", secret_reference_id: refA2, key_version: 2
+      });
+      await clientAfterRotation.query("COMMIT");
+    } catch (error) {
+      await clientAfterRotation.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(clientAfterRotation);
+    }
+
+    await admin.query("SELECT app.fn_revoke_integration_account($1)",[bindingA]);
+    const revokedClient = await app.connect();
+    try {
+      await revokedClient.query("BEGIN");
+      const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
+      await revokedClient.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
+      await expect(revokedClient.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
+        [tenantId,workspaceId]
+      )).rejects.toThrow(/absent, disabled, revoked/);
+      const sibling = await revokedClient.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-support')",
+        [tenantId,workspaceId]
+      );
+      expect(sibling.rows[0].binding_id).toBe(bindingB);
+      await revokedClient.query("COMMIT");
+    } catch (error) {
+      await revokedClient.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(revokedClient);
+    }
+  });
+
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
     const inboundWorkerGrant = {
       principalId: workerActorId, tenantId, workspaceId,
@@ -1291,171 +1456,6 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       ...revokeFence, idempotencyKey: "worker-command-after-key-revocation",
       payload: { value: "denied" }, execute: async () => ({ committed: true })
     })).rejects.toMatchObject({ classification: "security" });
-  });
-
-  it("resolves account bindings under TAC, isolates sibling Workspaces, rotates refs and enforces revocation", async () => {
-    const workerGrant = {
-      principalId: workerActorId, tenantId, workspaceId,
-      principalType: "worker" as const, tacKeyId: WORKER_KEY_ID
-    };
-    const workerContext = workerTransactionContextFromTrustedGrant(workerGrant);
-    const assertion = issueWorkerTacAssertion(workerContext, WORKER_KEY_ID);
-    const imapCatalog = await admin.query(
-      "INSERT INTO app.integration_catalog(code,name,is_active) VALUES ('imap','IMAP',true) ON CONFLICT(code) DO UPDATE SET is_active=true RETURNING id"
-    );
-    const tgCatalog = await admin.query(
-      "INSERT INTO app.integration_catalog(code,name,is_active) VALUES ('telegram','Telegram',true) ON CONFLICT(code) DO UPDATE SET is_active=true RETURNING id"
-    );
-    const imapVersion = await admin.query(
-      "INSERT INTO app.integration_versions(integration_id,version,is_active) VALUES ($1,'w5-test',true) ON CONFLICT(integration_id,version) DO UPDATE SET is_active=true RETURNING id",
-      [imapCatalog.rows[0].id]
-    );
-    const tgVersion = await admin.query(
-      "INSERT INTO app.integration_versions(integration_id,version,is_active) VALUES ($1,'w5-test',true) ON CONFLICT(integration_id,version) DO UPDATE SET is_active=true RETURNING id",
-      [tgCatalog.rows[0].id]
-    );
-    const imapParent = await admin.query(
-      `INSERT INTO app.tenant_integrations(tenant_id,workspace_id,integration_id,integration_version_id,status,enabled_at)
-       VALUES ($1,$2,$3,$4,'enabled',now())
-       ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=EXCLUDED.workspace_id,
-         integration_version_id=EXCLUDED.integration_version_id,status='enabled',enabled_at=now(),disabled_at=NULL
-       RETURNING id`,
-      [tenantId, workspaceId, imapCatalog.rows[0].id, imapVersion.rows[0].id]
-    );
-    const tgParent = await admin.query(
-      `INSERT INTO app.tenant_integrations(tenant_id,workspace_id,integration_id,integration_version_id,status,enabled_at)
-       VALUES ($1,$2,$3,$4,'enabled',now())
-       ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=EXCLUDED.workspace_id,
-         integration_version_id=EXCLUDED.integration_version_id,status='enabled',enabled_at=now(),disabled_at=NULL
-       RETURNING id`,
-      [tenantId, workspaceId, tgCatalog.rows[0].id, tgVersion.rows[0].id]
-    );
-    const bindingA = randomUUID(), bindingB = randomUUID(), bindingBot = randomUUID();
-    const refA1 = randomUUID(), refA2 = randomUUID(), refB = randomUUID(), refBot = randomUUID();
-    await admin.query(
-      `INSERT INTO app.tenant_integration_accounts(id,tenant_id,workspace_id,tenant_integration_id,provider,account_key)
-       VALUES ($1,$2,$3,$4,'imap','mailbox-sales'),($5,$2,$3,$4,'imap','mailbox-support'),
-              ($6,$2,$3,$7,'telegram','bot-support')`,
-      [bindingA,tenantId,workspaceId,imapParent.rows[0].id,bindingB,bindingBot,tgParent.rows[0].id]
-    );
-    await admin.query(
-      `INSERT INTO app.secret_references(id,tenant_id,tenant_integration_id,provider,external_ref,key_version)
-       VALUES ($1,$2,$3,'imap','vault://synthetic/mailbox-sales/v1',1),
-              ($4,$2,$3,'imap','vault://synthetic/mailbox-support/v1',1),
-              ($5,$2,$6,'telegram','vault://synthetic/bot-support/v1',1)`,
-      [refA1,tenantId,imapParent.rows[0].id,refB,refBot,tgParent.rows[0].id]
-    );
-    await admin.query(
-      `INSERT INTO app.integration_account_secret_refs(binding_id,tenant_id,workspace_id,tenant_integration_id,
-           secret_reference_id,provider,key_version)
-       VALUES ($1,$2,$3,$4,$5,'imap',1),($6,$2,$3,$4,$7,'imap',1),
-              ($8,$2,$3,$9,$10,'telegram',1)`,
-      [bindingA,tenantId,workspaceId,imapParent.rows[0].id,refA1,
-       bindingB,refB,bindingBot,tgParent.rows[0].id,refBot]
-    );
-    await admin.query(
-      `INSERT INTO app.w3_tc_workspace_mappings
-         (source_tenant_id,source_workspace_id,source_generation_epoch,target_tenant_id,target_workspace_id,
-          mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
-       VALUES ($1,'w3-other-workspace',1,$1,$2,'approved',1,'synthetic:w5-other','synthetic-owner','synthetic:w5-approval',now())
-       ON CONFLICT(source_tenant_id,source_workspace_id) DO NOTHING`,
-      [tenantId,otherWorkspaceId]
-    );
-
-    const client = await app.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query(
-        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
-        [assertion.keyId,assertion.nonce,assertion.until,assertion.actorId,
-         assertion.tenantId,assertion.workspaceId,assertion.scope,assertion.signature]
-      );
-      const privilege = await client.query(
-        "SELECT has_table_privilege(session_user,'app.secret_references','SELECT') AS can_read_secret_refs"
-      );
-      expect(privilege.rows[0].can_read_secret_refs).toBe(false);
-      const visible = await client.query(
-        "SELECT account_key FROM app.tenant_integration_accounts ORDER BY account_key"
-      );
-      expect(visible.rows).toEqual([
-        { account_key: "bot-support" }, { account_key: "mailbox-sales" }, { account_key: "mailbox-support" }
-      ]);
-      const resolved = await client.query(
-        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
-        [tenantId,workspaceId]
-      );
-      expect(resolved.rows).toEqual([expect.objectContaining({
-        binding_id: bindingA, tenant_integration_id: imapParent.rows[0].id,
-        provider: "imap", account_key: "mailbox-sales",
-        binding_generation: "1", secret_reference_id: refA1, key_version: 1
-      })]);
-      await expect(client.query(
-        "SELECT * FROM app.fn_resolve_integration_account($1,'w3-other-workspace',1,'imap','mailbox-sales')",
-        [tenantId]
-      )).rejects.toThrow(/W-3 mapping mismatch/);
-      await expect(client.query(
-        "SELECT * FROM app.fn_resolve_integration_account($1,$2,2,'imap','mailbox-sales')",
-        [tenantId,workspaceId]
-      )).rejects.toThrow(/W-3 mapping mismatch/);
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      await releaseTacClient(client);
-    }
-
-    // Rotation installs a pre-created vault reference atomically and increments
-    // the binding generation; the resolver never returns the external_ref.
-    await admin.query(
-      "INSERT INTO app.secret_references(id,tenant_id,tenant_integration_id,provider,external_ref,key_version) VALUES ($1,$2,$3,'imap','vault://synthetic/mailbox-sales/v2',2)",
-      [refA2,tenantId,imapParent.rows[0].id]
-    );
-    await admin.query("SELECT app.fn_rotate_integration_account_secret($1,$2,2)",[bindingA,refA2]);
-    const clientAfterRotation = await app.connect();
-    try {
-      await clientAfterRotation.query("BEGIN");
-      const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
-      await clientAfterRotation.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
-        [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
-      const rotated = await clientAfterRotation.query(
-        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
-        [tenantId,workspaceId]
-      );
-      expect(rotated.rows[0]).toMatchObject({
-        binding_id: bindingA, binding_generation: "2", secret_reference_id: refA2, key_version: 2
-      });
-      await clientAfterRotation.query("COMMIT");
-    } catch (error) {
-      await clientAfterRotation.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      await releaseTacClient(clientAfterRotation);
-    }
-
-    await admin.query("SELECT app.fn_revoke_integration_account($1)",[bindingA]);
-    const revokedClient = await app.connect();
-    try {
-      await revokedClient.query("BEGIN");
-      const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
-      await revokedClient.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
-        [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
-      await expect(revokedClient.query(
-        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
-        [tenantId,workspaceId]
-      )).rejects.toThrow(/absent, disabled, revoked/);
-      const sibling = await revokedClient.query(
-        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-support')",
-        [tenantId,workspaceId]
-      );
-      expect(sibling.rows[0].binding_id).toBe(bindingB);
-      await revokedClient.query("COMMIT");
-    } catch (error) {
-      await revokedClient.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      await releaseTacClient(revokedClient);
-    }
   });
 
   it("serializes W-3 mapping revocation and denies subsequent worker TX authorization", async () => {
