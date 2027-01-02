@@ -182,7 +182,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 ALTER FUNCTION app.fn_w3_tc_identity_audit_insert_guard() OWNER TO aiws_migrator;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_insert_guard() FROM PUBLIC;
 CREATE TRIGGER w3_tc_identity_audit_insert_guard BEFORE INSERT ON app.w3_tc_identity_audit
@@ -191,7 +191,7 @@ CREATE TRIGGER w3_tc_identity_audit_insert_guard BEFORE INSERT ON app.w3_tc_iden
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_append_only()
 RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
 BEGIN RAISE EXCEPTION 'W-3/TC identity audit is append-only' USING ERRCODE='55000'; END;
-$;
+$$;
 ALTER FUNCTION app.fn_w3_tc_identity_audit_append_only() OWNER TO aiws_migrator;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_append_only() FROM PUBLIC;
 CREATE TRIGGER w3_tc_identity_audit_append_only BEFORE UPDATE OR DELETE ON app.w3_tc_identity_audit
