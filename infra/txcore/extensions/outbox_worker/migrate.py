@@ -209,7 +209,9 @@ def main():
     try:
         return run(args.dsn, args.list)
     except (ExtensionError, psycopg.Error) as exc:
-        print(f"OUTBOX EXTENSION ABORTED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        # Never echo database diagnostics: they may contain connection/query details.
+        code = getattr(exc, "sqlstate", None) or "extension_or_database_error"
+        print(f"OUTBOX EXTENSION ABORTED: {type(exc).__name__}: {code}", file=sys.stderr)
         return 1
 
 

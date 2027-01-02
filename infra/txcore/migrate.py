@@ -345,8 +345,9 @@ def main():
         print(f"MIGRATION ABORTED: {e}", file=sys.stderr)
         return 1
     except psycopg.Error as e:
-        print(f"MIGRATION ABORTED (database error): "
-              f"{getattr(e, 'sqlstate', None)} {e}", file=sys.stderr)
+        # Database exceptions can include connection/query details; never echo them.
+        code = getattr(e, "sqlstate", None) or "database_error"
+        print(f"MIGRATION ABORTED (database error): {type(e).__name__}: {code}", file=sys.stderr)
         return 1
 
 

@@ -4,6 +4,7 @@ import { avitoTokenMatches, avitoTokenSegmentValid } from "@/lib/server/avito/we
 import { readAvitoBlock, writeAvitoBlock } from "@/lib/server/secrets";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { resolveMappedTenantWorkspace } from "@/lib/server/workspaces";
+import { readBoundedRequestText } from "@/lib/server/request-body";
 
 type Ctx = { params: Promise<{ workspaceId: string; token: string }> };
 
@@ -58,10 +59,14 @@ async function handleAvitoWebhook(req: Request, token: string): Promise<Response
     // Чужой/подобранный токен — та же честная 404, без раскрытия причины.
     return Response.json({ ok: false, error: "Вебхук не найден — переподпишите URL в карточке «Авито»" }, { status: 404 });
   }
-  const raw = await req.text().catch(() => "");
-  if (raw.length > MAX_BODY_BYTES) {
-    return Response.json({ ok: false, error: "Тело больше 512 КБ" }, { status: 413 });
+  const body = await readBoundedRequestText(req, MAX_BODY_BYTES);
+  if (!body.ok) {
+    return Response.json(
+      { ok: false, error: body.reason === "too_large" ? "Тело больше 512 КБ" : "Тело не является корректным UTF-8" },
+      { status: body.reason === "too_large" ? 413 : 400 }
+    );
   }
+  const raw = body.text;
   let payload: unknown;
   try {
     payload = JSON.parse(raw);
