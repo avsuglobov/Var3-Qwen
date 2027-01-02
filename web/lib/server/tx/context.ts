@@ -61,8 +61,9 @@ export async function resolveTransactionContextFromApprovedMapping(
     throw new Error("A valid server-resolved W-3.1 identity and generation is required");
   }
   const mapped = await db.query(
-    "SELECT actor_id, tenant_id, workspace_id FROM app.fn_w3_tc_identity_resolve($1,$2,$3,$4)",
-    [context.tenantId, context.workspaceId, context.scopeGenerationEpoch, context.userId]
+    "SELECT actor_id, tenant_id, workspace_id FROM app.fn_w3_tc_identity_resolve($1,$2,$3,$4,$5,$6)",
+    [context.tenantId, context.workspaceId, context.scopeGenerationEpoch, context.userId,
+     context.tenantRole, context.workspaceRole]
   );
   const row = mapped.rows[0];
   if (!row) {

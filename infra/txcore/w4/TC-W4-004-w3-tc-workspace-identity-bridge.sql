@@ -483,12 +483,22 @@ GRANT EXECUTE ON FUNCTION app.fn_worker_assert_active(uuid, uuid, uuid) TO aiws_
 -- W-3 authorization must already have succeeded; these parameters are never
 -- sourced from request-body data.
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_resolve(
-  p_source_tenant uuid, p_source_workspace text, p_source_generation bigint, p_source_user text
+  p_source_tenant uuid, p_source_workspace text, p_source_generation bigint,
+  p_source_user text, p_source_tenant_role text, p_source_workspace_role text
 )
 RETURNS TABLE(actor_id uuid, tenant_id uuid, workspace_id uuid)
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $$
+AS $
+BEGIN
+  IF p_source_tenant_role IS NULL OR p_source_workspace_role IS NULL
+     OR p_source_tenant_role NOT IN ('tenant_admin','member')
+     OR p_source_workspace_role NOT IN ('admin','manager','viewer') THEN
+    RETURN;
+  END IF;
+  PERFORM pg_advisory_xact_lock_shared(
+    hashtextextended(p_source_tenant::text || ':' || p_source_workspace, 3));
+  RETURN QUERY
   SELECT um.target_user_id, wm.target_tenant_id, wm.target_workspace_id
     FROM app.w3_tc_workspace_mappings wm
     JOIN app.w3_tc_user_mappings um
@@ -496,7 +506,7 @@ AS $$
     JOIN app.users u ON u.id = um.target_user_id AND u.status = 'active'
     JOIN app.tenant_memberships tm
       ON tm.tenant_id = wm.target_tenant_id AND tm.user_id = um.target_user_id AND tm.status = 'active'
-    JOIN app.workspace_memberships wsm
+    LEFT JOIN app.workspace_memberships wsm
       ON wsm.workspace_id = wm.target_workspace_id AND wsm.tenant_id = wm.target_tenant_id
      AND wsm.user_id = um.target_user_id AND wsm.status = 'active'
     JOIN app.tenant_control tc
@@ -507,10 +517,19 @@ AS $$
      AND wm.source_workspace_id = p_source_workspace
      AND wm.source_generation_epoch = p_source_generation
      AND wm.mapping_state = 'approved'
-$$;
-ALTER FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) OWNER TO aiws_rls_helper;
-REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text) TO aiws_app;
+     AND (
+       (p_source_tenant_role = 'tenant_admin' AND p_source_workspace_role = 'admin'
+          AND tm.role = 'tenant_admin')
+       OR
+       (p_source_tenant_role = 'member' AND tm.role IN ('manager','viewer')
+          AND wsm.status = 'active' AND wsm.role = p_source_workspace_role)
+     );
+END;
+$;
+ALTER FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text, text, text) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text, text, text) FROM aiws_readonly, aiws_operator;
+GRANT EXECUTE ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text, text, text) TO aiws_app;
 
 -- Do not provision inbound workers for a TC Workspace without an approved W-3
 -- source mapping. Every principal grant also carries explicit approval evidence.
@@ -581,3 +600,74 @@ $$;
 ALTER FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz, text, text, text)
   OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_worker_principal_create(uuid, uuid, uuid, text, text, timestamptz, text, text, text) FROM PUBLIC, aiws_app;
+
+
+-- W-3.1 contract: Tenant Admin is a Tenant-scoped authority over every
+-- explicitly approved Workspace in that Tenant. It does not create synthetic
+-- workspace_memberships; RLS still requires an active user, active Tenant,
+-- active Workspace control row, and active Tenant Admin membership.
+CREATE OR REPLACE FUNCTION app.fn_actor_is_tenant_member(p_user uuid, p_tenant uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+  SELECT p_user IS NOT NULL AND p_tenant IS NOT NULL
+     AND EXISTS (SELECT 1 FROM app.users u WHERE u.id = p_user AND u.status = 'active')
+     AND EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id = p_tenant AND tc.status = 'active')
+     AND EXISTS (
+       SELECT 1 FROM app.tenant_memberships tm
+        WHERE tm.user_id = p_user AND tm.tenant_id = p_tenant AND tm.status = 'active'
+     )
+$$;
+
+CREATE OR REPLACE FUNCTION app.fn_actor_is_workspace_member(p_user uuid, p_workspace uuid, p_tenant uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+  SELECT p_user IS NOT NULL AND p_workspace IS NOT NULL AND p_tenant IS NOT NULL
+     AND EXISTS (SELECT 1 FROM app.users u WHERE u.id = p_user AND u.status = 'active')
+     AND EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id = p_tenant AND tc.status = 'active')
+     AND EXISTS (
+       SELECT 1 FROM app.workspace_control wc
+        WHERE wc.workspace_id = p_workspace AND wc.tenant_id = p_tenant AND wc.status = 'active'
+     )
+     AND (
+       EXISTS (
+         SELECT 1 FROM app.workspace_memberships wm
+          WHERE wm.user_id = p_user AND wm.workspace_id = p_workspace
+            AND wm.tenant_id = p_tenant AND wm.status = 'active'
+       )
+       OR EXISTS (
+         SELECT 1 FROM app.tenant_memberships tm
+          WHERE tm.user_id = p_user AND tm.tenant_id = p_tenant
+            AND tm.role = 'tenant_admin' AND tm.status = 'active'
+       )
+     )
+$$;
+
+CREATE OR REPLACE FUNCTION app.fn_actor_has_tenant_role(p_user uuid, p_tenant uuid, p_min_role text)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+  SELECT p_user IS NOT NULL AND p_tenant IS NOT NULL
+     AND EXISTS (SELECT 1 FROM app.users u WHERE u.id = p_user AND u.status = 'active')
+     AND EXISTS (SELECT 1 FROM app.tenant_control tc WHERE tc.tenant_id = p_tenant AND tc.status = 'active')
+     AND EXISTS (
+       SELECT 1 FROM app.tenant_memberships tm
+        WHERE tm.user_id = p_user AND tm.tenant_id = p_tenant AND tm.status = 'active'
+          AND (CASE tm.role WHEN 'viewer' THEN 0 WHEN 'manager' THEN 1 WHEN 'tenant_admin' THEN 2 END)
+            >= (CASE p_min_role WHEN 'viewer' THEN 0 WHEN 'manager' THEN 1 WHEN 'tenant_admin' THEN 2 ELSE 99 END)
+     )
+$$;
+ALTER FUNCTION app.fn_actor_is_tenant_member(uuid, uuid) OWNER TO aiws_rls_helper;
+ALTER FUNCTION app.fn_actor_is_workspace_member(uuid, uuid, uuid) OWNER TO aiws_rls_helper;
+ALTER FUNCTION app.fn_actor_has_tenant_role(uuid, uuid, text) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_actor_is_tenant_member(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.fn_actor_is_workspace_member(uuid, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.fn_actor_has_tenant_role(uuid, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_actor_is_tenant_member(uuid, uuid) TO aiws_app, aiws_operator;
+GRANT EXECUTE ON FUNCTION app.fn_actor_is_workspace_member(uuid, uuid, uuid) TO aiws_app, aiws_operator;
+GRANT EXECUTE ON FUNCTION app.fn_actor_has_tenant_role(uuid, uuid, text) TO aiws_app, aiws_operator;
+

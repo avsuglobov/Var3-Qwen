@@ -1025,6 +1025,190 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(evidence.rows[0]).toEqual({ audit_count: 2, outbox_count: 2 });
   });
 
+  it("aligns W-3 Tenant Admin and TC command authorization without broadening membership scope", async () => {
+    // The existing fixture proves Tenant Admin with an active Workspace membership.
+    expect(w3Context).not.toBeNull();
+    expect(context).toMatchObject({ tenantId, workspaceId, actorId });
+
+    const adminSourceUser = "legacy-tenant-admin-" + randomUUID().slice(0, 8);
+    const adminActor = randomUUID();
+    await admin.query(
+      "INSERT INTO app.users (id,login,pass_hash,pass_salt,status) VALUES ($1,$2,'synthetic','synthetic','active')",
+      [adminActor, "w4-tenant-admin-" + adminActor.slice(0, 8)]
+    );
+    await admin.query(
+      "INSERT INTO public.saas_tenant_memberships (tenant_id,user_id,role,status,scope_generation_epoch) VALUES ($1,$2,'tenant_admin','active',1)",
+      [sourceTenantId, adminSourceUser]
+    );
+    await admin.query(
+      "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'tenant_admin','active')",
+      [tenantId, adminActor]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_user_mappings
+         (source_user_id,target_user_id,mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,$2,'approved',1,'synthetic-evidence:tenant-admin-no-ws','synthetic-owner','synthetic-approval:tenant-admin-no-ws',now())`,
+      [adminSourceUser, adminActor]
+    );
+    const w3Admin = await resolveTenantRequestContext(
+      { query: (sql, values) => admin.query(sql, values) }, adminSourceUser, sourceWorkspaceId
+    );
+    expect(w3Admin).toMatchObject({ tenantRole: "tenant_admin", workspaceRole: "admin", scopeGenerationEpoch: 1 });
+    const tcAdmin = await resolveTransactionContextFromApprovedMapping(app, w3Admin!);
+    const adminCommandId = randomUUID();
+    const adminCommand: CommandSpec<Record<string, unknown>, { ok: true }> = {
+      namespace: "w4.integration.tenant-admin-without-workspace-membership",
+      context: tcAdmin,
+      keyId: KEY_ID,
+      payload: { probeId: adminCommandId },
+      idempotencyKey: adminCommandId,
+      execute: async (tx) => {
+        await tx.audit({
+          action: "tenant_admin.workspace_command.accepted",
+          entityType: "security_acceptance",
+          entityId: randomUUID(),
+          payload: { probeId: adminCommandId }
+        });
+        await tx.outbox({
+          eventType: "tenant_admin.workspace_command.accepted",
+          payload: { probeId: adminCommandId }
+        });
+        return { ok: true };
+      }
+    };
+    const commandResult = await executeCommand(app, adminCommand);
+    expect(commandResult.kind).toBe("committed");
+    const noWorkspaceMembership = await admin.query(
+      "SELECT count(*)::int AS count FROM app.workspace_memberships WHERE tenant_id=$1 AND user_id=$2",
+      [tenantId, adminActor]
+    );
+    expect(noWorkspaceMembership.rows[0].count).toBe(0);
+
+    const normalSourceUser = "legacy-member-no-ws-" + randomUUID().slice(0, 8);
+    const normalActor = randomUUID();
+    await admin.query(
+      "INSERT INTO app.users (id,login,pass_hash,pass_salt,status) VALUES ($1,$2,'synthetic','synthetic','active')",
+      [normalActor, "w4-member-no-ws-" + normalActor.slice(0, 8)]
+    );
+    await admin.query(
+      "INSERT INTO public.saas_tenant_memberships (tenant_id,user_id,role,status,scope_generation_epoch) VALUES ($1,$2,'member','active',1)",
+      [sourceTenantId, normalSourceUser]
+    );
+    await admin.query(
+      "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'viewer','active')",
+      [tenantId, normalActor]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_user_mappings
+         (source_user_id,target_user_id,mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,$2,'approved',1,'synthetic-evidence:member-no-ws','synthetic-owner','synthetic-approval:member-no-ws',now())`,
+      [normalSourceUser, normalActor]
+    );
+    const normalW3 = await resolveTenantRequestContext(
+      { query: (sql, values) => admin.query(sql, values) }, normalSourceUser, sourceWorkspaceId
+    );
+    expect(normalW3).toBeNull();
+    const normalTc = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3,'member','viewer')",
+      [sourceTenantId, sourceWorkspaceId, normalSourceUser]
+    );
+    expect(normalTc.rows).toHaveLength(0);
+
+    const foreignSourceUser = "legacy-foreign-tenant-" + randomUUID().slice(0, 8);
+    await admin.query(
+      "INSERT INTO public.saas_tenant_memberships (tenant_id,user_id,role,status,scope_generation_epoch) VALUES ($1,$2,'member','active',1)",
+      [sourceTenantId, foreignSourceUser]
+    );
+    await admin.query(
+      "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'viewer')",
+      [sourceWorkspaceId, foreignSourceUser]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_user_mappings
+         (source_user_id,target_user_id,mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,$2,'approved',1,'synthetic-evidence:foreign-user','synthetic-owner','synthetic-approval:foreign-user',now())`,
+      [foreignSourceUser, foreignActorId]
+    );
+    const foreignW3 = await resolveTenantRequestContext(
+      { query: (sql, values) => admin.query(sql, values) }, foreignSourceUser, sourceWorkspaceId
+    );
+    expect(foreignW3).not.toBeNull();
+    const foreignTc = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3,'member','viewer')",
+      [sourceTenantId, sourceWorkspaceId, foreignSourceUser]
+    );
+    expect(foreignTc.rows).toHaveLength(0);
+
+    // A mapped member with an active TC Workspace membership is admitted.
+    const memberSourceUser = "legacy-member-active-" + randomUUID().slice(0, 8);
+    const memberActor = randomUUID();
+    await admin.query(
+      "INSERT INTO app.users (id,login,pass_hash,pass_salt,status) VALUES ($1,$2,'synthetic','synthetic','active')",
+      [memberActor, "w4-member-active-" + memberActor.slice(0, 8)]
+    );
+    await admin.query(
+      "INSERT INTO public.saas_tenant_memberships (tenant_id,user_id,role,status,scope_generation_epoch) VALUES ($1,$2,'member','active',1)",
+      [sourceTenantId, memberSourceUser]
+    );
+    await admin.query(
+      "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'manager')",
+      [sourceWorkspaceId, memberSourceUser]
+    );
+    await admin.query(
+      "INSERT INTO app.tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'manager','active')",
+      [tenantId, memberActor]
+    );
+    await admin.query(
+      "INSERT INTO app.workspace_memberships (workspace_id,tenant_id,user_id,role,status) VALUES ($1,$2,$3,'manager','active')",
+      [workspaceId, tenantId, memberActor]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_user_mappings
+         (source_user_id,target_user_id,mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,$2,'approved',1,'synthetic-evidence:member-active','synthetic-owner','synthetic-approval:member-active',now())`,
+      [memberSourceUser, memberActor]
+    );
+    const memberW3 = await resolveTenantRequestContext(
+      { query: (sql, values) => admin.query(sql, values) }, memberSourceUser, sourceWorkspaceId
+    );
+    expect(memberW3).not.toBeNull();
+    const memberTc = await resolveTransactionContextFromApprovedMapping(app, memberW3!);
+    expect(memberTc.actorId).toBe(memberActor);
+
+    await admin.query(
+      "UPDATE app.workspace_memberships SET status='suspended' WHERE workspace_id=$1 AND tenant_id=$2 AND user_id=$3",
+      [workspaceId, tenantId, memberActor]
+    );
+    await expect(resolveTransactionContextFromApprovedMapping(app, memberW3!))
+      .rejects.toThrow(/no owner-approved active TC user\/Tenant\/Workspace mapping/);
+    await admin.query(
+      "UPDATE app.workspace_memberships SET status='active' WHERE workspace_id=$1 AND tenant_id=$2 AND user_id=$3",
+      [workspaceId, tenantId, memberActor]
+    );
+
+    await admin.query("UPDATE app.users SET status='disabled' WHERE id=$1", [memberActor]);
+    const disabled = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3,'member','manager')",
+      [sourceTenantId, sourceWorkspaceId, memberSourceUser]
+    );
+    expect(disabled.rows).toHaveLength(0);
+    await admin.query("UPDATE app.users SET status='active' WHERE id=$1", [memberActor]);
+
+    await admin.query("UPDATE public.saas_tenants SET status='suspended' WHERE id=$1", [sourceTenantId]);
+    await admin.query("UPDATE app.tenant_control SET status='quarantined' WHERE tenant_id=$1", [tenantId]);
+    const suspendedW3 = await resolveTenantRequestContext(
+      { query: (sql, values) => admin.query(sql, values) }, memberSourceUser, sourceWorkspaceId
+    );
+    expect(suspendedW3).toBeNull();
+    const suspendedTc = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3,'member','manager')",
+      [sourceTenantId, sourceWorkspaceId, memberSourceUser]
+    );
+    expect(suspendedTc.rows).toHaveLength(0);
+    await admin.query("UPDATE public.saas_tenants SET status='active' WHERE id=$1", [sourceTenantId]);
+    await admin.query("UPDATE app.tenant_control SET status='active' WHERE tenant_id=$1", [tenantId]);
+  });
+
   it("reapproves an audited successor after W-3 generation rotation and serializes concurrent revoke/resolve", async () => {
     await admin.query("UPDATE public.saas_tenants SET generation_epoch=2 WHERE id=$1", [sourceTenantId]);
     await admin.query(
@@ -1137,7 +1321,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [sourceTenantId, sourceWorkspaceId]
     );
     const resolved = await app.query(
-      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3,'tenant_admin','admin')",
       [sourceTenantId, sourceWorkspaceId, sourceUserId]
     );
     expect(resolved.rows).toHaveLength(0);
