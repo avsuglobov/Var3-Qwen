@@ -480,8 +480,13 @@ export async function executeInboundMailCommand(
     namespace: "channel.imap.ingest",
     context, keyId, idempotencyKey, payload: normalized,
     execute: async (tx) => {
+      const bindingId = await resolveIntegrationAccountBinding(tx,context,"imap",accountId);
+      const cursorKind = imapCursorKind(folder);
       const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "imap", externalId, normalized);
-      if (inbox.duplicate) return { duplicate: true, inboxId: inbox.id };
+      if (inbox.duplicate) {
+        await advanceAccountCursor(tx,bindingId,cursorKind,uidValidity,event.uid,{folder,uidValidity,uid:event.uid,messageId});
+        return { duplicate: true, inboxId: inbox.id };
+      }
       const projectionAgent = normalized.legacyProjection
         ? await resolveLegacyProjectionAgent(tx,grant,normalized.legacyProjection)
         : null;
@@ -514,8 +519,8 @@ export async function executeInboundMailCommand(
           throw new Error("IMAP provider key collision with different stored message content");
         }
         await markInboxApplied(tx, inbox.id);
-        if (event.uid > 0) await advanceCursor(tx, context.tenantId, context.workspaceId!, "imap",
-          accountId + ":" + folder, uidValidity, event.uid, { uidValidity, uid: event.uid });
+        await advanceAccountCursor(tx,bindingId,cursorKind,uidValidity,event.uid,
+          {folder,uidValidity,uid:event.uid,messageId});
         return { duplicate: true, inboxId: inbox.id, providerMessageId: String(old.id) };
       }
 
@@ -573,8 +578,8 @@ export async function executeInboundMailCommand(
         eventType: "channel.email.received",
         payload: { emailMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId:lead.id, conversationId:conversation.id }
       });
-      await advanceCursor(tx, context.tenantId, context.workspaceId!, "imap",
-        accountId + ":" + folder, uidValidity, event.uid, { uidValidity, uid: event.uid });
+      await advanceAccountCursor(tx,bindingId,cursorKind,uidValidity,event.uid,
+        {folder,uidValidity,uid:event.uid,messageId});
       await markInboxApplied(tx, inbox.id);
       return {
         duplicate: false, inboxId: inbox.id, leadId:lead.id, conversationId:conversation.id,
@@ -627,8 +632,14 @@ export async function executeInboundTelegramCommand(
     namespace: "channel.telegram.ingest",
     context, keyId, idempotencyKey, payload: normalized,
     execute: async (tx) => {
+      const bindingId = await resolveIntegrationAccountBinding(tx,context,"telegram",accountId);
       const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "telegram", externalId, normalized);
-      if (inbox.duplicate) return { duplicate: true, inboxId: inbox.id };
+      if (inbox.duplicate) {
+        if (context.principal === "worker" && event.updateId !== undefined) {
+          await advanceAccountCursor(tx,bindingId,"telegram:updates","telegram-update-v1",event.updateId,{updateId:event.updateId});
+        }
+        return { duplicate: true, inboxId: inbox.id };
+      }
       const projectionAgent = normalized.legacyProjection
         ? await resolveLegacyProjectionAgent(tx,grant,normalized.legacyProjection)
         : null;
@@ -656,8 +667,9 @@ export async function executeInboundTelegramCommand(
           throw new Error("Telegram provider key collision with different stored message content");
         }
         await markInboxApplied(tx, inbox.id);
-        if (event.updateId !== undefined) await advanceCursor(tx, context.tenantId, context.workspaceId!, "telegram",
-          accountId, "telegram", event.updateId, { updateId: event.updateId });
+        if (context.principal === "worker" && event.updateId !== undefined) {
+          await advanceAccountCursor(tx,bindingId,"telegram:updates","telegram-update-v1",event.updateId,{updateId:event.updateId});
+        }
         return { duplicate: true, inboxId: inbox.id, providerMessageId: String(old.id) };
       }
 
@@ -719,8 +731,9 @@ export async function executeInboundTelegramCommand(
         eventType: "channel.telegram.received",
         payload: { channelMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId:lead.id, conversationId:conversation.id }
       });
-      if (event.updateId !== undefined) await advanceCursor(tx, context.tenantId, context.workspaceId!, "telegram",
-        accountId, "telegram", event.updateId, { updateId: event.updateId });
+      if (context.principal === "worker" && event.updateId !== undefined) {
+        await advanceAccountCursor(tx,bindingId,"telegram:updates","telegram-update-v1",event.updateId,{updateId:event.updateId});
+      }
       await markInboxApplied(tx, inbox.id);
       return {
         duplicate: false, inboxId: inbox.id, leadId:lead.id, conversationId:conversation.id,
