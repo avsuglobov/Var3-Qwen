@@ -128,3 +128,11 @@ The four-stage execution plan is recorded in `docs/coordination/reports/CORE-P0-
 - REST adapter now emits UUID idempotency keys for collection create/update/delete and batch create; tests cover headers.
 - CI [run 53269942742](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269942742) SUCCESS on exact SHA `b3d498ec2d918f1b1fbaed1dcfc5c3471b5146d8`: registry fixture, inventory generation, web typecheck and five CRM command tests PASS.
 - The gated application cutover is not accepted: `GET /api/v1/leads` remains legacy; runtime, crosswalk, staging data parity and end-to-end multi-tenant acceptance remain outstanding.
+
+
+### Public V1 CRM path and REST idempotency acceptance (2027-01-02)
+
+- Public `/api/v1/leads` GET/POST now shares the disabled-by-default TC feature gate. `withV1` retains the durable Tenant authorization; TC identity is re-resolved through the W-3 crosswalk before any TC operation.
+- V1 create requires `Idempotency-Key` and uses a deterministic source ID/payload for retry stability. Collection REST writes and batch import attach UUID idempotency headers.
+- CI [run 53270467475](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270467475) SUCCESS on exact SHA `5f7be3ff6a44c04216acf704c309b9ea79db9a15`: registry discovery, web typecheck, 5 CRM command tests and 16 REST adapter tests PASS.
+- The feature gate remains OFF. Runtime/keyring, approved identity crosswalk, staging data parity, PostgreSQL runtime acceptance and end-to-end negative tenant tests remain outstanding.
