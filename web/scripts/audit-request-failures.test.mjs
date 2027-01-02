@@ -8,7 +8,7 @@ function request({ url = "https://example.test/api/workspaces?token=must-not-lea
     url: () => url,
     method: () => method,
     resourceType: () => resourceType,
-    failure: () => ({ errorText })
+    failure: () => errorText === undefined ? undefined : ({ errorText })
   };
 }
 
