@@ -48,12 +48,12 @@ run_one() {
     fi
     # --quiet prevents resolved environment values (including passwords) from
     # being printed to the terminal or CI logs.
-    "$password_var"="$password" docker compose -p "$project" -f "$file" config --quiet
+    env "$password_var=$password" docker compose -p "$project" -f "$file" config --quiet
   fi
 
   case "$action" in
     validate) printf '%s Compose configuration: valid\n' "$version" ;;
-    up) "$password_var"="${!password_var}" docker compose -p "$project" -f "$file" up -d ;;
+    up) env "$password_var=${!password_var}" docker compose -p "$project" -f "$file" up -d ;;
     status) docker compose -p "$project" -f "$file" ps ;;
     down) docker compose -p "$project" -f "$file" down ;;
   esac
