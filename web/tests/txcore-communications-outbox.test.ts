@@ -57,7 +57,7 @@ describe("Transaction Core communications outbox lease completion", () => {
   const token = "77777777-7777-4777-8777-777777777777";
 
   function txReturning(rows: Array<Record<string, unknown>>) {
-    const query = vi.fn(async () => ({ rows, rowCount: rows.length }));
+    const query = vi.fn(async (_sql: string, _values?: unknown[]) => ({ rows, rowCount: rows.length }));
     return { tx: {
       client: { query, release: vi.fn() },
       operationId: "88888888-8888-4888-8888-888888888888",
@@ -91,7 +91,7 @@ describe("Transaction Core communications outbox lease completion", () => {
     await expect(spec.execute(tx)).resolves.toEqual({status:"failed"});
     expect(query.mock.calls[0][0]).toContain("make_interval");
     expect(query.mock.calls[0][0]).toContain("attempts >= max_attempts");
-    expect(query.mock.calls[0][4]).toEqual(expect.arrayContaining([eventId,context.tenantId,context.workspaceId,token,"PROVIDER_TIMEOUT"]));
+    expect(query.mock.calls[0][1]).toEqual([eventId,context.tenantId,context.workspaceId,token,"PROVIDER_TIMEOUT"]);
     const {tx:stale} = txReturning([]);
     await expect(failCommunicationsOutboxCommand(
       context,"tac-202701-test-2001","outbox-fail-stale",eventId,token,"PROVIDER_TIMEOUT"
