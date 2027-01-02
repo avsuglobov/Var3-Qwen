@@ -23,7 +23,7 @@ const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity 
   try {
     await client.query("BEGIN");
     const row = await client.query("SELECT version,body FROM storage_documents WHERE workspace_id=$1 AND namespace=$2 AND document_key=$3", [process.env.WS, process.env.NS, process.env.DOC]);
-    process.stdout.write(JSON.stringify({ ready: true, version: Number(row.rows[0].version) }) + "\\n");
+    process.stdout.write(JSON.stringify({ ready: true, version: Number(row.rows[0].version) }) + "\n");
     await new Promise(resolve => rl.once("line", resolve));
     const updated = await client.query(
       "UPDATE storage_documents SET body=$4::jsonb, version=version+1, updated_at=now() WHERE workspace_id=$1 AND namespace=$2 AND document_key=$3 AND version=$5 RETURNING version",
@@ -31,10 +31,10 @@ const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity 
     );
     if (!updated.rowCount) {
       await client.query("ROLLBACK");
-      process.stdout.write(JSON.stringify({ result: "conflict" }) + "\\n");
+      process.stdout.write(JSON.stringify({ result: "conflict" }) + "\n");
     } else {
       await client.query("COMMIT");
-      process.stdout.write(JSON.stringify({ result: "committed", version: Number(updated.rows[0].version) }) + "\\n");
+      process.stdout.write(JSON.stringify({ result: "committed", version: Number(updated.rows[0].version) }) + "\n");
     }
   } catch (error) {
     try { await client.query("ROLLBACK"); } catch {}
@@ -59,7 +59,7 @@ function waitForJson(worker, predicate) {
   return new Promise((resolve, reject) => {
     const deadline = setTimeout(() => reject(new Error("worker readiness timeout: " + worker.stderr)), 15000);
     const check = () => {
-      const lines = worker.stdout.split("\\n").filter(Boolean);
+      const lines = worker.stdout.split("\n").filter(Boolean);
       for (const line of lines) {
         try { const value = JSON.parse(line); if (predicate(value)) { clearTimeout(deadline); resolve(value); return; } } catch {}
       }
@@ -82,13 +82,13 @@ try {
   const [ra, rb] = await Promise.all([waitForJson(a, x => x.ready), waitForJson(b, x => x.ready)]);
   assert.equal(ra.version, 1);
   assert.equal(rb.version, 1);
-  a.child.stdin.write("go\\n");
-  b.child.stdin.write("go\\n");
+  a.child.stdin.write("go\n");
+  b.child.stdin.write("go\n");
   const waitExit = child => new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", (code, signal) => resolve([code, signal])); });
   const [ca, cb] = await Promise.all([waitExit(a.child), waitExit(b.child)]);
   assert.equal(ca[0], 0, a.stderr);
   assert.equal(cb[0], 0, b.stderr);
-  const outcomes = [a.stdout, b.stdout].flatMap(s => s.split("\\n").filter(Boolean).map(JSON.parse)).filter(x => x.result);
+  const outcomes = [a.stdout, b.stdout].flatMap(s => s.split("\n").filter(Boolean).map(JSON.parse)).filter(x => x.result);
   assert.equal(outcomes.filter(x => x.result === "committed").length, 1, JSON.stringify(outcomes));
   assert.equal(outcomes.filter(x => x.result === "conflict").length, 1, JSON.stringify(outcomes));
   const afterCas = await admin.query("SELECT version,body FROM storage_documents WHERE workspace_id=$1 AND namespace=$2 AND document_key=$3", [workspaceId, namespace, key]);
@@ -107,12 +107,12 @@ try {
       if (r.rows[0].request_hash !== process.env.HASH) throw new Error("hash mismatch");
       if (r.rows[0].response) {
         await c.query("COMMIT");
-        process.stdout.write("replayed\\n");
+        process.stdout.write("replayed\n");
       } else {
         await c.query("UPDATE storage_documents SET body=jsonb_set(body,'{idem_count}',to_jsonb(coalesce((body->>'idem_count')::int,0)+1)),version=version+1 WHERE workspace_id=$1 AND namespace=$2 AND document_key=$3", [process.env.WS,process.env.NS,process.env.DOC]);
         await c.query("UPDATE storage_operation_receipts SET response=$3::jsonb,committed_at=now() WHERE workspace_id=$1 AND operation_id=$2", [process.env.WS,process.env.OP, JSON.stringify({value:"applied"})]);
         await c.query("COMMIT");
-        process.stdout.write("applied\\n");
+        process.stdout.write("applied\n");
       }
     } catch(e) { try { await c.query("ROLLBACK"); } catch {} process.stderr.write(String(e.stack||e)); process.exitCode=1; }
     finally { c.release(); await p.end(); }
