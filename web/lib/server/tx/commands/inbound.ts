@@ -199,7 +199,71 @@ async function advanceAccountCursor(
       WHERE binding_id=$1 AND cursor_kind=$2`,
     [bindingId,cursorKind,epoch,order,json]
   );
-}function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): InboundAttachmentMetadata[] {
+}
+export interface IntegrationAccountCursorAdvanceEvent {
+  provider: "imap" | "telegram";
+  accountId: string;
+  cursorKind: string;
+  cursorEpoch: string;
+  cursorOrder: number;
+  cursorValue: Record<string,unknown>;
+  /** Only a provider-observed IMAP UIDVALIDITY change may reset an existing epoch. */
+  resetEpoch?: boolean;
+}
+
+/** Initialize or advance a provider cursor even when the first poll returns no messages. */
+export async function executeAdvanceIntegrationAccountCursorCommand(
+  pool: TxPool,
+  grant: TrustedWorkerGrant,
+  keyId: string,
+  event: IntegrationAccountCursorAdvanceEvent
+): Promise<CommandResult<{bindingId:string;cursorEpoch:string;cursorOrder:number}>> {
+  const context = workerTransactionContextFromTrustedGrant(grant);
+  serviceContext(context);
+  if (context.principal !== "worker") throw new Error("Only a worker principal may advance integration polling cursors");
+  const accountId = required(event.accountId,"integration account",MAX_ACCOUNT_KEY);
+  const cursorKind = required(event.cursorKind,"cursor kind",128);
+  const cursorEpoch = required(event.cursorEpoch,"cursor epoch",200);
+  if (!Number.isSafeInteger(event.cursorOrder) || event.cursorOrder < 0 ||
+      !event.cursorValue || typeof event.cursorValue !== "object" || Array.isArray(event.cursorValue) ||
+      (event.provider === "telegram" &&
+        (cursorKind !== TELEGRAM_ACCOUNT_CURSOR_KIND || cursorEpoch !== TELEGRAM_ACCOUNT_CURSOR_EPOCH || event.resetEpoch)) ||
+      (event.provider === "imap" && !/^imap:[0-9a-f]{64}$/.test(cursorKind))) {
+    throw new Error("Invalid integration account cursor advance");
+  }
+  const normalized = {
+    provider:event.provider,accountId,cursorKind,cursorEpoch,
+    cursorOrder:event.cursorOrder,cursorValue:event.cursorValue,
+    resetEpoch:event.resetEpoch === true
+  };
+  const idempotencyKey = providerKey("integration-cursor",[
+    normalized.provider,normalized.accountId,normalized.cursorKind,
+    normalized.cursorEpoch,normalized.cursorOrder
+  ].join(":"));
+  return executeCommand(pool,{
+    namespace:"integration.account.cursor.advance",
+    context,keyId,idempotencyKey,payload:normalized,
+    execute:async(tx)=>{
+      const bindingId = await resolveIntegrationAccountBinding(tx,context,event.provider,accountId);
+      await advanceAccountCursor(
+        tx,context.tenantId,context.workspaceId!,bindingId,cursorKind,cursorEpoch,
+        event.cursorOrder,event.cursorValue,event.resetEpoch === true
+      );
+      await tx.audit({
+        action:"integration_account.cursor.advanced",
+        entityType:"tenant_integration_account",
+        entityId:bindingId,
+        payload:{
+          provider:event.provider,cursorKind,cursorEpoch,
+          cursorOrder:event.cursorOrder,resetEpoch:event.resetEpoch === true
+        }
+      });
+      return {bindingId,cursorEpoch,cursorOrder:event.cursorOrder};
+    }
+  });
+}
+
+function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): InboundAttachmentMetadata[] {
   const attachments = input ?? [];
   if (attachments.length > 3) throw new Error("Legacy projection supports at most three message attachments");
   return attachments.map((attachment) => {
