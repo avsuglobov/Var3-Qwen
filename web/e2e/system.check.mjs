@@ -1007,7 +1007,7 @@ async function main() {
     const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
 
-    // этап 31: биллинг-заглушка — карта (маской), счёт, QR-SVG, публичная /pay/<id> с «Я оплатил», подтверждение владельцем
+    // этап 31: биллинг-заглушка — карта (маской), счёт, QR-SVG, fail-closed /pay/<token> без одобренной Tenant mapping
     await page.locator("[data-testid=settings-tab-data]").click();
     await page.waitForSelector("[data-testid=billing-requisites]", { timeout: 8000 });
     check("этап 31: вкладка «Счета клиентам» (блок 3.3: было «Биллинг») — честное состояние до настройки карты", (await page.locator("[data-testid=billing-card-empty]").count()) === 1);
