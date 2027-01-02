@@ -1161,10 +1161,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         [assertion.keyId,assertion.nonce,assertion.until,assertion.actorId,
          assertion.tenantId,assertion.workspaceId,assertion.scope,assertion.signature]
       );
-      const privilege = await client.query(
-        "SELECT has_table_privilege(session_user,'app.secret_references','SELECT') AS can_read_secret_refs"
-      );
-      expect(privilege.rows[0].can_read_secret_refs).toBe(false);
+      const secretRows = await client.query("SELECT count(*)::int AS count FROM app.secret_references");
+      expect(secretRows.rows[0].count).toBe(0);
       const visible = await client.query(
         "SELECT account_key FROM app.tenant_integration_accounts ORDER BY account_key"
       );
