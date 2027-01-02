@@ -311,17 +311,23 @@ async function persistInboundLegacyProjections(input: {
   let conversationDto: Record<string,unknown>;
   if (conversationData.legacyProjection) {
     const current = parseTcLegacyConversationProjection(conversationData);
+    // A TC message insert/trigger may have projected this event already. Keep
+    // the compatibility DTO idempotent across retries and dual-write paths.
+    const messageAlreadyProjected = current.messages.some((message) =>
+      message.from === messageDto.from && message.text === messageDto.text &&
+      message.time === messageDto.time && message.date === messageDto.date
+    );
     conversationDto = {
       ...current,
       agentId:seed.sourceAgentId,
       lastPreview:messageText,
       lastTime:occurredAt,
-      unread:(current.unread ?? 0)+1,
-      messages:[...current.messages,messageDto],
+      unread:(current.unread ?? 0)+(messageAlreadyProjected ? 0 : 1),
+      messages:messageAlreadyProjected ? current.messages : [...current.messages,messageDto],
       context:{
         ...current.context,
         history:current.context.history,
-        files:current.context.files+attachments.length
+        files:current.context.files+(messageAlreadyProjected ? 0 : attachments.length)
       }
     };
   } else {
