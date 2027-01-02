@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api/types";
 import type { Lead } from "@/lib/schemas";
-import { resolveTransactionContextFromRequest } from "./context";
+import { resolveTransactionContextFromRequest, resolveTransactionContextFromTenantAuthorization } from "./context";
+import type { TenantRequestContext } from "../tenant-context";
 import { issueTacAssertion } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
 import { executeCommand, type CommandResult } from "./tm";
@@ -27,6 +28,11 @@ export async function createLeadViaTransactionCore(req: Request, input: Lead): P
   const context = await commandContext(req);
   return executeCommand(await getTransactionPool(), createCrmLeadCommand(context, tacKeyId(), idempotencyKey(req), input));
 }
+
+export async function createLeadViaTransactionCoreForTenant(auth: TenantRequestContext, key: string, input: Lead): Promise<CommandResult<Lead>> {
+  const context = await resolveTransactionContextFromTenantAuthorization(auth);
+  return executeCommand(await getTransactionPool(), createCrmLeadCommand(context, tacKeyId(), key, input));
+}
 export async function updateLeadViaTransactionCore(req: Request, sourceId: string, patch: CrmLeadPatch): Promise<CommandResult<Lead>> {
   const context = await commandContext(req);
   return executeCommand(await getTransactionPool(), updateCrmLeadCommand(context, tacKeyId(), idempotencyKey(req), sourceId, patch));
@@ -42,7 +48,14 @@ export async function createLeadBatchViaTransactionCore(req: Request, inputs: Le
 
 /** TC reader establishes a fresh user TAC in a short read-only transaction; RLS is authoritative. */
 export async function readLeadsViaTransactionCore(req: Request, sourceId?: string): Promise<Lead[]> {
-  const context = await commandContext(req);
+  return readLeadsWithContext(await commandContext(req), sourceId);
+}
+
+export async function readLeadsViaTransactionCoreForTenant(auth: TenantRequestContext, sourceId?: string): Promise<Lead[]> {
+  return readLeadsWithContext(await resolveTransactionContextFromTenantAuthorization(auth), sourceId);
+}
+
+async function readLeadsWithContext(context: Awaited<ReturnType<typeof commandContext>>, sourceId?: string): Promise<Lead[]> {
   const assertion = issueTacAssertion(context, tacKeyId());
   const pool = await getTransactionPool();
   const client = await pool.connect();
