@@ -319,18 +319,21 @@ async function persistInboundAttachmentBlobs(
     const bytes = contentByRef.get(attachment.data)?.bytes;
     let blobId: string;
     if (bytes) {
-      const stored = await tx.client.query(
+      const inserted = await tx.client.query(
         `INSERT INTO app.blobs
-           (tenant_id,workspace_id,sha256,size_bytes,mime,storage,content,gc_after)
-         VALUES ($1,$2,$3,$4,$5,'db_bytea',$6,now()+interval '7 days')
-         ON CONFLICT (workspace_id,sha256)
-         DO UPDATE SET gc_after=GREATEST(app.blobs.gc_after,now()+interval '7 days')
-         RETURNING id,size_bytes,content`,
+           (tenant_id,workspace_id,sha256,size_bytes,mime,storage,content)
+         VALUES ($1,$2,$3,$4,$5,'db_bytea',$6)
+         ON CONFLICT (workspace_id,sha256) DO NOTHING
+         RETURNING id,size_bytes,content,storage`,
         [tenantId,workspaceId,Buffer.from(digest,"hex"),bytes.length,attachment.mime ?? null,bytes]
       );
-      const row = stored.rows[0];
+      const row = inserted.rows[0] ?? (await tx.client.query(
+        `SELECT id,size_bytes,content,storage FROM app.blobs
+          WHERE tenant_id=$1 AND workspace_id=$2 AND sha256=$3 FOR UPDATE`,
+        [tenantId,workspaceId,Buffer.from(digest,"hex")]
+      )).rows[0];
       if (!row || Number(row.size_bytes) !== bytes.length ||
-          !Buffer.isBuffer(row.content) || !row.content.equals(bytes)) {
+          (row.storage === "db_bytea" && (!Buffer.isBuffer(row.content) || !row.content.equals(bytes)))) {
         throw new Error("Existing TC blob content does not match its SHA-256 identity");
       }
       blobId = String(row.id);
