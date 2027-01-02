@@ -5,7 +5,7 @@
 **IMPLEMENTATION COMMITTED / EXACT-HEAD ACCEPTANCE PENDING.**
 
 - Work branch: `security/ASYNC-TENANT-ISOLATION-20270101`
-- Latest checked work HEAD: `5680ef05442d1cbc0d3699086f470b79cb74528d`
+- Latest checked work HEAD: `54119c980b3650beaaa861fba2c21a490c6c9edf`
 - PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), open and unmerged.
 - No production/staging DDL, admin principal provisioning, event replay, or worker activation.
 
@@ -31,7 +31,7 @@
 - `e14e5858b8dc9a06defcf300f310f2e919a5a195` — initial PG replay acceptance tests.
 - `1645308da48d16acea7989ef4a6788ef1fe7fc70` — concurrency and three-generation ceiling tests.
 - `6a29e4027b37214b789fc4f6384588670124935a` — replay-admin direct-DML denial assertions.
-- `5680ef05442d1cbc0d3699086f470b79cb74528d` — add replay CLI to required CI Python syntax validation.
+- `54119c980b3650beaaa861fba2c21a490c6c9edf` — add replay CLI to required CI Python syntax validation.
 
 ## Validation
 
