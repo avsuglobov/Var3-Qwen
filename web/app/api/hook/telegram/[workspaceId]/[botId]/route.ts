@@ -3,6 +3,7 @@ import type { TgUpdate } from "@/lib/server/telegram/api";
 import { readTelegramBlock } from "@/lib/server/secrets";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { resolveMappedTenantWorkspace } from "@/lib/server/workspaces";
+import { readBoundedRequestText } from "@/lib/server/request-body";
 
 type Ctx = { params: Promise<{ workspaceId: string; botId: string }> };
 
@@ -44,10 +45,15 @@ async function handleTelegramWebhook(req: Request, botId: string): Promise<Respo
     if (!bot.webhookSecret || !telegramSecretMatches(provided, bot.webhookSecret)) {
       return Response.json({ code: "unauthorized", message: "Неверный или отсутствующий секрет вебхука (X-Telegram-Bot-Api-Secret-Token)" }, { status: 401 });
     }
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) {
-      return Response.json({ code: "too_large", message: "Тело больше 512 КБ" }, { status: 413 });
+    const body = await readBoundedRequestText(req, MAX_BODY_BYTES);
+    if (!body.ok) {
+      return Response.json(
+        { code: body.reason === "too_large" ? "too_large" : "bad_json",
+          message: body.reason === "too_large" ? "Тело больше 512 КБ" : "Тело не является корректным UTF-8" },
+        { status: body.reason === "too_large" ? 413 : 400 }
+      );
     }
+    const raw = body.text;
     let payload: unknown;
     try {
       payload = JSON.parse(raw);

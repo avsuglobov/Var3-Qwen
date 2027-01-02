@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "target": {
+    "model": "self_hosted_vps",
+    "operating_system": "Ubuntu LTS",
+    "orchestrator": "Docker Compose",
+    "production_activation": false
+  },
+  "database": {
+    "engine": "PostgreSQL",
+    "supported_major_versions": [
+      16,
+      17
+    ],
+    "public_ingress": false,
+    "staging_harnesses": [
+      "infra/staging/docker-compose.staging-pg16.yml",
+      "infra/staging/docker-compose.staging-pg17.yml"
+    ],
+    "production_database_provisioning": false
+  },
+  "identity_bridge": {
+    "required_migrations": [
+      "infra/txcore/w4/TC-W4-003-worker-principals.sql",
+      "infra/txcore/w4/TC-W4-004-w3-tc-workspace-identity-bridge.sql"
+    ],
+    "crosswalk_must_be_explicitly_approved": true,
+    "infer_mapping_from_identifiers_or_names": false,
+    "require_source_generation_epoch": true,
+    "require_approval_evidence_for_principals": true
+  },
+  "principals": {
+    "worker_and_webhook_are_distinct": true,
+    "worker_enabled": false,
+    "webhook_enabled": false,
+    "production_principals_created": false
+  },
+  "secrets": {
+    "provider_decision_required": true,
+    "vault_selected": false,
+    "tac_keyring_contract": "existing_file_provider",
+    "file_mode": "0600",
+    "runtime_mount_read_only": true,
+    "secrets_in_repository": false,
+    "secrets_in_chat": false
+  },
+  "delivery": {
+    "production_worker_enabled": false,
+    "production_adapters_enabled": false,
+    "external_side_effects_enabled": false
+  },
+  "acceptance": {
+    "postgres_matrix": [
+      16,
+      17
+    ],
+    "require_fail_closed_on_missing_keyring": true,
+    "require_no_public_database_port": true,
+    "require_mapping_revocation_fencing": true,
+    "require_separate_worker_webhook_principals": true
+  }
+}

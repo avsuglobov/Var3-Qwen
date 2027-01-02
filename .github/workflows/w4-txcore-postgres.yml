@@ -96,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}
@@ -193,7 +193,16 @@ jobs:
         run: node scripts/provision-postgres-test.mjs
       - name: Apply TC-0101..TC-0108 to isolated TXCORE database
         run: TX_MIGRATE_DSN="$TXCORE_TEST_ADMIN_URL" python infra/txcore/migrate.py
-      - name: Apply TC-W4-001 and TC-W4-002 to isolated TXCORE database
+      - name: Provision W-3 source identity schema in isolated TXCORE database
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          with psycopg.connect(os.environ["TXCORE_TEST_ADMIN_URL"]) as conn:
+              conn.execute(Path("infra/txcore/w4/test-fixtures/W3-source-identity-schema.sql").read_text())
+          print("provisioned W-3 source identity schema in isolated TXCORE database")
+          PY
+      - name: Apply TC-W4-001..TC-W4-004 to isolated TXCORE database
         run: |
           python - <<'PY'
           import os, psycopg
@@ -202,6 +211,8 @@ jobs:
           for path in (
               "infra/txcore/w4/TC-W4-001-tenant-control-fence-read-policy.sql",
               "infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql",
+              "infra/txcore/w4/TC-W4-003-worker-principals.sql",
+              "infra/txcore/w4/TC-W4-004-w3-tc-workspace-identity-bridge.sql",
           ):
               with psycopg.connect(dsn) as conn:
                   conn.execute(Path(path).read_text())

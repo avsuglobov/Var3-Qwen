@@ -79,7 +79,10 @@ DSN_TMPL = os.environ.get(
     "postgresql://postgres@/DBNAME?host=%s&port=%d&connect_timeout=10"
     % (HOST, PORT))
 
-REF_BRANCH = os.environ.get("TX_REF_BRANCH", "audit/transactional-core-v1.5.1")
+# Immutable source of the v1.5.1 reference artifacts. CI normally supplies
+# TXCORE_REF_LOCAL from run-w1-matrix.sh after verifying SHA256SUMS.txt.
+REF_COMMIT = os.environ.get(
+    "TX_REF_COMMIT", "7c1d93207b11e5e12555ec23d61a007701f9e8df")
 REF_DIR = os.environ.get("TX_REF_DIR", "docs/audits/transactional-core-v1.5.1")
 
 # R1 security model: drift-check builds its reference ONLY on a separate,
@@ -211,26 +214,42 @@ def run_runner(dbname, migrations_dir=MIGRATIONS, expect_ok=True, env=None):
 
 
 def fetch_reference_sql():
-    """Reference artifacts from the audit branch (SHA256SUMS-verified)."""
+    """Load immutable, SHA256-verified reference artifacts."""
     local = os.environ.get("TXCORE_REF_LOCAL")
     if local:
-        return (open(os.path.join(local, "txcore_schema.sql")).read(),
-                open(os.path.join(local, "txcore_security.sql")).read())
-    root = subprocess.run(["git", "rev-parse", "--show-toplevel"],
-                          capture_output=True, text=True, check=True,
-                          cwd=HERE).stdout.strip()
-    subprocess.run(["git", "fetch", "--quiet", "origin", REF_BRANCH],
-                   check=True, cwd=root)
-    with tempfile.TemporaryDirectory() as tmp:
-        tarball = os.path.join(tmp, "ref.tar")
-        subprocess.run(["git", "archive", f"origin/{REF_BRANCH}", "--", REF_DIR],
-                       check=True, cwd=root, stdout=open(tarball, "wb"))
-        subprocess.run(["tar", "-x", "-f", tarball, "-C", tmp], check=True)
-        refdir = os.path.join(tmp, REF_DIR)
-        subprocess.run(["sha256sum", "-c", "SHA256SUMS.txt"], cwd=refdir,
-                       check=True, stdout=subprocess.DEVNULL)
-        return (open(os.path.join(refdir, "txcore_schema.sql")).read(),
-                open(os.path.join(refdir, "txcore_security.sql")).read())
+        refdir = os.path.abspath(local)
+    else:
+        root = subprocess.run(["git", "rev-parse", "--show-toplevel"],
+                              capture_output=True, text=True, check=True,
+                              cwd=HERE).stdout.strip()
+        subprocess.run(["git", "fetch", "--quiet", "origin", REF_COMMIT],
+                       check=True, cwd=root)
+        tmp = tempfile.mkdtemp(prefix="txcore-w1-ref-")
+        try:
+            tarball = os.path.join(tmp, "ref.tar")
+            with open(tarball, "wb") as archive:
+                subprocess.run(
+                    ["git", "archive", REF_COMMIT, "--", REF_DIR],
+                    check=True, cwd=root, stdout=archive)
+            subprocess.run(["tar", "-x", "-f", tarball, "-C", tmp],
+                           check=True)
+            refdir = os.path.join(tmp, REF_DIR)
+            subprocess.run(["sha256sum", "-c", "SHA256SUMS.txt"],
+                           cwd=refdir, check=True,
+                           stdout=subprocess.DEVNULL)
+            schema = open(os.path.join(refdir, "txcore_schema.sql")).read()
+            security = open(os.path.join(refdir, "txcore_security.sql")).read()
+            return schema, security
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    sums = os.path.join(refdir, "SHA256SUMS.txt")
+    if not os.path.isfile(sums):
+        raise FileNotFoundError(f"reference checksum manifest missing: {sums}")
+    subprocess.run(["sha256sum", "-c", "SHA256SUMS.txt"],
+                   cwd=refdir, check=True, stdout=subprocess.DEVNULL)
+    return (open(os.path.join(refdir, "txcore_schema.sql")).read(),
+            open(os.path.join(refdir, "txcore_security.sql")).read())
 
 
 def build_reference_db(dbname, schema_sql, security_sql):

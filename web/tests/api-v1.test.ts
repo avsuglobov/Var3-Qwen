@@ -35,7 +35,8 @@ vi.mock("@/lib/server/tenant-context-store", () => ({
       tenantId: "00000000-0000-4000-8000-000000000001",
       workspaceId,
       tenantRole: userId === "u-admin" ? "tenant_admin" : "member",
-      workspaceRole: userId === "u-viewer" ? "viewer" : "admin"
+      workspaceRole: userId === "u-viewer" ? "viewer" : "admin",
+      scopeGenerationEpoch: 1
     };
   }),
   hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
@@ -149,7 +150,8 @@ describe("управление API-ключами (этап 28)", () => {
       tenantId: V1_TEST_TENANT,
       workspaceId: V1_TEST_WORKSPACE,
       tenantRole: "tenant_admin" as const,
-      workspaceRole: "admin" as const
+      workspaceRole: "admin" as const,
+      scopeGenerationEpoch: 1
     };
     const resolver = vi.mocked(resolveRuntimeTenantRequestContext);
     resolver.mockResolvedValueOnce(context);

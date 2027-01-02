@@ -14,6 +14,7 @@ export interface TenantRequestContext {
   workspaceId: string;
   tenantRole: "tenant_admin" | "member";
   workspaceRole: Role;
+  scopeGenerationEpoch: number;
 }
 
 export interface TenantContextQuery {
@@ -41,7 +42,8 @@ export async function resolveTenantRequestContext(
     `SELECT
        t.id AS tenant_id,
        tm.role AS tenant_role,
-       wm.role AS workspace_role
+       wm.role AS workspace_role,
+       t.generation_epoch AS scope_generation_epoch
      FROM saas_tenant_workspaces tw
      JOIN saas_tenants t
        ON t.id = tw.tenant_id
@@ -69,6 +71,8 @@ export async function resolveTenantRequestContext(
 
   const tenantRole = String(row.tenant_role);
   const workspaceRole = tenantRole === "tenant_admin" ? "admin" : String(row.workspace_role);
+  const scopeGenerationEpoch = Number(row.scope_generation_epoch);
+  if (!Number.isSafeInteger(scopeGenerationEpoch) || scopeGenerationEpoch < 1) return null;
   if (
     (tenantRole !== "tenant_admin" && tenantRole !== "member") ||
     !["admin", "manager", "viewer"].includes(workspaceRole)
@@ -81,7 +85,8 @@ export async function resolveTenantRequestContext(
     tenantId: String(row.tenant_id),
     workspaceId,
     tenantRole: tenantRole as TenantRequestContext["tenantRole"],
-    workspaceRole: workspaceRole as Role
+    workspaceRole: workspaceRole as Role,
+    scopeGenerationEpoch
   };
 }
 

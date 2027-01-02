@@ -48,12 +48,15 @@ echo "== [1/4] v1.5.1 reference integrity + migration slice verification =="
 python3 "$HERE/verify_reference_slices.py" | tee "$OUTDIR/slice-verify-$VER.txt"
 
 echo "== [2/4] L1 physical matrix: 264 tests on PG$VER (TX_ONLY, original harness) =="
-REF_BRANCH="${TX_REF_BRANCH:-audit/transactional-core-v1.5.1}"
+# Pin the audit fixture to the same immutable commit verified by
+# verify_reference_slices.py. The historical audit branch is not guaranteed
+# to remain published, so CI must not depend on a mutable/deleted branch.
+REF_COMMIT="${TX_REF_COMMIT:-7c1d93207b11e5e12555ec23d61a007701f9e8df}"
 REF_DIR="${TX_REF_DIR:-docs/audits/transactional-core-v1.5.1}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/txcore-ref-w1.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
-git fetch --quiet origin "$REF_BRANCH"
-git archive "origin/$REF_BRANCH" -- "$REF_DIR" | tar -x -C "$WORK"
+git fetch --quiet origin "$REF_COMMIT"
+git archive "$REF_COMMIT" -- "$REF_DIR" | tar -x -C "$WORK"
 ( cd "$WORK/$REF_DIR" && sha256sum -c SHA256SUMS.txt ) | tee "$OUTDIR/ref-checksums-$VER.txt"
 
 TX_ONLY="$VER" TX_RUN="$RUN_LABEL" TX_OUTDIR="$(cd "$OUTDIR" && pwd)" \
@@ -117,7 +120,10 @@ HBA
 fi
 
 echo "== [3/4] W-1 suite: migrations + runner + security + drift + rollback rehearsal =="
-TX_W1_PGHOST="$TX_W1_PGHOST" TX_W1_PORT="$TX_W1_PORT" TX_W1_REF_DSN="$TX_W1_REF_DSN" \
+# Reuse the already fetched and checksum-verified immutable fixture;
+# w1_suite.py must not fetch the deleted historical audit branch itself.
+TXCORE_REF_LOCAL="$WORK/$REF_DIR" TX_W1_PGHOST="$TX_W1_PGHOST" \
+TX_W1_PORT="$TX_W1_PORT" TX_W1_REF_DSN="$TX_W1_REF_DSN" \
   python3 "$HERE/w1_suite.py" | tee "$OUTDIR/w1-suite-$VER-$RUN_LABEL.txt"
 grep -q "^ALL W-1 TESTS PASSED" "$OUTDIR/w1-suite-$VER-$RUN_LABEL.txt" \
   || { echo "FAIL: the W-1 suite is not green — see $OUTDIR" >&2; exit 1; }

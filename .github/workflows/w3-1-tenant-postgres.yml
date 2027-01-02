@@ -38,20 +38,21 @@ jobs:
         command: >-
           -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
-          POSTGRES_USER: aiws
-          POSTGRES_PASSWORD: aiws
-          POSTGRES_DB: aiws
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-tenant-pg${{ matrix.pg-version }}
+          POSTGRES_DB: postgres
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U aiws -d aiws"
+          --health-cmd "pg_isready -U postgres -d postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     env:
-      TEST_DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
-      DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
-      AIWS_DB_DRIVER: postgres
+      PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-tenant-pg${{ matrix.pg-version }}@127.0.0.1:5432/postgres
+      PG_HARNESS_SUITE: postgres-tenancy
+      PG_HARNESS_EXPECTED_PG: ${{ matrix.pg-version }}
+      PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-tenant-pg${{ matrix.pg-version }}
       AIWS_PG_LIVE_REQUIRED: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -64,6 +65,9 @@ jobs:
       - name: Install dependencies
         working-directory: web
         run: npm ci
+      - name: Provision uniquely owned PostgreSQL database and isolated runtime/migrator roles
+        working-directory: web
+        run: node scripts/provision-postgres-test.mjs
       - name: Run W-3.1 live PostgreSQL integration suite (no skip allowed)
         working-directory: web
         run: npx vitest run --no-file-parallelism --reporter=verbose tests/postgres-tenancy.test.ts

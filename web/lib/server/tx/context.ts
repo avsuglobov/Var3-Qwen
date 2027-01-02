@@ -1,7 +1,9 @@
 import { sessionContextOf } from "../auth";
 import { workspaceContext } from "../workspaces/context";
 import { resolveRuntimeTenantRequestContext } from "../tenant-context-store";
-import type { TenantRequestContext } from "../tenant-context";
+import type { TenantContextQuery, TenantRequestContext } from "../tenant-context";
+import { getTransactionPool } from "./pool";
+import { releaseTacClient } from "../tac/pool-hygiene";
 import type { VerifiedTacContext } from "../tac/issuer";
 
 export interface TransactionContext extends VerifiedTacContext {
@@ -43,6 +45,41 @@ export function transactionContextFromTenantAuthorization(
   };
 }
 
+export async function resolveTransactionContextFromApprovedMapping(
+  db: Pick<TenantContextQuery, "query">,
+  context: TenantRequestContext
+): Promise<TransactionContext> {
+  if (
+    !context ||
+    (context.tenantRole !== "tenant_admin" && context.tenantRole !== "member") ||
+    !["admin", "manager", "viewer"].includes(context.workspaceRole) ||
+    !Number.isSafeInteger(context.scopeGenerationEpoch) || context.scopeGenerationEpoch < 1 ||
+    !UUID_RE.test(context.tenantId) ||
+    !/^[A-Za-z0-9-]{1,64}$/.test(context.workspaceId) ||
+    !context.userId || context.userId.length > 128
+  ) {
+    throw new Error("A valid server-resolved W-3.1 identity and generation is required");
+  }
+  const mapped = await db.query(
+    "SELECT actor_id, tenant_id, workspace_id FROM app.fn_w3_tc_identity_resolve($1,$2,$3,$4,$5,$6)",
+    [context.tenantId, context.workspaceId, context.scopeGenerationEpoch, context.userId,
+     context.tenantRole, context.workspaceRole]
+  );
+  const row = mapped.rows[0];
+  if (!row) {
+    throw new Error("W-3 identity has no owner-approved active TC user/Tenant/Workspace mapping and memberships");
+  }
+  const result: TransactionContext = {
+    actorId: String(row.actor_id),
+    tenantId: String(row.tenant_id),
+    workspaceId: String(row.workspace_id),
+    scope: "workspace",
+    principal: "user"
+  };
+  assertTransactionContext(result);
+  return result;
+}
+
 export function assertTransactionContext(context: TransactionContext): void {
   if (!context.actorId || !context.tenantId || !context.workspaceId) {
     throw new Error("Complete Tenant and Workspace context is required");
@@ -73,5 +110,14 @@ export async function resolveTransactionContextFromRequest(req: Request): Promis
   if (!resolved || resolved.tenantId !== active.tenantId || resolved.userId !== session.user.id) {
     throw new Error("W-3.1 Tenant authorization changed or is no longer valid");
   }
-  return transactionContextFromTenantAuthorization(resolved);
+  const pool = await getTransactionPool();
+  const client = await pool.connect();
+  try {
+    return await resolveTransactionContextFromApprovedMapping(
+      { query: (sql, values) => client.query(sql, values) },
+      resolved
+    );
+  } finally {
+    await releaseTacClient(client);
+  }
 }

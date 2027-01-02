@@ -11,7 +11,8 @@ const valid: TenantRequestContext = {
   tenantId: "11111111-1111-4111-8111-111111111111",
   workspaceId: "22222222-2222-4222-8222-222222222222",
   tenantRole: "tenant_admin",
-  workspaceRole: "admin"
+  workspaceRole: "admin",
+  scopeGenerationEpoch: 1
 };
 
 describe("W-3 → TC identity bridge", () => {
