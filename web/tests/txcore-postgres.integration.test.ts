@@ -1822,7 +1822,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       [tenantId, workspaceId]
     );
     expect(telegramEvidence.rows[0]).toEqual({
-      inbox_count: 3, channel_count: 3, message_count: 3,
+      // Includes the separately persisted CSAT callback inbox event.
+      inbox_count: 4, channel_count: 3, message_count: 3,
       lead_count: 1, audit_count: 3, outbox_count: 3, blob_count: 2, attachment_count: 4
     });
     const telegramPhone = await admin.query(
