@@ -1715,7 +1715,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       "SELECT cursor_epoch, cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind=$2",
       [inboundTelegramBinding.rows[0].id, TELEGRAM_ACCOUNT_CURSOR_KIND]
     );
-    expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram", cursor_order: "100" }]);
+    expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram-update-v1", cursor_order: "100" }]);
     const webhookAudit = await admin.query(
       "SELECT actor_type FROM app.audit_events WHERE action='channel.telegram.ingested' AND entity_id=$1",
       [webhookTelegram.kind === "committed" ? webhookTelegram.result.providerMessageId : null]
