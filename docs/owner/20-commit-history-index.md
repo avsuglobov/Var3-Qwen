@@ -3319,3 +3319,8 @@ GitHub API inventory: 1 474 commits, pages 1–14 по 100, page 15 — 74, page
 | `ddabc7ceb1c8715492f15308d33e4f60d3cd8c3d` | 2026-12-21T10:50:03Z | avsuglobov | docs(audit): publish complete Block A independent audit package | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/ddabc7ceb1c8715492f15308d33e4f60d3cd8c3d) |
 
 W-4 branch-only index: 824 unique commits; UI-frontend branch-only index: 129 unique commits. Эти записи остаются отдельными от main history. Owner-doc commits, создаваемые этим refresh после snapshot SHA `201388c8d53bd9ba0e5a4826bf51112e8d43d46d`, будут добавлены в следующем срезе.
+
+
+## Актуальность индекса — 2027-01-02
+
+Этот файл — исторический snapshot main на `snapshot_parent_sha: 37bd349cbbd7c49765b485c2bc3f7c8a4a67fc74` / 2026-12-26, а не live индекс текущей main history. После него в main добавлены многочисленные owner-doc commits; поэтому commit_count и completeness claims относятся только к snapshot. Текущий main HEAD: `3ed1bcd36d3619601c1dc8b5a90883aa2021eff7`; exact CI #53248865414 SUCCESS. Не использовать этот файл для проверки latest commits/branch status; live refs смотреть в 18-branches-register.md и GitHub. Индекс требует полной регенерации, если нужен полный перечень SHA после 26 декабря.
