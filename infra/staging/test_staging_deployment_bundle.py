@@ -40,7 +40,7 @@ class StagingDeploymentBundleTests(unittest.TestCase):
         self.assertNotIn('psql ', script)
 
     def test_bundle_does_not_claim_production_provisioning(self):
-        doc = self.read("STAGING-DEPLOYMENT-BUNDLE.md").lower()
+        doc = " ".join(self.read("STAGING-DEPLOYMENT-BUNDLE.md").lower().split())
         for phrase in ("does not apply migrations", "does not run sql migrations",
                        "create principals", "loopback only"):
             self.assertIn(phrase, doc)
