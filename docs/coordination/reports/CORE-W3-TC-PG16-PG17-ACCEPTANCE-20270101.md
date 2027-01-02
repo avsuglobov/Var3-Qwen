@@ -90,3 +90,14 @@ CORE advanced beyond the previous facade commit with:
 Exact HEAD: `11722f3a15c817a45a1d6e93860e8d324997efc1`. W-4 PG16/PG17 workflow [#53231090130](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231090130) was queued and both matrix jobs entered `in_progress` at the time of this update. No result is claimed yet.
 
 This is an additive application-layer compatibility step, not a schema migration or consumer cutover. TC-0101..0108 and their immutable reference slices remain untouched; no TC-0109 was introduced. Legacy pollers/webhook remain on their existing path pending Workspace provider binding, full Lead/Conversation DTO mapping and end-to-end acceptance. Customer-data admission remains **NO-GO**.
+
+
+## Integration registry design constraint review (2027-01-02)
+
+The previous gap statement is refined after tracing `secrets.ts`: IMAP and Telegram credential blocks are already stored per named W-3 Workspace in encrypted `.data/secrets-ws/<workspaceId>.json` files (the default Workspace is not inherited). So the legacy pollers do have Workspace-scoped configuration; the missing link is a verified binding from each provider account/bot to its approved TC integration and secret reference, not the absence of Workspace scoping in the local secrets layer.
+
+TC-0106 already defines `app.tenant_integrations`, `app.secret_references`, and `app.integration_cursors`, so adding a duplicate registry table would be wrong. However the immutable TC-0106 contract has a material cardinality constraint: `tenant_integrations` is unique on `(tenant_id, integration_id)`, with a nullable `workspace_id`. It therefore models at most one integration instance per catalog provider per Tenant, not independent per-account/per-bot integration rows within one Tenant. Multiple IMAP accounts/bots currently live inside each Workspace secrets block. Any cutover must define whether these are represented as a single tenant integration with account-keyed non-secret config/secret references, or whether the physical schema contract is formally versioned through the approved architecture process. Do not bypass the reference-slice freeze or silently change the unique key.
+
+Also, `secret_references.external_ref` is an opaque pointer into the external secrets subsystem, not credential material; it must never be treated as an IMAP password or Telegram bot token. `integration_cursors` is keyed by integration and cursor kind, so account-specific cursor kinds need deterministic namespacing.
+
+The next safe implementation gate is therefore a documented provider-account-to-TC-integration binding contract and a read/authorization path under a dedicated worker/webhook TAC context, plus tests for disabled/revoked integrations, wrong Workspace, missing secret reference, duplicate account mapping, and account-specific cursor namespaces. No credentials, account IDs from public request authority, or customer data may be copied into TC config. No consumer cutover yet.
