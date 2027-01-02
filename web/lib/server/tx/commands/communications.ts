@@ -129,7 +129,7 @@ export function appendConversationMessageCommand(context:TransactionContext,keyI
   return {namespace:"communications.message.append",context,keyId,idempotencyKey:key(idempotencyKey),payload,
     execute:async(tx)=>{
       const found=await tx.client.query(
-        "SELECT id FROM app.conversations WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'legacy_id'=$3 FOR UPDATE",
+        "SELECT id,channel,external_id FROM app.conversations WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'legacy_id'=$3 FOR UPDATE",
         [context.tenantId,context.workspaceId,source]);
       if(!found.rows.length) throw new Error("Conversation not found");
       const conversationId=String(found.rows[0].id);
@@ -160,6 +160,15 @@ export function appendConversationMessageCommand(context:TransactionContext,keyI
         [context.tenantId,context.workspaceId,conversationId]);
       await tx.audit({action:"communications.message.append",entityType:"message",entityId:id,payload:{conversationId,direction:message.direction}});
       await tx.outbox({eventType:"communications.message.appended",payload:{messageId:id,conversationId,direction:message.direction}});
+      if (message.direction === "out") {
+        // This is a durable delivery intent only. A worker resolves the trusted
+        // integration binding and performs provider I/O after this TX commits.
+        await tx.outbox({eventType:"communications.message.delivery.requested",payload:{
+          messageId:id,conversationId,channel:String(found.rows[0].channel),
+          conversationExternalId:found.rows[0].external_id == null ? null : String(found.rows[0].external_id),
+          providerIdempotencyKey:"tc-message:"+id
+        }});
+      }
       return {id,conversationId};
     }};
 }
