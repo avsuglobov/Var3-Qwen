@@ -29,6 +29,8 @@ export interface WorkspaceRequestContext {
   /** Durable Tenant identity resolved by the W-3.1 request guard. */
   tenantId?: string;
   tenantRole?: "tenant_admin" | "member";
+  /** Source W-3 mapping generation; present only after an active DB-backed worker check. */
+  scopeGenerationEpoch?: number;
   /** Explicit non-human principal for audited service/public operations. */
   actorType?: "member" | "public_widget_anonymous" | "public_route_anonymous" | "system_worker";
 }
@@ -58,7 +60,7 @@ export function currentWorkspaceId(): string | null {
 export function runWithWorkspace<T>(
   workspaceId: string,
   fn: () => T,
-  user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"]; actorType?: WorkspaceRequestContext["actorType"] }
+  user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"]; scopeGenerationEpoch?: number; actorType?: WorkspaceRequestContext["actorType"] }
 ): T {
   const parent = als.getStore();
   // Preserve authorization only for a nested operation in the SAME Workspace.
@@ -73,6 +75,7 @@ export function runWithWorkspace<T>(
     role: user ? user.role : inherited?.role ?? null,
     ...((user?.tenantId ?? inheritedTenant?.tenantId) ? { tenantId: user?.tenantId ?? inheritedTenant?.tenantId } : {}),
     ...((user?.tenantRole ?? inheritedTenant?.tenantRole) ? { tenantRole: user?.tenantRole ?? inheritedTenant?.tenantRole } : {}),
+    ...((user?.scopeGenerationEpoch ?? inheritedTenant?.scopeGenerationEpoch) ? { scopeGenerationEpoch: user?.scopeGenerationEpoch ?? inheritedTenant?.scopeGenerationEpoch } : {}),
     ...((user?.actorType ?? inheritedTenant?.actorType) ? { actorType: user?.actorType ?? inheritedTenant?.actorType } : {})
   };
   return als.run(context, fn);
@@ -84,7 +87,7 @@ export function runWithWorkspace<T>(
  * контекст на все последующие await'ы того же запроса. Вызывается ДО первого await маршрута.
  */
 export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"]; actorType?: WorkspaceRequestContext["actorType"] }): void {
-  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null, ...(user?.tenantId ? { tenantId: user.tenantId } : {}), ...(user?.tenantRole ? { tenantRole: user.tenantRole } : {}), ...(user?.actorType ? { actorType: user.actorType } : {}) });
+  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null, ...(user?.tenantId ? { tenantId: user.tenantId } : {}), ...(user?.tenantRole ? { tenantRole: user.tenantRole } : {}), ...(user?.scopeGenerationEpoch ? { scopeGenerationEpoch: user.scopeGenerationEpoch } : {}), ...(user?.actorType ? { actorType: user.actorType } : {}) });
 }
 
 /** Update the same ALS store after an awaited authorization lookup. */
