@@ -55,3 +55,23 @@ Before UI/API cutover, publish versioned TC-native DTOs or fully sourced adapter
 4. Only then switch poller and webhook consumers to resolved bindings and TC TX2; verify crash/replay/idempotency and cursor isolation.
 5. Only after consumer parity and acceptance switch UI/API reads to TC-native DTOs. Keep legacy fallback disabled on TC errors; do not dual-write.
 6. Production admission remains separately gated; this contract alone does not provision real Tenants or enable runtime flags.
+
+
+## 6. Implemented W5 extensions and inbound projection materialization (2027-01-02)
+
+The additive implementation now lives in:
+- `infra/txcore/w5/TC-W5-001-integration-account-bindings.sql`: Workspace-scoped `tenant_integration_accounts`, `integration_account_secret_refs`, and `integration_account_cursors`; TAC-bound `fn_resolve_integration_account`; atomic rotate/revoke functions; no direct app read of secret-reference rows or locator.
+- `infra/txcore/w5/TC-W5-002-agent-identity-and-lead-stage.sql`: `leads.stage_id`, approved `w3_tc_agent_mappings`, TAC-bound agent resolver, and helper-owned inbound Lead event append. The event helper uses narrow grants (INSERT plus SELECT only on returned `id`) and does not widen app RLS.
+- `web/lib/server/tx/postgres-integration-secret-repository.ts` and `workspace-execution.ts`: DB-backed repository and authenticated W-3-to-W5 secret resolution facade. A deployment-provided `IntegrationVaultHandleProvider` remains required; the interface issues opaque handles only.
+- `web/lib/server/tx/commands/inbound.ts`: when an event carries a complete source projection seed, TX2 resolves the source agent through the approved W-3 agent map, writes normalized TC agent/stage/funnel references, and atomically persists complete versioned Lead/Conversation projections. Existing TC rows without projections fail closed and require backfill.
+- `readLegacyInboundWorkspaceForRequest`: strict W-3-authenticated projection reader; any missing/incomplete projection fails the read rather than dropping rows or inventing DTO fields.
+
+Acceptance: W-4 workflow [#53239047291](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53239047291), exact CORE HEAD `781d96ef8cdc6b543b64d7438bed7a5a54a79123`, PG16 PASS and PG17 PASS. The matrix applies W5-001/002 and tests account RLS, secret-reference isolation, cross-Workspace/stale-generation denial, rotation, account and parent revocation, provider sibling isolation, cursor restrictions, approved agent mapping, agent mapping revocation, and end-to-end IMAP/Telegram worker/webhook Lead/Conversation projection writes and reads.
+
+### Remaining cutover prerequisites
+
+1. A concrete production vault provider must implement `IntegrationVaultHandleProvider`, including handle use-time generation/revocation fencing. No provider credentials or real secret references were provisioned in this work.
+2. Each real Workspace needs approved parent integration/account bindings, secret references and source-agent mappings. CI uses synthetic fixtures only.
+3. Existing TC leads/conversations without `legacyProjection` need an authoritative backfill. The strict reader intentionally fails closed until that is complete.
+4. Only after 1–3 and a fresh exact-HEAD acceptance may IMAP poller switch, then Telegram poller/webhook, then UI/API. No dual-write or legacy fallback on TC errors.
+5. Production provisioning, runtime enablement and customer-data admission remain separate approvals; this branch did none of them.
