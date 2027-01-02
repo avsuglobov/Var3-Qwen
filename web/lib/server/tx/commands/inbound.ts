@@ -49,6 +49,7 @@ export interface InboundTelegramEvent {
   updateId?: number;
   fromUser?: string | null;
   username?: string | null;
+  phone?: string | null;
   /** Telegram Chat.type; optional only for legacy callers, never inferred. */
   chatType?: "private" | "group" | "supergroup" | "channel";
   text?: string | null;
@@ -769,6 +770,7 @@ export async function executeInboundTelegramCommand(
     occurredAt: validDate(event.occurredAt, "occurredAt"),
     fromUser: event.fromUser?.slice(0, 300) ?? null,
     username: event.username?.replace(/^@/, "").slice(0, 100) ?? null,
+    phone: event.phone?.replace(/[^0-9+]/g,"").slice(0,40) || null,
     attachments,legacyProjection
   };
   const externalId = [accountId, chatId, messageId].join(":");
@@ -819,18 +821,44 @@ export async function executeInboundTelegramCommand(
         return { duplicate: true, inboxId: inbox.id, providerMessageId: String(old.id) };
       }
 
-      const contact = await tx.client.query(
-        `INSERT INTO app.contacts
-           (tenant_id, workspace_id, name, telegram_username, data)
-         VALUES ($1,$2,$3,$4,jsonb_build_object('telegram_chat_id',$5::text))
-         ON CONFLICT (workspace_id, (data->>'telegram_chat_id'))
-           WHERE data->>'telegram_chat_id' IS NOT NULL
-         DO UPDATE SET telegram_username = COALESCE(EXCLUDED.telegram_username, app.contacts.telegram_username),
-                       updated_at = now()
-         RETURNING id`,
-        [context.tenantId, context.workspaceId, normalized.fromUser || normalized.username || chatId,
-         normalized.username, chatId]
+      const matchedContact = await tx.client.query(
+        `SELECT id FROM app.contacts
+          WHERE tenant_id=$1 AND workspace_id=$2
+            AND (data->>'telegram_chat_id'=$3
+              OR ($4::text IS NOT NULL AND lower(telegram_username)=lower($4))
+              OR ($5::text IS NOT NULL AND phone=$5))
+          ORDER BY CASE WHEN data->>'telegram_chat_id'=$3 THEN 0
+                        WHEN $4::text IS NOT NULL AND lower(telegram_username)=lower($4) THEN 1
+                        ELSE 2 END
+          LIMIT 1 FOR UPDATE`,
+        [context.tenantId,context.workspaceId,chatId,normalized.username,normalized.phone]
       );
+      const contact = matchedContact.rows[0]
+        ? await tx.client.query(
+            `UPDATE app.contacts
+                SET name=COALESCE($4,name),
+                    telegram_username=COALESCE($5,telegram_username),
+                    phone=COALESCE($6,phone),
+                    data=jsonb_set(COALESCE(data,'{}'::jsonb),'{telegram_chat_id}',to_jsonb($7::text),true),
+                    updated_at=now()
+              WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3
+              RETURNING id`,
+            [matchedContact.rows[0].id,context.tenantId,context.workspaceId,
+             normalized.fromUser || null,normalized.username,normalized.phone,chatId]
+          )
+        : await tx.client.query(
+            `INSERT INTO app.contacts
+               (tenant_id,workspace_id,name,phone,telegram_username,data)
+             VALUES ($1,$2,$3,$4,$5,jsonb_build_object('telegram_chat_id',$6::text))
+             ON CONFLICT (workspace_id,phone) WHERE phone IS NOT NULL
+             DO UPDATE SET telegram_username=COALESCE(EXCLUDED.telegram_username,app.contacts.telegram_username),
+                           data=jsonb_set(COALESCE(app.contacts.data,'{}'::jsonb),'{telegram_chat_id}',to_jsonb($6::text),true),
+                           updated_at=now()
+             RETURNING id`,
+            [context.tenantId,context.workspaceId,normalized.fromUser || normalized.username || chatId,
+             normalized.phone,normalized.username,chatId]
+          );
+      if (!contact.rows[0]) throw new Error("Could not resolve inbound Telegram Contact");
       const contactId = String(contact.rows[0].id);
       const contactName = normalized.legacyProjection?.contactName || normalized.fromUser || normalized.username || chatId;
       const lead = await upsertLead(tx, context.tenantId, context.workspaceId!, "telegram",
