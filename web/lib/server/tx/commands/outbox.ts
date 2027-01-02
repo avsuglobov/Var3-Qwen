@@ -14,7 +14,7 @@ export interface OutboxDeliveryClaim {
 
 function validate(context: WorkerTransactionContext, workerId: string, batchSize: number): void {
   if (context.principal !== "worker" || context.scope !== "workspace" ||
-      ![context.actorId, context.tenantId, context.workspaceId].every(v => UUID_RE.test(v))) {
+      [context.actorId, context.tenantId, context.workspaceId].some(v => typeof v !== "string" || !UUID_RE.test(v))) {
     throw new Error("Outbox claims require a trusted Workspace worker TAC");
   }
   if (!workerId.trim() || workerId.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(workerId)) {
