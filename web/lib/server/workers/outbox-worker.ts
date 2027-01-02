@@ -1,5 +1,6 @@
 import { issueTacAssertion, type VerifiedTacContext } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
+import { deliverWithTimeout } from "./outbox-adapter";
 import type { TxClient, TxPool } from "../tx/tm";
 
 const OX_MIGRATION_MANIFEST = {
@@ -25,6 +26,7 @@ export interface OutboxWorkerOptions {
   workerId: string;
   limit?: number;
   leaseSeconds?: number;
+  deliveryTimeoutMs?: number;
   signal?: AbortSignal;
   deliver: OutboxDeliveryHandler;
 }
@@ -44,7 +46,7 @@ interface ClaimedRow {
   claim_token: string;
 }
 
-function validateOptions(options: OutboxWorkerOptions): Required<Pick<OutboxWorkerOptions, "limit" | "leaseSeconds">> {
+function validateOptions(options: OutboxWorkerOptions): Required<Pick<OutboxWorkerOptions, "limit" | "leaseSeconds" | "deliveryTimeoutMs">> {
   if (!options.workerId || options.workerId.length > 128) throw new Error("Invalid outbox worker id");
   if (options.context.scope !== "tenant" || options.context.workspaceId !== null) {
     throw new Error("Outbox worker requires a Tenant-scope TAC with no Workspace");
@@ -54,11 +56,15 @@ function validateOptions(options: OutboxWorkerOptions): Required<Pick<OutboxWork
   }
   const limit = options.limit ?? 25;
   const leaseSeconds = options.leaseSeconds ?? 30;
+  const deliveryTimeoutMs = options.deliveryTimeoutMs ?? 30_000;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Outbox batch limit must be 1..100");
   if (!Number.isInteger(leaseSeconds) || leaseSeconds < 5 || leaseSeconds > 300) {
     throw new Error("Outbox lease must be 5..300 seconds");
   }
-  return { limit, leaseSeconds };
+  if (!Number.isInteger(deliveryTimeoutMs) || deliveryTimeoutMs < 100 || deliveryTimeoutMs > 300_000) {
+    throw new Error("Outbox delivery timeout must be 100..300000 ms");
+  }
+  return { limit, leaseSeconds, deliveryTimeoutMs };
 }
 
 async function workerTransaction<T>(
@@ -117,7 +123,7 @@ export async function assertOutboxWorkerReadiness(options: Pick<OutboxWorkerOpti
  * at-least-once; handlers MUST deduplicate using event.idempotencyKey.
  */
 export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<OutboxWorkerResult> {
-  const { limit, leaseSeconds } = validateOptions(options);
+  const { limit, leaseSeconds, deliveryTimeoutMs } = validateOptions(options);
   const { pool, context, keyId, workerId, deliver, signal } = options;
 
   await assertOutboxWorkerReadiness({ pool, context, keyId });
@@ -159,12 +165,12 @@ export async function deliverOutboxBatch(options: OutboxWorkerOptions): Promise<
         else result.stale += 1;
         continue;
       }
-      await deliver({
+      await deliverWithTimeout(deliver, {
         id: row.id,
         eventType: row.event_type,
         payload: row.payload,
         idempotencyKey: row.id
-      }, signal);
+      }, signal, deliveryTimeoutMs);
       const acked = await workerTransaction(pool, context, keyId, async (client) =>
         client.query(
           "SELECT app.fn_outbox_ack($1,$2,$3) AS acked",
