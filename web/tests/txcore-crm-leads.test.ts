@@ -9,7 +9,10 @@ const context: TransactionContext = {
   tenantId: "22222222-2222-4222-8222-222222222222",
   workspaceId: "33333333-3333-4333-8333-333333333333",
   scope: "workspace",
-  principal: "user"
+  principal: "user",
+  sourceTenantId: "22222222-2222-4222-8222-222222222222",
+  sourceWorkspaceId: "legacy-workspace-a",
+  sourceGenerationEpoch: 1
 };
 
 const lead: Lead = {
@@ -48,7 +51,7 @@ function fakeTx(rowsBySql: (sql: string, values?: unknown[]) => Record<string, u
 describe("Transaction Core CRM lead command specs", () => {
   it("creates a scoped lead, contact, event, audit and outbox atomically inside TX-2", async () => {
     const fake = fakeTx((sql) => {
-      if (sql.includes("SELECT id FROM app.agents")) return [{id:"77777777-7777-4777-8777-777777777777"}];
+      if (sql.includes("fn_w3_tc_agent_identity_resolve")) return [{target_agent_id:"77777777-7777-4777-8777-777777777777"}];
       if (sql.includes("INSERT INTO app.contacts")) return [{id:"55555555-5555-4555-8555-555555555555"}];
       return [];
     });
@@ -75,7 +78,7 @@ describe("Transaction Core CRM lead command specs", () => {
 
   it("updates only the requested scoped source lead and emits audit/outbox", async () => {
     const fake = fakeTx((sql) => {
-      if (sql.includes("SELECT id FROM app.agents")) return [{id:"77777777-7777-4777-8777-777777777777"}];
+      if (sql.includes("fn_w3_tc_agent_identity_resolve")) return [{target_agent_id:"77777777-7777-4777-8777-777777777777"}];
       if (sql.includes("UPDATE app.contacts")) return [{id:"55555555-5555-4555-8555-555555555555"}];
       if (sql.includes("SELECT id, contact_id, name")) return [{
         id:"55555555-5555-4555-8555-555555555555", contact_id:"55555555-5555-4555-8555-555555555555",
@@ -109,7 +112,7 @@ describe("Transaction Core CRM lead command specs", () => {
     const { createCrmLeadBatchCommand } = await import("@/lib/server/tx/commands/crm-leads");
     const second = { ...lead, id: "LD-9002", name: "Анна Смирнова", email: "anna@example.test", phone: null };
     const fake = fakeTx((sql, values) => {
-      if (sql.includes("SELECT id FROM app.agents")) return [{id:"77777777-7777-4777-8777-777777777777"}];
+      if (sql.includes("fn_w3_tc_agent_identity_resolve")) return [{target_agent_id:"77777777-7777-4777-8777-777777777777"}];
       if (sql.includes("INSERT INTO app.contacts")) return [{id: values?.[4] === "+79990000000" ? "55555555-5555-4555-8555-555555555555" : "66666666-6666-4666-8666-666666666666"}];
       return [];
     });
