@@ -87,9 +87,6 @@ export async function mailPollTickTc(
             for (const message of incoming.messages) {
               const uid = Number(message.meta.uid);
               if (!Number.isSafeInteger(uid) || uid < 1) throw new Error("IMAP message has an invalid UID");
-              if (message.attachments.length > 0) {
-                throw new Error("TC IMAP attachment ingestion is blocked until the TC blob adapter is available; cursor was not advanced");
-              }
               const fromAddress = senderAddress(message.from);
               const ownAddress = block.accounts.some((item) =>
                 item.user.toLowerCase() === fromAddress || item.from.toLowerCase() === fromAddress
@@ -130,6 +127,11 @@ export async function mailPollTickTc(
                 subject: message.subject,
                 body: body.length > MAX_MAIL_BODY ? body.slice(0, MAX_MAIL_BODY) : body || null,
                 receivedAt: new Date(message.date).toISOString(),
+                ...(message.attachments.length ? { attachments: message.attachments.map((item) => {
+                  const size = item.size ?? item.bytes.length;
+                  if (!Number.isSafeInteger(size) || size < 1) throw new Error("IMAP attachment has no valid size metadata");
+                  return { name: item.filename, size, mime: item.contentType, ...(item.bytes.length ? { bytes: item.bytes } : {}) };
+                }) } : {}),
                 legacyProjection: {
                   sourceAgentId: routed.agentId,
                   stageId,
