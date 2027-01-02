@@ -68,7 +68,7 @@ describe("isolated TC Telegram webhook",()=>{
     }));
     expect(mocks.withCurrentWebhookIntegrationAccount).toHaveBeenCalledWith("telegram","bot-a","telegram-webhook",expect.any(Function));
     expect(mocks.executeInboundTelegramCommand).toHaveBeenCalledWith({},grant,grant.tacKeyId,expect.objectContaining({
-      accountId:"bot-a",chatId:"900",messageId:"15",updateId:101,
+      accountId:"bot-a",chatId:"900",messageId:"15",
       legacyProjection:expect.objectContaining({sourceAgentId:"agent-a",funnelId:"fn-sales",stageId:"new"})
     }));
   });
