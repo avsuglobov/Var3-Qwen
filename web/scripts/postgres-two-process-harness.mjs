@@ -2,9 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { Pool } from "pg";
-import { ensureWorkspaceRow, migratePostgres } from "../lib/server/storage/pg-migrations.ts";
 
 const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL or DATABASE_URL is required");
@@ -24,7 +22,7 @@ const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const row = await client.query("SELECT version,body FROM storage_documents WHERE workspace_id=$1 AND namespace=$2 AND document_key=$3 FOR SHARE", [process.env.WS, process.env.NS, process.env.DOC]);
+    const row = await client.query("SELECT version,body FROM storage_documents WHERE workspace_id=$1 AND namespace=$2 AND document_key=$3", [process.env.WS, process.env.NS, process.env.DOC]);
     process.stdout.write(JSON.stringify({ ready: true, version: Number(row.rows[0].version) }) + "\\n");
     await new Promise(resolve => rl.once("line", resolve));
     const updated = await client.query(
@@ -72,8 +70,7 @@ function waitForJson(worker, predicate) {
 }
 
 try {
-  await migratePostgres(admin);
-  await ensureWorkspaceRow(admin, workspaceId);
+  await admin.query("INSERT INTO workspaces(id,name,slug,plan) VALUES($1,$1,$2,'free') ON CONFLICT(id) DO NOTHING", [workspaceId, workspaceId]);
   await admin.query(
     "INSERT INTO storage_documents(workspace_id,namespace,document_key,body,version,last_operation_id) VALUES($1,$2,$3,$4::jsonb,1,'seed')",
     [workspaceId, namespace, key, JSON.stringify({ writer: "seed" })]
@@ -87,7 +84,8 @@ try {
   assert.equal(rb.version, 1);
   a.child.stdin.write("go\\n");
   b.child.stdin.write("go\\n");
-  const [ca, cb] = await Promise.all([once(a.child, "exit"), once(b.child, "exit")]);
+  const waitExit = child => new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", (code, signal) => resolve([code, signal])); });
+  const [ca, cb] = await Promise.all([waitExit(a.child), waitExit(b.child)]);
   assert.equal(ca[0], 0, a.stderr);
   assert.equal(cb[0], 0, b.stderr);
   const outcomes = [a.stdout, b.stdout].flatMap(s => s.split("\\n").filter(Boolean).map(JSON.parse)).filter(x => x.result);
@@ -112,7 +110,7 @@ try {
         process.stdout.write("replayed\\n");
       } else {
         await c.query("UPDATE storage_documents SET body=jsonb_set(body,'{idem_count}',to_jsonb(coalesce((body->>'idem_count')::int,0)+1)),version=version+1 WHERE workspace_id=$1 AND namespace=$2 AND document_key=$3", [process.env.WS,process.env.NS,process.env.DOC]);
-        await c.query("UPDATE storage_operation_receipts SET response='{"value":"applied"}'::jsonb,committed_at=now() WHERE workspace_id=$1 AND operation_id=$2", [process.env.WS,process.env.OP]);
+        await c.query("UPDATE storage_operation_receipts SET response=$3::jsonb,committed_at=now() WHERE workspace_id=$1 AND operation_id=$2", [process.env.WS,process.env.OP, JSON.stringify({value:"applied"})]);
         await c.query("COMMIT");
         process.stdout.write("applied\\n");
       }
@@ -128,7 +126,7 @@ try {
     let out = "", err = "";
     child.stdout.on("data", c => out += c.toString());
     child.stderr.on("data", c => err += c.toString());
-    const [code] = await once(child, "exit");
+    const [code] = await new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", (code, signal) => resolve([code, signal])); });
     assert.equal(code, 0, err);
     return out.trim();
   }));
