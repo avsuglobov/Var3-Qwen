@@ -53,7 +53,7 @@ beforeEach(() => {
   writeWorkspaceCredentialsForVault(workspaceId,{
     version:1,credentials:{},
     mail:{accounts:[mailAccount],pollIntervalSec:120},
-    telegram:{bots:[telegramBot],pollIntervalSec:10}
+    telegram:{bots:[telegramBot],pollIntervalSec:10,transport:"long-polling"}
   });
   writeWorkspaceSecretReferenceBinding({
     workspaceId,provider:"imap",accountId:mailAccount.id,
