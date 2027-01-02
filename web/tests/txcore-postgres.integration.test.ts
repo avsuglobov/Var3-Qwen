@@ -466,6 +466,12 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
          assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
       );
+      await client.query("SAVEPOINT agent_crosswalk_denied");
+      await expect(client.query(
+        "SELECT * FROM app.fn_w3_tc_agent_identity_resolve($1,$2,$3,$4)",
+        [tenantId, workspaceId, 2, "ag-sales"]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT agent_crosswalk_denied");
       const foreign = await client.query(
         "SELECT count(*)::int AS count FROM app.leads WHERE tenant_id=$1",
         [foreignTenantId]
