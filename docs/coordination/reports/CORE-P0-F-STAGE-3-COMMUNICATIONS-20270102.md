@@ -28,6 +28,17 @@ Communications includes conversations, durable messages, channel/provider identi
 - CI predates the final documentation-only commit; tested Communications code is unchanged. No PG16/17 integration or route-level acceptance is claimed.
 - Stacked Draft PR: [#185](https://github.com/avsuglobov/Var3-Qwen/pull/185), targeting the P0-F baseline branch; not merged.
 
+## Second implementation wave — gated collection routes and PG harness
+
+- Added `web/lib/server/tx/communications-runtime.ts`: user-TAC context resolution, TC read transaction with explicit actor-type verification, conversation read projection, and create/update/message command adapters.
+- Added feature-gated integration in `/api/collections/conversations` GET/POST and item GET/PUT. Gate: `AIWS_TXCORE_COMMUNICATIONS_ENABLED`, default OFF.
+- Added `POST /api/collections/conversations/:id/messages` behind the same OFF-by-default gate. It writes normalized child messages through the command boundary.
+- Conversation DELETE is fail-closed while the Communications gate is on; there is no approved archive command yet.
+- Provider message append now serializes on Workspace + conversation + provider message ID. Same identity/same payload returns the existing message; same identity/different payload fails closed.
+- Added a live PG integration test for user TAC, conversation/message persistence, provider dedupe, audit/outbox atomicity and sibling-Workspace RLS visibility.
+- W-4 workflow was extended to include the P0-F stacked branch and Communications integration test path. The current PG16/17 run is being monitored; prior matrix attempts were cancelled by the workflow's cancel-in-progress concurrency policy after subsequent commits.
+- Latest typecheck found a TypeScript inference issue in the new runtime and it was fixed in commit `7329a514cfd69162adb1192daed37064fc2551a5`; the newer CI run must confirm the fix.
+
 ## Explicit non-completions / blockers
 
 - No communications API route is switched to these commands yet. Existing conversation CRUD, reply, AI, mail, Telegram, messenger and webhook routes still require route-by-route mapping and gated adapters.
