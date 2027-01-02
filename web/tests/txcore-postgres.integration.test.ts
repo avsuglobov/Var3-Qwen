@@ -1192,6 +1192,17 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         provider: "imap", account_key: "mailbox-sales",
         binding_generation: "1", secret_reference_id: refA1, key_version: 1
       })]);
+      await client.query(
+        `INSERT INTO app.integration_account_cursors
+           (binding_id,tenant_id,workspace_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
+         VALUES ($1,$2,$3,'imap:INBOX','UIDVALIDITY-77',10,'{"uid":10}'::jsonb)`,
+        [bindingA,tenantId,workspaceId]
+      );
+      const accountCursor = await client.query(
+        "SELECT cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind='imap:INBOX'",
+        [bindingA]
+      );
+      expect(accountCursor.rows).toEqual([{ cursor_order: "10" }]);
       await expect(client.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,'w3-other-workspace',1,'imap','mailbox-sales')",
         [tenantId]
@@ -1287,6 +1298,36 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       throw error;
     } finally {
       await releaseTacClient(providerIsolationClient);
+    }
+
+    // Webhook principals cannot read or advance the poller's per-binding cursor.
+    switchTestKeyring([WEBHOOK_KEY_ID]);
+    const webhookGrant = workerTransactionContextFromTrustedGrant({
+      principalId:webhookActorId,tenantId,workspaceId,
+      principalType:"webhook",tacKeyId:WEBHOOK_KEY_ID
+    });
+    const webhookAssertion = issueWorkerTacAssertion(webhookGrant,WEBHOOK_KEY_ID);
+    const webhookClient = await app.connect();
+    try {
+      await webhookClient.query("BEGIN");
+      await webhookClient.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [webhookAssertion.keyId,webhookAssertion.nonce,webhookAssertion.until,
+         webhookAssertion.actorId,webhookAssertion.tenantId,webhookAssertion.workspaceId,
+         webhookAssertion.scope,webhookAssertion.signature]);
+      const hiddenCursor = await webhookClient.query(
+        "SELECT count(*)::int AS count FROM app.integration_account_cursors"
+      );
+      expect(hiddenCursor.rows[0].count).toBe(0);
+      await expect(webhookClient.query(
+        `INSERT INTO app.integration_account_cursors
+           (binding_id,tenant_id,workspace_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
+         VALUES ($1,$2,$3,'telegram:getUpdates','1',1,'{"updateId":1}'::jsonb)`,
+        [bindingBot,tenantId,workspaceId]
+      )).rejects.toMatchObject({code:"42501"});
+      await webhookClient.query("ROLLBACK");
+    } finally {
+      await releaseTacClient(webhookClient);
+      switchTestKeyring([KEY_ID,WORKER_KEY_ID]);
     }
   });
 
