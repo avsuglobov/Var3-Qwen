@@ -47,7 +47,7 @@ export interface AuthoritativeStorage {
   releaseBlobReference(input: AuthoritativeMutation & { blobId: string; ownerType: string; ownerId: string; graceSeconds?: number }): Promise<{ queued: boolean; replayed: boolean }>;
   sweepBlobGc(workspaceId: string, limit?: number): Promise<number>;
   enqueueSearch(input: AuthoritativeMutation & { document: SearchProjection | null; documentKey: string }): Promise<{ queued: boolean; replayed: boolean }>;
-  processSearchOutbox(workerId: string, limit?: number): Promise<number>;
+  processSearchOutbox(workspaceId: string, workerId: string, limit?: number): Promise<number>;
   search(workspaceId: string, query: string, limit?: number): Promise<SearchProjection[]>;
 }
 
@@ -229,7 +229,8 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       });
       return { queued: result.value, replayed: result.replayed };
     },
-    async processSearchOutbox(workerId, limit = 100) {
+    async processSearchOutbox(workspaceId, workerId, limit = 100) {
+      assertWorkspace(workspaceId);
       await ensureReady();
       if (!workerId.trim()) throw new Error("Search worker id is required");
       const client = await pool.connect();
@@ -237,8 +238,8 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
         await client.query("BEGIN");
         const pending = await client.query<{ id: string; workspace_id: string; document_key: string; action: string; payload: SearchProjection | null }>(
           `SELECT id,workspace_id,document_key,action,payload FROM storage_search_outbox
-           WHERE processed_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`,
-          [safeLimit(limit, 100, 1000)]
+           WHERE workspace_id=$1 AND processed_at IS NULL ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED`,
+          [workspaceId, safeLimit(limit, 100, 1000)]
         );
         for (const row of pending.rows) {
           if (row.action === "delete") {
