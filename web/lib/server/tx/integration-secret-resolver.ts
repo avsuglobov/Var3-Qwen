@@ -13,9 +13,13 @@ export type ProviderKind = "imap" | "telegram";
 export interface VerifiedIntegrationScope {
   tenantId: string;
   workspaceId: string;
+  /** Source W-3 identity tuple from the authenticated server-side Workspace context. */
+  sourceTenantId: string;
+  sourceWorkspaceId: string;
   generationEpoch: number;
   actorId: string;
   principal: "worker" | "webhook";
+  tacKeyId: string;
 }
 
 export interface IntegrationBindingDescriptor {
@@ -89,8 +93,9 @@ function hashAccountKey(value: string): string {
 
 function validateScope(scope: VerifiedIntegrationScope): void {
   if (!scope || !UUID_RE.test(scope.tenantId) || !UUID_RE.test(scope.workspaceId) ||
+      !UUID_RE.test(scope.sourceTenantId) || !/^[A-Za-z0-9-]{1,64}$/.test(scope.sourceWorkspaceId) ||
       !UUID_RE.test(scope.actorId) || !Number.isSafeInteger(scope.generationEpoch) ||
-      scope.generationEpoch < 1 ||
+      scope.generationEpoch < 1 || typeof scope.tacKeyId !== "string" || !scope.tacKeyId ||
       (scope.principal !== "worker" && scope.principal !== "webhook")) {
     throw new Error("A verified Workspace-scoped W-3 service identity is required");
   }
