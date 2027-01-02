@@ -930,8 +930,16 @@ export const outboundBlockSchema = z.object({
 export type OutboundBlock = z.infer<typeof outboundBlockSchema>;
 
 /** Содержимое файла секретов: ключи не попадают в снимок, экспорт данных и клиент. */
+const secretReferenceBindingSchema = z.object({
+  provider: z.enum(["imap","telegram"]),
+  accountId: z.string().min(1).max(60),
+  keyVersion: z.number().int().min(1)
+});
+
 export const credentialsFileSchema = z.object({
   version: z.literal(1),
+  /** Non-secret reference metadata; credential values remain in the encrypted Workspace file. */
+  secretReferenceBindings: z.record(z.string().uuid(),secretReferenceBindingSchema).optional(),
   credentials: z.record(z.string().max(40), z.object({
     /** Только ключи, определённые адаптером этой интеграции (проверяется маршрутом при записи). */
     fields: z.record(z.string().max(100), z.string().max(2000)),
