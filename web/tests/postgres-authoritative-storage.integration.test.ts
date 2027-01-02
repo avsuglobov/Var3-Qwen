@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { ensureWorkspaceRow, migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { migrateAuthoritativeStorage } from "@/lib/server/storage/authoritative-migrations";
 import { createAuthoritativeStorage, StorageIdempotencyConflictError, StorageVersionConflictError } from "@/lib/server/storage/authoritative";
 
 const URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
@@ -20,9 +21,12 @@ liveSuite("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     peerPool = new Pool({ connectionString: URL, max: 4 });
     await pool.query("SELECT 1");
     // Two independent pools race the same additive migration; advisory locking must serialize them.
-    await Promise.all([migratePostgres(pool), migratePostgres(peerPool)]);
-    const schema = await pool.query("SELECT value FROM pg_schema_meta WHERE key='version'");
-    expect(schema.rows[0]?.value).toBe("11");
+    await Promise.all([
+      (async () => { await migratePostgres(pool!); await migrateAuthoritativeStorage(pool!); })(),
+      (async () => { await migratePostgres(peerPool!); await migrateAuthoritativeStorage(peerPool!); })()
+    ]);
+    const schema = await pool.query("SELECT version FROM storage_schema_migrations WHERE version=1");
+    expect(schema.rowCount).toBe(1);
     workspaceId = "p0e-vitest-" + randomUUID();
     await ensureWorkspaceRow(pool, workspaceId);
     storage = createAuthoritativeStorage(pool);
