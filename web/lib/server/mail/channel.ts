@@ -16,8 +16,8 @@ export function imapConfigOf(account: MailAccount): ImapConfig {
 }
 
 /** Загрузка новых писем одной папки аккаунта по курсору (наибольший UID). */
-export async function emailFetchIncoming(account: MailAccount, folder: string, lastUid: number | null, socketFactory?: ImapSocketFactory): Promise<ChannelIncoming> {
-  const result = await imapFetchNew(imapConfigOf(account), folder, lastUid, socketFactory);
+export async function emailFetchIncoming(account: MailAccount, folder: string, lastUid: number | null, socketFactory?: ImapSocketFactory, expectedUidValidity?: string | null): Promise<ChannelIncoming & { cursorEpoch: string | null; cursorReset: boolean }> {
+  const result = await imapFetchNew(imapConfigOf(account), folder, lastUid, socketFactory, expectedUidValidity);
   const messages: IncomingChannelMessage[] = result.messages.map((m) => {
     const parsed = parseMime(m.raw.toString("latin1"));
     const from = parseAddresses(parsed.headers["from"]);
@@ -35,7 +35,7 @@ export async function emailFetchIncoming(account: MailAccount, folder: string, l
       meta: { accountId: account.id, folder, uid: m.uid, to: to.map((a) => a.address).join(", ") }
     };
   });
-  return { messages, cursor: result.maxUid };
+  return { messages, cursor: result.maxUid, cursorEpoch: result.uidValidity, cursorReset: result.epochChanged };
 }
 
 /** Отправка ответа из карточки письма: SMTP-клиент этапа 20, учётная запись аккаунта. */
