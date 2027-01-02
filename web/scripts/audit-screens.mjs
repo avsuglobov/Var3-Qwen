@@ -11,6 +11,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFi
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { assertUiAuditFileFixture } from "../e2e/lib/ui-audit-db-safety.mjs";
+import { drainRequestFailures, requestFailureRecord } from "./audit-request-failures.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); // web/
 const OUT = path.join(ROOT, "..", "audit-output");
@@ -249,17 +250,9 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
   page.on("requestfailed", (request) => {
-    let pathname = "(invalid-url)";
-    try { pathname = new URL(request.url()).pathname; } catch { /* do not expose raw request URL */ }
-    const rawError = request.failure()?.errorText ?? "";
-    const error = /^net::ERR_[A-Z0-9_]+$/.test(rawError) ? rawError : "unknown";
-    requestFailures.push({
-      method: request.method(),
-      resourceType: request.resourceType(),
-      path: pathname,
-      error
-    });
-    failed.push("failed " + pathname);
+    const diagnostic = requestFailureRecord(request);
+    requestFailures.push(diagnostic);
+    failed.push("failed " + diagnostic.path);
   });
   page._audit = { consoleProblems, failed, requestFailures, integrationRunsRequests, authBootstrap: false };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
@@ -448,7 +441,7 @@ async function shot(page, opts) {
         }
         checks.console = page._audit.consoleProblems.splice(0);
         checks.failed = page._audit.failed.splice(0);
-        checks.requestFailures = page._audit.requestFailures.splice(0);
+        checks.requestFailures = drainRequestFailures(page._audit);
         // полные страницы: >6000px — частями
         const scrollH = await page.evaluate(() => document.documentElement.scrollHeight);
         const files = [];
