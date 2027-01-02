@@ -7,6 +7,7 @@ import { logAudit } from "@/lib/server/audit-log";
 import { syncToCrmForEntity } from "@/lib/server/crm-triggers";
 import type { Agent, Conversation } from "@/lib/schemas";
 import { archiveLeadViaTransactionCore, crmCommandResponse, readLeadViaTransactionCore, updateLeadViaTransactionCore } from "@/lib/server/tx/crm-leads-runtime";
+import type { CrmLeadPatch } from "@/lib/server/tx/commands/crm-leads";
 
 const txCoreCrmLeadsEnabled = () => process.env.AIWS_TXCORE_CRM_LEADS_ENABLED === "true";
 
@@ -36,7 +37,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     const { collection, id } = await ctx.params;
     const patch = (await readJsonBody(req)) as Record<string, unknown>;
     if (collection === "leads" && txCoreCrmLeadsEnabled()) {
-      const result = await updateLeadViaTransactionCore(req, id, patch);
+      const result = await updateLeadViaTransactionCore(req, id, patch as CrmLeadPatch);
       return crmCommandResponse(result, 200);
     }
     const updated = await repoOf(collection).update(id, patch);
