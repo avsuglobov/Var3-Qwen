@@ -8,6 +8,8 @@
  * Vault errors are audited as denials; audit write failure always fails the resolve.
  * Every account lookup is exact and uncached, so sibling bindings cannot share handles.
  */
+import { createHash } from "node:crypto";
+
 export type ProviderKind = "imap" | "telegram";
 
 export interface VerifiedIntegrationScope {
@@ -85,10 +87,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const ACCOUNT_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,299}$/;
 
 function hashAccountKey(value: string): string {
-  // Stable non-secret audit correlation. Do not log the provider account identity.
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
-  return (hash >>> 0).toString(16).padStart(8, "0");
+  // Stable one-way audit correlation. Do not log the provider account identity.
+  return createHash("sha256").update(value,"utf8").digest("hex");
 }
 
 function validateScope(scope: VerifiedIntegrationScope): void {
@@ -128,10 +128,14 @@ export async function resolveIntegrationSecretHandle(
   let decisionReason = "binding_not_found";
   let auditAttempted = false;
   try {
+    decisionReason = "database_resolution_failed";
     binding = await repository.resolveBinding({
       scope: input.scope, provider: input.provider, accountKey: input.accountKey
     });
-    if (!binding) deny();
+    if (!binding) {
+      decisionReason = "binding_not_found";
+      deny();
+    }
     if (binding.tenantId !== input.scope.tenantId || binding.workspaceId !== input.scope.workspaceId ||
         binding.provider !== input.provider || binding.accountKey !== input.accountKey) {
       decisionReason = "scope_or_account_mismatch";
