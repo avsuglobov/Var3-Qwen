@@ -444,13 +444,20 @@ export async function executeInboundMailCommand(
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromAddress)) throw new Error("Invalid sender email address");
   const body = event.body ?? null;
   if (body !== null && Buffer.byteLength(body, "utf8") > 100000) throw new Error("IMAP body exceeds TC email_messages limit");
+  const attachments = normalizeLegacyAttachments(event.attachments);
+  const legacyProjection = event.legacyProjection ? {
+    sourceAgentId:required(event.legacyProjection.sourceAgentId,"source agent ID",128),
+    stageId:required(event.legacyProjection.stageId,"stage ID",128),
+    funnelId:required(event.legacyProjection.funnelId,"funnel ID",128),
+    contactName:required(event.legacyProjection.contactName,"contact name",300)
+  } : undefined;
   const normalized = {
     ...event, accountId, folder, uidValidity, messageId, fromAddress,
     receivedAt: validDate(event.receivedAt, "receivedAt"),
     fromName: event.fromName?.slice(0, 300) ?? null,
     toAddress: event.toAddress?.slice(0, 2000) ?? null,
     subject: event.subject?.slice(0, 2000) ?? null,
-    body
+    body, attachments, legacyProjection
   };
   const externalId = [accountId, folder, uidValidity, event.uid].join(":");
   const idempotencyKey = providerKey("imap", externalId);
@@ -461,6 +468,9 @@ export async function executeInboundMailCommand(
     execute: async (tx) => {
       const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "imap", externalId, normalized);
       if (inbox.duplicate) return { duplicate: true, inboxId: inbox.id };
+      const projectionAgent = normalized.legacyProjection
+        ? await resolveLegacyProjectionAgent(tx,grant,normalized.legacyProjection)
+        : null;
       const stored = await tx.client.query(
         `INSERT INTO app.email_messages
            (tenant_id, workspace_id, account_id, folder, message_id, uid,
@@ -504,34 +514,56 @@ export async function executeInboundMailCommand(
         [context.tenantId, context.workspaceId, normalized.fromName || fromAddress, fromAddress]
       );
       const contactId = String(contact.rows[0].id);
-      const leadId = await upsertLead(tx, context.tenantId, context.workspaceId!, "email",
-        contactId, normalized.fromName || fromAddress, "email:" + fromAddress);
-      const conversationId = await upsertConversation(tx, context.tenantId, context.workspaceId!, "email",
-        contactId, leadId, accountId + ":" + fromAddress);
+      const contactName = normalized.legacyProjection?.contactName || normalized.fromName || fromAddress;
+      const lead = await upsertLead(tx, context.tenantId, context.workspaceId!, "email",
+        contactId, contactName, "email:" + fromAddress);
+      const conversation = await upsertConversation(tx, context.tenantId, context.workspaceId!, "email",
+        contactId, lead.id, accountId + ":" + fromAddress);
+      const projectionText = body?.trim() ? body : normalized.subject?.trim()
+        ? normalized.subject : attachments.length ? "Вложение без текста" : null;
+      if (projectionAgent && !projectionText) throw new Error("Inbound email has no text or attachment for a complete Conversation projection");
+      const messageData: Record<string,unknown> = {
+        provider: "imap", accountId, folder, uid: event.uid, messageId, subject: normalized.subject
+      };
+      if (projectionAgent && projectionText) {
+        messageData.legacyMessage = {
+          from:"client",text:projectionText,time:normalized.receivedAt,
+          date:normalized.receivedAt.slice(0,10),...(attachments.length ? {attachments} : {})
+        };
+      }
       const message = await tx.client.query(
         `INSERT INTO app.messages (tenant_id, workspace_id, conversation_id, direction, text, data)
          VALUES ($1,$2,$3,'in',$4,$5::jsonb) RETURNING id`,
-        [context.tenantId, context.workspaceId, conversationId, body,
-         JSON.stringify({ provider: "imap", accountId, folder, uid: event.uid, messageId, subject: normalized.subject })]
+        [context.tenantId, context.workspaceId, conversation.id, body,JSON.stringify(messageData)]
       );
+      if (projectionAgent && normalized.legacyProjection && projectionText) {
+        await persistInboundLegacyProjections({
+          tx,tenantId:context.tenantId,workspaceId:context.workspaceId!,channel:"email",
+          leadId:lead.id,leadCreated:lead.created,conversationId:conversation.id,
+          conversationCreated:conversation.created,externalId:accountId+":"+fromAddress,
+          seed:normalized.legacyProjection,targetAgentId:projectionAgent.targetAgentId,
+          agentInstruction:projectionAgent.instruction,occurredAt:normalized.receivedAt,
+          messageText:projectionText,attachments,email:fromAddress
+        });
+      }
       await tx.client.query(
         "UPDATE app.email_messages SET lead_id = $1 WHERE id = $2",
-        [leadId, stored.rows[0].id]
+        [lead.id, stored.rows[0].id]
       );
       await tx.audit({
         action: "channel.email.ingested", entityType: "email_message",
         entityId: String(stored.rows[0].id),
-        payload: { leadId, conversationId, messageId: String(message.rows[0].id), accountId }
+        payload: { leadId:lead.id, conversationId:conversation.id, messageId: String(message.rows[0].id), accountId }
       });
       await tx.outbox({
         eventType: "channel.email.received",
-        payload: { emailMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId, conversationId }
+        payload: { emailMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId:lead.id, conversationId:conversation.id }
       });
       await advanceCursor(tx, context.tenantId, context.workspaceId!, "imap",
         accountId + ":" + folder, uidValidity, event.uid, { uidValidity, uid: event.uid });
       await markInboxApplied(tx, inbox.id);
       return {
-        duplicate: false, inboxId: inbox.id, leadId, conversationId,
+        duplicate: false, inboxId: inbox.id, leadId:lead.id, conversationId:conversation.id,
         providerMessageId: String(stored.rows[0].id)
       };
     }
