@@ -90,3 +90,38 @@ positive tests. No deployment was performed.
 2. After the VPS exists, verify OS/network/backup/restore/runtime identity and
    the approved secret-provider delivery before any staging provisioning.
 3. Production provisioning and activation require a separate explicit approval.
+
+
+## 7. Final SECURITY audit — implementation SHA 655625191a3823f18291eb2c9f09c721fa9985a7
+
+**Code/CI acceptance: PASS. Operational deployment: BLOCKED only by infrastructure and explicit provisioning gates.**
+
+### P1 — migrations, RLS and privileged SQL
+Reviewed TXCORE/OX-0001..0004 and TC-W4-003/004, including forced RLS boundaries, narrow grants, SECURITY DEFINER ownership/search paths, token-fenced worker APIs, immutable replay audit, and explicit migration/checksum readiness. Disposable PG16/PG17 TXCORE acceptance passed. No confirmed cross-Tenant policy bypass was found in the reviewed paths.
+
+### P2 — CORE / SECURITY / OX / TX-2 crosswalk
+The W-3→TC bridge requires explicit approved crosswalks and source generation epoch; TEXT identifiers are not coerced to UUIDs and names/slugs are not used to infer identity. Workspace worker/webhook principals remain distinct from Tenant-scoped OX actors. TX-2 Contact + audit + outbox + receipt remains one atomic command helper; it is not misrepresented as a migrated HTTP route.
+
+### P3 — fail-closed and tenant-isolation regression
+TAC and tenant context checks reject absent/invalid authority; membership and control-plane state are re-resolved before command execution; revoked/foreign actors and stale claims are denied. Exact-head real-HTTP acceptance: PG16 **72/72**, PG17 **72/72**. TXCORE cluster integration passed on both majors; W-4, W-3.1, drift-check, CI and required CORE gate passed.
+
+### P4 — secret and exposure review
+The PR patch scan found no private key, GitHub token, AWS access key, or committed production secret. The only credential-pattern matches were generated CI-only PostgreSQL connection strings and a synthetic test-only login password. No secret values were added to deployment docs or logs. Staging PostgreSQL ports remain loopback-only.
+
+### P5 — blockers and merge readiness
+- No VPS exists; staging DBs were not started.
+- No real crosswalk rows, TAC secrets, principals, deployment grants, external adapters, production worker or replay operation were provisioned.
+- Production activation and customer-data admission remain NO-GO.
+- PR #180 remains open/unmerged. GitHub reports it mergeable. The branch is 51 commits behind current main, but the 51 intervening main commits have no overlapping changed paths with this PR's 53 changed files. GitHub mergeability was rechecked after the workflow fixes.
+
+### Exact-head evidence
+- CORE hosted end-to-end, including PG16/PG17 real-HTTP acceptance and required gate: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406492
+- CI, including PG16/PG17 TXCORE cluster isolation and security E2E: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406412
+- W-4 TC/TX: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406402
+- W-3.1: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406397
+- Drift-check: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406425
+- Staging bundle: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406434
+- Deployment preflight: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406386
+- UI W-4 static acceptance: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406513
+
+The full UI screenshot audit was still running when this record was prepared; it is not used as a prerequisite or claimed as passed here. This report does not merge PR #180.
