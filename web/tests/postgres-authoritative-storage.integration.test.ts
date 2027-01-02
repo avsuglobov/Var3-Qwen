@@ -6,18 +6,16 @@ import { createAuthoritativeStorage, StorageIdempotencyConflictError, StorageVer
 
 const URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
 const REQUIRED = process.env.AIWS_PG_LIVE_REQUIRED === "1";
+if (REQUIRED && !URL) throw new Error("P0-E requires TEST_DATABASE_URL/DATABASE_URL");
+const liveSuite = describe.skipIf(!URL);
 let pool: Pool | null = null;
 let peerPool: Pool | null = null;
 let workspaceId = "";
 let storage: ReturnType<typeof createAuthoritativeStorage> | null = null;
 let storagePeer: ReturnType<typeof createAuthoritativeStorage> | null = null;
 
-describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
+liveSuite("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
   beforeAll(async () => {
-    if (!URL) {
-      if (REQUIRED) throw new Error("P0-E requires TEST_DATABASE_URL/DATABASE_URL");
-      return;
-    }
     pool = new Pool({ connectionString: URL, max: 8 });
     peerPool = new Pool({ connectionString: URL, max: 4 });
     await pool.query("SELECT 1");
@@ -40,7 +38,7 @@ describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
   });
 
   it("uses compare-and-swap versions and rejects stale writers", async () => {
-    if (!storage) return;
+    if (!storage || !storagePeer) throw new Error("P0-E live PostgreSQL storage was not initialized");
     const hash = createHash("sha256").update("v1").digest("hex");
     const first = await storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: hash, namespace: "test", key: "doc", expectedVersion: 0, value: { value: 1 } });
     expect(first.version).toBe(1);
