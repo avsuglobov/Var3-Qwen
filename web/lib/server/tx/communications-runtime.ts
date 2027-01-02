@@ -49,7 +49,7 @@ export async function updateConversationViaTransactionCore(req:Request,id:string
   const context=await resolveTransactionContextFromRequest(req);
   const current=await readConversationWithContext(context,id);
   if(!current) throw new ApiError("not_found","Диалог не найден");
-  const next={...current,...patch,id};
+  const next:Record<string,unknown>={...current,...patch,id};
   const mode=next.mode==="human"||next.mode==="reading"?next.mode:"ai";
   const status=next.status==="closed"||next.status==="Обработано"?"closed":"open";
   return executeCommand(await getTransactionPool(),updateConversationCommand(context,tacKeyId(),idem(req),id,{
