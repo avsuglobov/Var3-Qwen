@@ -329,7 +329,7 @@ async function persistInboundAttachmentBlobs(
       );
       const row = inserted.rows[0] ?? (await tx.client.query(
         `SELECT id,size_bytes,content,storage FROM app.blobs
-          WHERE tenant_id=$1 AND workspace_id=$2 AND sha256=$3 FOR UPDATE`,
+          WHERE tenant_id=$1 AND workspace_id=$2 AND sha256=$3`,
         [tenantId,workspaceId,Buffer.from(digest,"hex")]
       )).rows[0];
       if (!row || Number(row.size_bytes) !== bytes.length ||
