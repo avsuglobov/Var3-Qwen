@@ -55,3 +55,14 @@ Synchronization changed the branch HEAD to `7c65ea2bbf1602fd1f9ae231e8cc0fd612ba
 - ASYNC branch: fast-forward synchronized to current main ancestry; fresh post-sync CI is pending; PR #180 not merged.
 - SAAS branch: documentation fully reconciled; zero missing files; four older variants intentionally not copied.
 - No production deployment, database migration, customer-data access, or runtime activation was performed.
+
+
+## Post-publication recheck — 2027-01-02 11:00 UTC
+
+Fresh post-sync runs remain pinned to `7c65ea2bbf1602fd1f9ae231e8cc0fd612ba85d3`:
+- W-3.1 Tenant control-plane PostgreSQL integration — SUCCESS, run 53287841849.
+- W-4 TC/TX PostgreSQL acceptance (PG16/PG17) — SUCCESS, run 53287841673.
+- Transactional Core security drift-check — SUCCESS, run 53287841715.
+- SECURITY staging bundle and deployment preflight — SUCCESS, runs 53287841659 and 53287841698.
+- UI audit (53287841665), UI W-4 static acceptance (53287841750), CI (53287841743) and CORE hosted E2E (53287841686) were still in progress/queued at this recheck. Do not mark the post-sync gate green until these finish.
+- GitHub's PR test merge commit is `5b29faf3849dc11699493a104c0776d467b03053`, with parents current main `b979e324a439ae8aeee27d8f67dc30287f44e67c` and synchronized branch head `7c65ea2bbf1602fd1f9ae231e8cc0fd612ba85d3`.
