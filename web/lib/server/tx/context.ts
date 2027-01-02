@@ -127,11 +127,14 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
   if (!grant || (grant.principalType !== "worker" && grant.principalType !== "webhook")) {
     throw new Error("A provisioned worker or webhook grant is required");
   }
-  for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId], ["sourceTenantId", grant.sourceTenantId]] as const) {
+  const sourceTenantId = grant.sourceTenantId;
+  const sourceWorkspaceId = grant.sourceWorkspaceId;
+  const sourceGenerationEpoch = grant.sourceGenerationEpoch;
+  for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId], ["sourceTenantId", sourceTenantId]] as const) {
     if (typeof value !== "string" || !UUID_RE.test(value)) throw new Error("Trusted service grant " + label + " must be a canonical UUID");
   }
-  if (typeof grant.sourceWorkspaceId !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(grant.sourceWorkspaceId) ||
-      !Number.isSafeInteger(grant.sourceGenerationEpoch) || grant.sourceGenerationEpoch < 1) {
+  if (typeof sourceWorkspaceId !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(sourceWorkspaceId) ||
+      typeof sourceGenerationEpoch !== "number" || !Number.isSafeInteger(sourceGenerationEpoch) || sourceGenerationEpoch < 1) {
     throw new Error("Trusted service grant source Workspace generation is required");
   }
   const keyPattern = grant.principalType === "worker"
@@ -143,8 +146,8 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
   return {
     actorId: grant.principalId,tenantId:grant.tenantId,workspaceId:grant.workspaceId,
     scope:"workspace",principal:grant.principalType,tacKeyId:grant.tacKeyId,
-    sourceTenantId:grant.sourceTenantId,sourceWorkspaceId:grant.sourceWorkspaceId,
-    sourceGenerationEpoch:grant.sourceGenerationEpoch
+    sourceTenantId,sourceWorkspaceId,
+    sourceGenerationEpoch
   };
 }
 
