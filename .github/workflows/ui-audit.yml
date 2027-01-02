@@ -138,7 +138,9 @@ jobs:
 
       - name: Регрессионные тесты классификатора HTTP-находок
         working-directory: web
-        run: python3 scripts/test_audit_post_rules.py
+        run: |
+          python3 scripts/test_audit_post_rules.py
+          node --test scripts/audit-request-failures.test.mjs
 
       - name: Быстрый прогон — пост-обработка
         if: env.AUDIT_MODE == 'p1'
@@ -299,7 +301,9 @@ jobs:
       - name: Регрессионные тесты классификатора HTTP-находок
         if: always() && env.AUDIT_MODE == 'full'
         working-directory: web
-        run: python3 scripts/test_audit_post_rules.py
+        run: |
+          python3 scripts/test_audit_post_rules.py
+          node --test scripts/audit-request-failures.test.mjs
 
       - name: Полный прогон — постобработка
         if: ${{ always() && env.AUDIT_MODE == 'full' && (steps.audit_p1a.outcome != 'skipped' || steps.audit_p1b.outcome != 'skipped' || steps.audit_p2.outcome != 'skipped' || steps.audit_p3.outcome != 'skipped' || steps.audit_p4.outcome != 'skipped' || steps.audit_p5.outcome != 'skipped') }}
