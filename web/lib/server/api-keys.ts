@@ -74,6 +74,8 @@ export interface V1Context {
   workspaceId: string;
   tenantId: string;
   tenantRole: "tenant_admin" | "member";
+  /** Exact durable authorization result retained for TC crosswalk re-resolution. */
+  tenantContext: TenantRequestContext;
 }
 
 /**
@@ -151,7 +153,8 @@ export async function guardV1(req: Request, route: string): Promise<V1Context | 
     userId: user.id,
     workspaceId: wsId,
     tenantId: tenantContext.tenantId,
-    tenantRole: tenantContext.tenantRole
+    tenantRole: tenantContext.tenantRole,
+    tenantContext
   };
 }
 
