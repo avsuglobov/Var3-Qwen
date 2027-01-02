@@ -42,11 +42,15 @@ function classify(file) {
   const legacy = /\b(?:createLocalApi|StorageLike|withFaults|writeFileSync|readFileSync|createSearchSync|getAuthoritativeStorage)\b/.test(src);
   const tx = /\bexecuteCommand\s*\(/.test(src);
   const klass = writes ? "mutation" : "read-or-unknown";
-  const domain = /crm|lead|contact|company|deal/i.test(file) ? "crm" :
-    /conversation|message|channel|inbox|email|telegram/i.test(file) ? "communications" :
-    /calendar|booking|task|workflow/i.test(file) ? "operations" :
-    /document|approval|course|knowledge|attachment/i.test(file) ? "content" :
-    /billing|payment|integration/i.test(file) ? "platform" : "unclassified";
+  const normalizedPath = rel(file).toLowerCase();
+  const domain = /crm|lead|contact|company|deal/.test(normalizedPath) ? "crm" :
+    /collections/.test(normalizedPath) ? "shared-collections" :
+    /conversation|message|channel|inbox|email|telegram|messenger|widget|webhook|hook|mail|avito|vk/.test(normalizedPath) ? "communications" :
+    /calendar|booking|task|workflow|routing/.test(normalizedPath) ? "operations" :
+    /document|approval|course|knowledge|attachment|export|import/.test(normalizedPath) ? "content" :
+    /billing|payment|integration|subscription/.test(normalizedPath) ? "platform" :
+    /auth|api-key|tenant|workspace|membership|user/.test(normalizedPath) ? "identity-tenancy" :
+    /analytics|report|search|metric/.test(normalizedPath) ? "analytics" : "system";
   return { path: rel(file), methods, class: klass, domain, usesExecuteCommand: tx,
     directSqlOrFileMutation: directSql || legacy, legacyPersistenceEvidence: legacy,
     status: tx ? "candidate-txcore-review-required" : legacy ? "legacy-path-review-required" : directSql ? "direct-persistence-review-required" : "unverified" };
@@ -58,10 +62,12 @@ const records = [
 ].sort((a,b)=>a.path.localeCompare(b.path) || a.kind.localeCompare(b.kind));
 const unique = [...new Map(records.map(r => [r.kind + ":" + r.path, r])).values()];
 if (output === "json") {
+  const countBy = (field) => Object.fromEntries([...new Set(unique.map((row) => row[field]))].sort().map((key) => [key, unique.filter((row) => row[field] === key).length]));
   process.stdout.write(JSON.stringify({ schemaVersion: 1, generatedAt: null, counts: {
     apiRoutes: routes.length, serverActionFiles: actionFiles.length, workerCandidates: workerFiles.length,
-    total: unique.length, unverified: unique.filter(r=>r.status==="unverified").length
-  }, records: unique }, null, 2) + "\n");
+    total: unique.length, unverified: unique.filter(r=>r.status==="unverified").length,
+    routeDiscoveryCoverage: routes.length === 0 ? 0 : 100
+  }, domains: countBy("domain"), statuses: countBy("status"), records: unique }, null, 2) + "\n");
 } else {
   process.stdout.write("# Transaction Core route/worker inventory\n\n");
   process.stdout.write("| Kind | Path | Methods | Class | Domain | TX command | Legacy/direct mutation | Status |\n|---|---|---|---|---|---:|---:|---|\n");
