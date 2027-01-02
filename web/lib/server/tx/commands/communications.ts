@@ -25,8 +25,9 @@ function bounded(value: string, label: string, max: number): string {
   return clean;
 }
 function channel(value: string): string {
-  if (!CHANNELS.has(value)) throw new Error("Unsupported communications channel");
-  return value;
+  const normalized = value === "phone" ? "api" : value === "site" ? "web_widget" : value;
+  if (!CHANNELS.has(normalized)) throw new Error("Unsupported communications channel");
+  return normalized;
 }
 function json(value: unknown): string {
   const encoded=JSON.stringify(value);
