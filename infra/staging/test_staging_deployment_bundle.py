@@ -1,5 +1,4 @@
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(__file__).resolve().parent
@@ -35,7 +34,10 @@ class StagingDeploymentBundleTests(unittest.TestCase):
         self.assertIn("config --quiet", script)
         self.assertIn("at least 32 characters", script)
         self.assertNotIn("down -v", script)
-        self.assertNotIn("docker compose.* up", script.replace("up -d", "up -d"))
+        self.assertIn('up -d', script)
+        self.assertIn('docker compose', script)
+        self.assertNotIn('migrate', script.lower())
+        self.assertNotIn('psql ', script)
 
     def test_bundle_does_not_claim_production_provisioning(self):
         doc = self.read("STAGING-DEPLOYMENT-BUNDLE.md").lower()
