@@ -122,7 +122,7 @@
 - Added a TC-fenced Lead reader that establishes a fresh user TAC, reads only the authorized Tenant/Workspace under RLS, and accepts only versioned legacy Lead projections.
 - Added feature-gated TC handlers for collection Lead GET/POST/PUT/DELETE and batch import. The flag is `AIWS_TXCORE_CRM_LEADS_ENABLED`; it is false unless explicitly configured. The runtime additionally requires `AIWS_TXCORE_RUNTIME_ENABLED=true`, `AIWS_TXCORE_DATABASE_URL`, `AIWS_TXCORE_TAC_KEY_ID`, and a securely loaded TAC keyring.
 - All mutating requests require a caller-supplied `Idempotency-Key`. No server-generated key is substituted.
-- The legacy route path remains default. Do not enable the flag until staging confirms the W-3→TC UUID crosswalk, W5 schema, user TAC, legacy projection parity for every visible Lead, and end-to-end replay/conflict/busy/cross-tenant tests. `GET /api/v1/leads` remains a separate legacy surface and is not included in this gated collection cutover.
+- The legacy route path remains default. Do not enable the flag until staging confirms the W-3→TC UUID crosswalk, W5 schema, user TAC, legacy projection parity for every visible Lead, and end-to-end replay/conflict/busy/cross-tenant tests. `/api/v1/leads` GET/POST is also gated to the TC reader/command path; the gate remains OFF until runtime and parity acceptance.
 
 
 ### CRM REST idempotency and CI confirmation
