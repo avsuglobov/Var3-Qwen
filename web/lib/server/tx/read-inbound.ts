@@ -122,8 +122,18 @@ export async function readInboundWorkspaceWithPool(
       client.query(
         `SELECT c.id, c.conversation_id, c.lead_id, c.channel, c.account_id,
                 c.external_chat_id, c.external_message_id, c.from_user,
-                c.text, c.status, c.occurred_at, c.created_at
+                c.text, c.status, c.occurred_at, c.created_at,
+                message_meta.chat_type
            FROM app.channel_messages c
+           LEFT JOIN LATERAL (
+             SELECT m.data->>'chatType' AS chat_type
+               FROM app.messages m
+              WHERE m.tenant_id=c.tenant_id AND m.workspace_id=c.workspace_id
+                AND m.conversation_id=c.conversation_id
+                AND m.data->>'messageId'=c.external_message_id
+              ORDER BY m.created_at DESC
+              LIMIT 1
+           ) message_meta ON true
           WHERE c.tenant_id=$1 AND c.workspace_id=$2 AND c.channel='telegram'
           ORDER BY c.occurred_at DESC LIMIT $3`,
         [context.tenantId, context.workspaceId, maxRows]
@@ -137,6 +147,25 @@ export async function readInboundWorkspaceWithPool(
       telegram: telegram.rows
     };
   }, limit);
+}
+
+/** Explicit legacy UI status mapping. Unknown TC states fail closed. */
+export function mapTcInboundStatusToLegacy(status: string): "Новое" | "В работе" | "Обработано" {
+  switch (status) {
+    case "new": return "Новое";
+    case "in_progress": return "В работе";
+    case "processed": return "Обработано";
+    default: throw new Error("Unsupported TC inbound status: " + status);
+  }
+}
+
+/** Telegram chat type is provider-owned metadata; missing historical values stay null. */
+export function mapTcTelegramChatType(
+  value: unknown
+): "private" | "group" | "supergroup" | "channel" | null {
+  if (value === null || value === undefined) return null;
+  if (value === "private" || value === "group" || value === "supergroup" || value === "channel") return value;
+  throw new Error("Unsupported TC Telegram chat type");
 }
 
 /** Production adapter: obtains the dedicated fail-closed TXCORE pool. */
