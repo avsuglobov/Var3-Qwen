@@ -1,0 +1,28 @@
+name: SECURITY deployment preflight
+
+on:
+  push:
+    branches:
+      - security/ASYNC-TENANT-ISOLATION-20270101
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  security-deployment-preflight:
+    name: Fail-closed deployment contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile static checker
+        run: python3 -m py_compile infra/security/deployment/check_security_deployment.py infra/security/deployment/test_security_deployment.py
+      - name: Verify repository deployment contract
+        run: python3 infra/security/deployment/check_security_deployment.py
+      - name: Run negative and consistency tests
+        run: python3 -m unittest discover -s infra/security/deployment -p 'test_*.py' -v
