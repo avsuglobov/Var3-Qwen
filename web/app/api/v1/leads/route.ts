@@ -45,7 +45,7 @@ export const POST = withV1("/api/v1/leads", ["admin", "manager"], async (ctx, re
     const leads = await getServerStore().api.leads.list();
     let max = 0;
     for (const lead of leads) {
-      const match = /^LD-(\\d+)$/.exec(lead.id);
+      const match = /^LD-(\d+)$/.exec(lead.id);
       if (match) max = Math.max(max, Number(match[1]));
     }
     sourceId = `LD-${String(max + 1).padStart(4, "0")}`;
