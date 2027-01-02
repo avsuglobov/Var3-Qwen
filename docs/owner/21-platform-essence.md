@@ -266,3 +266,8 @@ flowchart TD
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+## Проверка фактического статуса — 2027-01-02 11:40 UTC+07
+
+Ранее описанный W-4/UI фундамент остаётся в main, но текущие W5 resolver/vault provider и async security changes находятся в рабочих ветках. CORE latest HEAD `dcea957` имеет W-4 FAILURE на PG16/PG17 (#53249023366), поэтому его последние W5 additions не считать принятыми в main. SECURITY latest HEAD `d4e6dd8`: CI/W-4/W-3.1/static/drift PASS, UI audit ещё идёт; PR #180 открыт. DESIGN UI audit на `c17c9f5` ещё идёт. OPS/AI PLATFORM/COMMERCIAL не имеют task-specific commits. Main CI #53248865414 PASS только на docs HEAD. Полная SaaS и production readiness — NO-GO.
