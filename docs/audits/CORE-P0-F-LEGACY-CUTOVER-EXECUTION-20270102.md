@@ -146,3 +146,17 @@ V1 create requires a caller-supplied Idempotency-Key; its deterministic source I
 PG16/PG17 integration coverage has been added for the actual app_login/TAC/TX-1/TX-2 path using disposable synthetic Tenant/Workspace/user fixtures and an explicitly approved synthetic agent crosswalk. It checks normalized contact updates, Lead projection/events, audit/outbox, replay, conflict, concurrent creation and cross-Tenant RLS. The workflow applies W5-006 before the integration suite and now runs both PostgreSQL majors on the CORE PR target.
 
 **Do not confuse synthetic acceptance with live staging acceptance.** Real owner-approved mappings, provisioned staging DSN/TAC secrets and real tenant data parity remain external prerequisites. Feature flag stays OFF and no production cutover is authorized. Current CI status is pending final confirmation; this audit will record the exact PG16/17 and CRM run IDs/SHA after they complete.
+
+## CRM acceptance decision and evidence (2027-01-02)
+
+**Result: CRM code/DB acceptance PASS; live staging cutover remains BLOCKED.**
+
+Evidence is bound to tested code SHA b556e467ed118d232ec61ea0cf19467480ac78a7:
+
+- [P0-F registry/typecheck/focused tests, run 53302074773](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53302074773): SUCCESS; TypeScript passed; 31/31 tests passed across CRM command, REST adapter and V1 route suites.
+- [W-4 PostgreSQL acceptance, run 53302074765](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53302074765): SUCCESS on PostgreSQL 16 and 17. TC-W5-006 migration applied in both jobs; app_login TAC/TX-1/TX-2 integration suite passed 23/23 on each major.
+- CRM PG cases passed on both majors: approved W-3→TC agent crosswalk; contact normalization; legacy projection and event persistence; replay/conflict; concurrent duplicate-source serialization; audit/outbox; stale generation and cross-Tenant RLS denial.
+
+The PG suite uses real PostgreSQL, the app_login runtime principal and signed TAC protocol with disposable synthetic Tenant/Workspace/user/agent fixtures. This is technical acceptance of the command and database path, not approval of any real customer identity mapping.
+
+Outstanding before staging enablement: owner-approved real W-3→TC Tenant/Workspace/user/agent mappings and memberships; dedicated staging TXCORE DSN and TAC keyring/key ID; staging data parity and end-to-end route acceptance. AIWS_TXCORE_CRM_LEADS_ENABLED remains OFF. No production deploy, PR merge, or multi-process enablement.
