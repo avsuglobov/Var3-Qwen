@@ -77,7 +77,7 @@ describe("Workspace encrypted-file vault handles", () => {
     const vault = new WorkspaceFileIntegrationVaultHandleProvider();
     const assertCurrent = vi.fn(async () => undefined);
     const imapHandle = await vault.issueHandle({
-      sourceWorkspaceId:workspaceId,assertCurrent,
+      sourceWorkspaceId:workspaceId,accountKey:"mail-sales",assertCurrent,
       secretReferenceId:mailRef,accountKey:"mail-sales",tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:1,keyVersion:1,provider:"imap",audience:"imap-worker"
     });
@@ -91,7 +91,7 @@ describe("Workspace encrypted-file vault handles", () => {
 
     const telegramAssertCurrent = vi.fn(async () => undefined);
     const botHandle = await vault.issueHandle({
-      sourceWorkspaceId:workspaceId,assertCurrent:telegramAssertCurrent,
+      sourceWorkspaceId:workspaceId,accountKey:"bot-sales",assertCurrent:telegramAssertCurrent,
       secretReferenceId:telegramRef,accountKey:"bot-sales",tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:1,keyVersion:1,provider:"telegram",audience:"telegram-poller"
     });
