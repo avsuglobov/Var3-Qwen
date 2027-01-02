@@ -1464,6 +1464,25 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       sourceGenerationEpoch:Number(inboundW3Mapping.rows[0].source_generation_epoch)
     };
     const inboundWorkerContext = workerTransactionContextFromTrustedGrant(inboundWorkerGrant);
+    const agentProbe = await app.connect();
+    try {
+      await agentProbe.query("BEGIN");
+      const probeAssertion = issueWorkerTacAssertion(inboundWorkerContext,WORKER_KEY_ID);
+      await agentProbe.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [probeAssertion.keyId,probeAssertion.nonce,probeAssertion.until,probeAssertion.actorId,
+         probeAssertion.tenantId,probeAssertion.workspaceId,probeAssertion.scope,probeAssertion.signature]);
+      const probeResult = await agentProbe.query(
+        "SELECT * FROM app.fn_w3_tc_agent_resolve($1,$2,$3,'agent-sales')",
+        [tenantId,workspaceId,inboundWorkerGrant.sourceGenerationEpoch]
+      );
+      expect(probeResult.rows[0]).toMatchObject({target_agent_id:inboundTargetAgentId});
+      await agentProbe.query("COMMIT");
+    } catch (error) {
+      await agentProbe.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(agentProbe);
+    }
     const mailEvent = {
       accountId: "imap-account-1", folder: "INBOX", uidValidity: "77", uid: 10,
       messageId: "<mail-10@example.test>", fromAddress: "customer@example.test",
