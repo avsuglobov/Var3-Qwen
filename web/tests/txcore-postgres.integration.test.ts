@@ -1182,10 +1182,13 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       expect(visible.rows).toEqual([
         { account_key: "bot-support" }, { account_key: "mailbox-sales" }, { account_key: "mailbox-support" }
       ]);
+      await client.query("SAVEPOINT resolver_other_workspace_denial");
       await expect(client.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-other')",
         [tenantId,workspaceId]
       )).rejects.toThrow(/absent, disabled, revoked/);
+      await client.query("ROLLBACK TO SAVEPOINT resolver_other_workspace_denial");
+      await client.query("RELEASE SAVEPOINT resolver_other_workspace_denial");
       const resolved = await client.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
         [tenantId,workspaceId]
@@ -1206,14 +1209,20 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         [bindingA]
       );
       expect(accountCursor.rows).toEqual([{ cursor_order: "10" }]);
+      await client.query("SAVEPOINT resolver_cross_workspace_denial");
       await expect(client.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,'w3-other-workspace',1,'imap','mailbox-sales')",
         [tenantId]
       )).rejects.toThrow(/W-3 mapping mismatch/);
+      await client.query("ROLLBACK TO SAVEPOINT resolver_cross_workspace_denial");
+      await client.query("RELEASE SAVEPOINT resolver_cross_workspace_denial");
+      await client.query("SAVEPOINT resolver_stale_epoch_denial");
       await expect(client.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,2,'imap','mailbox-sales')",
         [tenantId,workspaceId]
       )).rejects.toThrow(/W-3 mapping mismatch/);
+      await client.query("ROLLBACK TO SAVEPOINT resolver_stale_epoch_denial");
+      await client.query("RELEASE SAVEPOINT resolver_stale_epoch_denial");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
@@ -1257,10 +1266,13 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
       await revokedClient.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
         [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
+      await revokedClient.query("SAVEPOINT resolver_revoked_binding_denial");
       await expect(revokedClient.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
         [tenantId,workspaceId]
       )).rejects.toThrow(/absent, disabled, revoked/);
+      await revokedClient.query("ROLLBACK TO SAVEPOINT resolver_revoked_binding_denial");
+      await revokedClient.query("RELEASE SAVEPOINT resolver_revoked_binding_denial");
       const sibling = await revokedClient.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-support')",
         [tenantId,workspaceId]
@@ -1286,10 +1298,13 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
       await providerIsolationClient.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
         [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
+      await providerIsolationClient.query("SAVEPOINT resolver_disabled_parent_denial");
       await expect(providerIsolationClient.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-support')",
         [tenantId,workspaceId]
       )).rejects.toThrow(/absent, disabled, revoked/);
+      await providerIsolationClient.query("ROLLBACK TO SAVEPOINT resolver_disabled_parent_denial");
+      await providerIsolationClient.query("RELEASE SAVEPOINT resolver_disabled_parent_denial");
       const telegramStillActive = await providerIsolationClient.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'telegram','bot-support')",
         [tenantId,workspaceId]
@@ -1321,12 +1336,15 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         "SELECT count(*)::int AS count FROM app.integration_account_cursors"
       );
       expect(hiddenCursor.rows[0].count).toBe(0);
+      await webhookClient.query("SAVEPOINT webhook_cursor_write_denial");
       await expect(webhookClient.query(
         `INSERT INTO app.integration_account_cursors
            (binding_id,tenant_id,workspace_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
          VALUES ($1,$2,$3,'telegram:getUpdates','1',1,'{"updateId":1}'::jsonb)`,
         [bindingBot,tenantId,workspaceId]
       )).rejects.toMatchObject({code:"42501"});
+      await webhookClient.query("ROLLBACK TO SAVEPOINT webhook_cursor_write_denial");
+      await webhookClient.query("RELEASE SAVEPOINT webhook_cursor_write_denial");
       await webhookClient.query("ROLLBACK");
     } finally {
       await releaseTacClient(webhookClient);
