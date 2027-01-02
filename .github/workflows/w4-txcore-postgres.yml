@@ -162,7 +162,7 @@ jobs:
         run: npx vitest run tests/tx-inbound-compat.test.ts --reporter=verbose
       - name: Run TC integration secret resolver and legacy DTO contract tests
         working-directory: web
-        run: npx vitest run tests/tx-integration-secret-resolver.test.ts tests/tx-legacy-inbound-projection.test.ts --reporter=verbose
+        run: npx vitest run tests/tx-integration-secret-resolver.test.ts tests/tx-legacy-inbound-projection.test.ts tests/workspace-file-vault.test.ts --reporter=verbose
       - name: Validate Post-Deploy administrative CLI syntax
         run: |
           node --check web/scripts/grant-platform-operator.mjs
