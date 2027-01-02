@@ -23,7 +23,7 @@
 5. Добавить route-level acceptance contract: payload validation, server-derived identity, permission, idempotency/hash conflict, audit/outbox, receipt, replay/conflict/busy, cross-tenant negative tests, REST/e2e regression.
 6. Не маркировать endpoint migrated без ссылок на тесты и evidence.
 
-**Gate 1:** реестр генерируется детерминированно; coverage=100% для обнаруживаемых routes/workers; неизвестные/неразмеченные записи приводят к non-zero exit; проверки подтверждены CI.
+**Gate 1:** реестр генерируется детерминированно; coverage=100% для обнаруживаемых routes/actions/workers; каждый кандидат имеет домен, методы, operation class и явный migration/evidence status; потерянные или неразмеченные кандидаты приводят к non-zero exit. Записи без прямого persistence-сигнала остаются review blockers и не считаются migrated. CI должен подтвердить scanner, fixture tests и генерацию артефакта.
 
 ## Этап 2 — Domain-by-domain command cutover
 
@@ -81,7 +81,7 @@
 
 | Этап | Статус на момент фиксации |
 |---|---|
-| 1. Migration framework/inventory | **Реестр сгенерирован; fixture tests и CI registry job PASS на SHA `1359a9fc62befb905eacc3c59428a89f975dd5ec`; 128 API route-файлов обнаруживаются. Полная семантическая классификация server actions/workers требует review.** |
+| 1. Migration framework/inventory | **Discovery gate PASS: 100% file-discovery coverage; 128 API routes, 0 server-action files, 9 worker candidates; registry tests + full inventory CI PASS on `01663453575b5bde5f9dedd25b6fc6cc33d77318`. 50 candidates carry legacy-path evidence; 87 remain without direct persistence evidence and are explicit review blockers, not silently accepted as migrated.** |
 | 2. Domain command cutover | **В работе: добавлены TC command specs для CRM leads create/update/archive и unit fixtures; route/read-adapter cutover ещё не включён и не принят.** |
 | 3. Backfill and reader cutover | Заблокирован отсутствием завершённых domain commands и staging data |
 | 4. Retirement/full acceptance | Заблокирован Gate 2/3 и отсутствием staging runtime |
@@ -105,3 +105,13 @@
 - These are command primitives, not yet an application cutover. Generic collection routes still use the legacy repository, TC reads/legacy projection are not yet wired, and runtime requires the owner-provisioned TAC keyring, identity crosswalk, dedicated DB pool and explicit runtime enablement. Do not enable the CRM mutation flag until the corresponding tenant-fenced read adapter and end-to-end acceptance are in place.
 
 **Current gate:** Stage 1 registry generation/fixture checks PASS; broad web typecheck and CRM command tests pending final CI evidence. Stage 2 remains IN PROGRESS; no CRM route is claimed migrated.
+
+
+### Final registry discovery evidence — 2027-01-02
+
+- CI run [53269209063](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269209063) — SUCCESS on exact head `01663453575b5bde5f9dedd25b6fc6cc33d77318`.
+- Scanner fixture test PASS; registry artifact generated and uploaded.
+- Coverage summary: 128 API route handlers; 0 `use server` action files; 9 worker candidates; 137 total records; route discovery coverage 100%.
+- Domain totals: analytics 4; communications 41; content 5; CRM 7; identity/tenancy 22; operations 8; platform 14; shared collections 4; system 32.
+- Persistence evidence: 50 legacy-path candidates; 87 records have no direct persistence token in the handler and remain explicit review blockers. This does not imply they are safe or migrated; indirect helper behavior must be resolved during route-by-route domain cutover.
+- CRM command vertical: web typecheck PASS and focused command tests PASS in the same CI job. The batch command adds atomic multi-row create under one idempotent TX-2 operation.
