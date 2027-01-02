@@ -7,23 +7,14 @@
   не поднимаются до «критично» (они отражают штатное поведение тестовых сред).
 Запуск: python3 scripts/audit-post.py (последний шаг npm run audit:screens).
 """
-import csv, json, re, zipfile
+import csv, json, zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw
+from audit_post_rules import demote_expected
 
 OUT = Path(__file__).resolve().parents[2] / "audit-output"
 SCR, PAIRS, STATE = OUT / "screens", OUT / "pairs", OUT / "state"
 MAX_PART = 20 * 1024 * 1024
-
-# Ожидаемые в тестовых средах ответы: среда C — моки (500/403/пустой/медленный),
-# среда D — экраны входа до авторизации (гейт отвечает 401/403 на закрытые API).
-EXPECTED_HTTP = re.compile(r"Failed to load resource.*status of (?:401|403|500)|^(?:401|403|500)\s")
-
-def demote_expected(r):
-    if r["env"] not in ("C", "D"):
-        return
-    r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
-    r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
 
 rows = {}
 for f in sorted(STATE.glob("manifest-*.json")):
