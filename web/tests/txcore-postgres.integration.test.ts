@@ -11,6 +11,7 @@ import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/conte
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
 import { issueTacAssertion, issueWorkerTacAssertion } from "@/lib/server/tac/issuer";
 import { executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
+import { imapAccountCursorKind, TELEGRAM_ACCOUNT_CURSOR_KIND } from "@/lib/server/tx/integration-account-cursor";
 import { readInboundWorkspaceWithPool } from "@/lib/server/tx/read-inbound";
 import { parseTcLegacyConversationProjection, parseTcLegacyLeadProjection } from "@/lib/server/tx/legacy-inbound-projection";
 import { resolveWorkspaceIntegrationSecret } from "@/lib/server/tx/workspace-execution";
@@ -1612,8 +1613,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
 
     const mailEvidence = await admin.query(
       `SELECT
-         (SELECT count(*)::int FROM app.transactional_inbox WHERE tenant_id=$1 AND source='imap' AND external_event_id LIKE 'imap-account-1:%') AS inbox_count,
-         (SELECT count(*)::int FROM app.email_messages WHERE workspace_id=$2 AND account_id='imap-account-1') AS email_count,
+         (SELECT count(*)::int FROM app.transactional_inbox WHERE tenant_id=$1 AND source='imap' AND external_event_id LIKE 'mailbox-support:INBOX:%') AS inbox_count,
+         (SELECT count(*)::int FROM app.email_messages WHERE workspace_id=$2 AND account_id='mailbox-support') AS email_count,
          (SELECT count(*)::int FROM app.messages WHERE workspace_id=$2 AND data->>'provider'='imap') AS message_count,
          (SELECT count(*)::int FROM app.leads WHERE workspace_id=$2 AND data->>'external_id'='email:customer@example.test') AS lead_count,
          (SELECT count(*)::int FROM app.audit_events WHERE workspace_id=$2 AND action='channel.email.ingested') AS audit_count,
@@ -1625,8 +1626,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       lead_count: 1, audit_count: 2, outbox_count: 2
     });
     const mailCursor = await admin.query(
-      "SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors WHERE workspace_id=$1 AND provider='imap' AND account_key='imap-account-1:INBOX'",
-      [workspaceId]
+      "SELECT cursor_epoch, cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind=$2",
+      [inboundImapBinding.rows[0].id, imapAccountCursorKind("INBOX")]
     );
     expect(mailCursor.rows).toEqual([{ cursor_epoch: "77", cursor_order: "10" }]);
 
@@ -1699,7 +1700,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     const telegramEvidence = await admin.query(
       `SELECT
          (SELECT count(*)::int FROM app.transactional_inbox WHERE tenant_id=$1 AND source='telegram') AS inbox_count,
-         (SELECT count(*)::int FROM app.channel_messages WHERE workspace_id=$2 AND channel='telegram' AND account_id='telegram-bot-1') AS channel_count,
+         (SELECT count(*)::int FROM app.channel_messages WHERE workspace_id=$2 AND channel='telegram' AND account_id='bot-support') AS channel_count,
          (SELECT count(*)::int FROM app.messages WHERE workspace_id=$2 AND data->>'provider'='telegram') AS message_count,
          (SELECT count(*)::int FROM app.leads WHERE workspace_id=$2 AND data->>'external_id'='telegram:chat-900') AS lead_count,
          (SELECT count(*)::int FROM app.audit_events WHERE workspace_id=$2 AND action='channel.telegram.ingested') AS audit_count,
@@ -1711,8 +1712,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       lead_count: 1, audit_count: 3, outbox_count: 3
     });
     const telegramCursor = await admin.query(
-      "SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors WHERE workspace_id=$1 AND provider='telegram' AND account_key='telegram-bot-1'",
-      [workspaceId]
+      "SELECT cursor_epoch, cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind=$2",
+      [inboundTelegramBinding.rows[0].id, TELEGRAM_ACCOUNT_CURSOR_KIND]
     );
     expect(telegramCursor.rows).toEqual([{ cursor_epoch: "telegram", cursor_order: "100" }]);
     const webhookAudit = await admin.query(
@@ -1750,10 +1751,10 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       telegramChatId:"chat-900",telegramUsername:"tg_customer"
     });
     const mailConversationRow = tcRead.conversations.find((row) =>
-      row.external_id === "imap-account-1:customer@example.test"
+      row.external_id === "mailbox-support:customer@example.test"
     );
     const telegramConversationRow = tcRead.conversations.find((row) =>
-      row.external_id === "telegram-bot-1:chat-900"
+      row.external_id === "bot-support:chat-900"
     );
     const webhookConversationRow = tcRead.conversations.find((row) =>
       row.external_id === "telegram-bot-1:chat-webhook"
