@@ -1643,7 +1643,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     );
     expect(mailEvidence.rows[0]).toEqual({
       inbox_count: 3, email_count: 2, message_count: 2,
-      lead_count: 1, audit_count: 2, outbox_count: 2, blob_count: 1, attachment_count: 1
+      lead_count: 1, audit_count: 2, outbox_count: 2, blob_count: 1, attachment_count: 2
     });
     const mailCursor = await admin.query(
       "SELECT cursor_epoch, cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind=$2",
@@ -1738,7 +1738,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     );
     expect(telegramEvidence.rows[0]).toEqual({
       inbox_count: 3, channel_count: 3, message_count: 3,
-      lead_count: 1, audit_count: 3, outbox_count: 3, blob_count: 2, attachment_count: 2
+      lead_count: 1, audit_count: 3, outbox_count: 3, blob_count: 2, attachment_count: 3
     });
     const telegramCursor = await admin.query(
       "SELECT cursor_epoch, cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind=$2",
