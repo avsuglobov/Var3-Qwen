@@ -98,6 +98,9 @@ export function isRetryableWriteError(e: unknown): boolean {
 }
 
 function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra {
+  if (process.env.AIWS_PG_MULTI_PROCESS === "1") {
+    throw new Error("CORE P0-E: multi-process PostgreSQL is blocked while legacy synchronous snapshot mutations remain active; migrate those domains to driver.authoritative first");
+  }
   const pool = new Pool({ connectionString: url, max: 10 });
   pool.on("error", (e) => console.warn("[storage:pg] ошибка пула:", e.message));
 
