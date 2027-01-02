@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { issueWorkerTacAssertion } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
-import { workerTransactionContextFromTrustedGrant } from "./context";
+import { workerTransactionContextFromTrustedGrant, trustedWorkerGrantForW3Workspace } from "./context";
+import { workspaceContext } from "../workspaces/context";
+import { resolveIntegrationSecretHandle } from "./integration-secret-resolver";
+import { getWorkspaceFileIntegrationVaultHandleProvider } from "./workspace-file-vault";
 import { getTransactionPool } from "./pool";
 import { executeReadTransaction } from "./tm";
 import { executeCommand } from "./tm";
@@ -198,6 +201,48 @@ export function createPostgresIntegrationSecretResolverRepository(
   };
 }
 
+
+
+
+/**
+ * Resolve and consume one provider credential from the current scheduler Workspace.
+ * The scheduler must have installed a freshly checked system_worker context carrying
+ * the W-3 generation. Credentials are visible only inside the supplied callback.
+ */
+export async function withCurrentWorkerIntegrationAccount<T>(
+  provider: ProviderKind,
+  accountKey: string,
+  audience: string,
+  action: (credential: MailAccount | TelegramBot) => Promise<T>
+): Promise<T> {
+  const active = workspaceContext();
+  if (!active || active.actorType !== "system_worker" || !active.tenantId ||
+      !Number.isSafeInteger(active.scopeGenerationEpoch) || (active.scopeGenerationEpoch ?? 0) < 1 ||
+      active.workspaceId === "default") {
+    throw new Error("A freshly authorized Tenant Workspace worker context is required");
+  }
+  const grant = await trustedWorkerGrantForW3Workspace(
+    active.tenantId,active.workspaceId,active.scopeGenerationEpoch!,"worker"
+  );
+  const scope: VerifiedIntegrationScope = {
+    tenantId:grant.tenantId,
+    workspaceId:grant.workspaceId,
+    sourceTenantId:grant.sourceTenantId!,
+    sourceWorkspaceId:grant.sourceWorkspaceId!,
+    generationEpoch:grant.sourceGenerationEpoch!,
+    actorId:grant.principalId,
+    principal:"worker",
+    tacKeyId:grant.tacKeyId
+  };
+  const vault = getWorkspaceFileIntegrationVaultHandleProvider();
+  const repository = createPostgresIntegrationSecretResolverRepository(scope,vault);
+  const resolved = await resolveIntegrationSecretHandle(repository,{
+    scope,provider,accountKey,audience
+  });
+  return provider === "imap"
+    ? vault.withImapAccount(resolved,action as (account: MailAccount) => Promise<T>)
+    : vault.withTelegramBot(resolved,action as (bot: TelegramBot) => Promise<T>);
+}
 
 export interface IntegrationAccountCursor {
   cursorEpoch: string;
