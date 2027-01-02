@@ -36,7 +36,7 @@ beforeEach(() => {
 
 describe("TC Telegram callback durable inbox", () => {
   it("stores callback_query under webhook TAC and leaves it received for the CSAT consumer", async () => {
-    const result = await executeInboundTelegramCallbackCommand({},grant,grant.tacKeyId,{
+    const result = await executeInboundTelegramCallbackCommand({} as never,grant,grant.tacKeyId,{
       accountId:"bot-sales",callbackQueryId:"cbq-42",callbackData:"csat:rt-example:5",
       updateId:101,chatId:"900",messageId:77,fromUserId:"900"
     });
@@ -55,7 +55,7 @@ describe("TC Telegram callback durable inbox", () => {
   });
 
   it("rejects callback persistence under a worker grant", async () => {
-    await expect(executeInboundTelegramCallbackCommand({},{
+    await expect(executeInboundTelegramCallbackCommand({} as never,{
       ...grant,principalType:"worker",tacKeyId:"tac-202701-test-2001"
     }, "tac-202701-test-2001", {
       accountId:"bot-sales",callbackQueryId:"cbq-42",callbackData:"csat:rt-example:5",updateId:101
@@ -64,7 +64,7 @@ describe("TC Telegram callback durable inbox", () => {
   });
 
   it("rejects malformed callback update ids before opening a transaction", async () => {
-    await expect(executeInboundTelegramCallbackCommand({},grant,grant.tacKeyId,{
+    await expect(executeInboundTelegramCallbackCommand({} as never,grant,grant.tacKeyId,{
       accountId:"bot-sales",callbackQueryId:"cbq-42",callbackData:"csat:rt-example:5",updateId:-1
     })).rejects.toThrow("valid update_id");
     expect(mocks.executeCommand).not.toHaveBeenCalled();
