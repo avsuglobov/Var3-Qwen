@@ -23,6 +23,7 @@ export interface IntegrationVaultHandleProvider {
    */
   issueHandle(input: {
     sourceWorkspaceId: string;
+    accountKey: string;
     assertCurrent: () => Promise<void>;
     secretReferenceId: string;
     tenantId: string;
@@ -137,6 +138,7 @@ export function createPostgresIntegrationSecretResolverRepository(
       await assertCurrent();
       return vault.issueHandle({
         sourceWorkspaceId:scope.sourceWorkspaceId,
+        accountKey:binding.accountKey,
         assertCurrent,
         secretReferenceId: binding.secretReferenceId!,
         tenantId: binding.tenantId,
