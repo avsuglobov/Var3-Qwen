@@ -235,3 +235,8 @@ External review also flags unaccepted coverage for workers/schedulers, AI knowle
 ## Current ten-branch synchronization snapshot — 2027-01-02 14:15 UTC+07
 
 This matrix contains historical synchronization snapshots above. For current refs, use [REPOSITORY-BRANCH-STATUS-20270102.md](reports/REPOSITORY-BRANCH-STATUS-20270102.md), which enumerates all ten live repository branches and exact workflow evidence. Current integration gates: CORE regression W-4 success is on ancestor SHA, not current HEAD; CORE P0-E only partial PG17 restore evidence; DESIGN exact-HEAD browser audit failure on PG16/17; SECURITY partial exact-HEAD pass with CI/W-4/UI pending; OPS/AI PLATFORM/COMMERCIAL and old SECURITY have no workstream-specific commits. Main CI passes. No branch sync, merge, or rebase was performed.
+
+
+## Live SECURITY branch checkpoint — 2027-01-02 19:59 +07
+
+This entry supersedes earlier SECURITY PR #180 snapshots in this copy of the registry/matrix. Active branch: `security/ASYNC-TENANT-ISOLATION-20270101`; exact HEAD `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`; PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) OPEN / UNMERGED (mergeable=true). Exact-HEAD W-4 PG16/PG17, W-3.1, security drift, staging bundle and deployment preflight are SUCCESS. CI is QUEUED; UI audit, W-1 PG16/PG17, UI W-4 static and CORE hosted E2E are IN PROGRESS. See [SECURITY-BRANCH-RECONCILIATION-20270102.md](reports/SECURITY-BRANCH-RECONCILIATION-20270102.md) and PR #180 for the live evidence. Do not mark the branch fully accepted or merge-ready while required runs are incomplete. No merge or production action is authorized.
