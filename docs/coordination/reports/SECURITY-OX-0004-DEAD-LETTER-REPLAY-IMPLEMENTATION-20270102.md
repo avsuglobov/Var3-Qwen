@@ -88,3 +88,36 @@ Current exact-HEAD validation on `f3aa43e5da98a8c93bfd470f01c54d943a8d00e7`:
 unverified until the strengthened PG16/PG17 tests complete. The initial failed
 run is retained as evidence; no tests were weakened and the audit table remains
 private. PR #180 remains open/unmerged and production worker remains disabled.
+
+
+## 12. Exact-head OX-0004 acceptance and next worker-lifecycle test — 2027-01-02
+
+OX-0004 acceptance is now **PASS** on exact work HEAD
+`d4e6dd8e1180fe3405cbe97efbc843bde514a8eb`:
+
+- CI [#53248406625](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406625) — SUCCESS; all jobs succeeded, including quality/unit/eval/build, e2e security, F-001 TXCORE isolation on PG16 and PG17, and isolated PostgreSQL suites.
+- W-4 TC/TX acceptance [#53248406571](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406571) — SUCCESS.
+- W-3.1 [#53248406621](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406621) — SUCCESS.
+- UI audit [#53248406581](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406581) — SUCCESS.
+- UI W-4 [#53248406578](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406578) — SUCCESS.
+- TXCORE drift-check [#53248406565](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406565) — SUCCESS.
+
+The remaining SECURITY worker-lifecycle gap is now being covered without
+enabling production dispatch. Commit `2579328f476c6d340eaa08707ebf95989e19ac47`
+adds a live PostgreSQL integration test for the existing long-running loop:
+abort during an active delivery, verify the active adapter receives shutdown,
+and verify undispatched claims are released through the token-fenced failure
+API. The branch was advanced to
+`d222fb3f84a9dd3e07f0f5adb970632bc0f707de` to trigger a fresh exact-head
+acceptance matrix. Runs currently queued/in progress at update time:
+
+- CI [#53251861421](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53251861421)
+- W-4 TC/TX [#53251861450](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53251861450)
+- W-3.1 [#53251861416](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53251861416)
+- UI audit [#53251861415](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53251861415)
+- UI W-4 [#53251861417](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53251861417)
+- Drift-check [#53251861424](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53251861424)
+
+No PASS is claimed for `d222fb3` until these runs complete. PR #180 remains
+open/unmerged; no production/staging DDL, service-principal provisioning,
+external adapter activation, replay operation, or worker activation occurred.
