@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api/types";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
 import { withTenantWorkspace } from "@/lib/server/auth";
@@ -8,8 +9,10 @@ import { syncToCrmForEntity } from "@/lib/server/crm-triggers";
 import type { Agent, Conversation } from "@/lib/schemas";
 import { archiveLeadViaTransactionCore, crmCommandResponse, readLeadViaTransactionCore, updateLeadViaTransactionCore } from "@/lib/server/tx/crm-leads-runtime";
 import type { CrmLeadPatch } from "@/lib/server/tx/commands/crm-leads";
+import { archiveConversationViaTransactionCore, communicationsCommandResponse, readConversationViaTransactionCore, updateConversationViaTransactionCore } from "@/lib/server/tx/communications-runtime";
 
 const txCoreCrmLeadsEnabled = () => process.env.AIWS_TXCORE_CRM_LEADS_ENABLED === "true";
+const txCoreCommunicationsEnabled = () => process.env.AIWS_TXCORE_COMMUNICATIONS_ENABLED === "true";
 
 type Ctx = { params: Promise<{ collection: string; id: string }> };
 
@@ -20,7 +23,9 @@ export async function GET(req: Request, ctx: Ctx) {
     const { collection, id } = await ctx.params;
     const item = collection === "leads" && txCoreCrmLeadsEnabled()
       ? await readLeadViaTransactionCore(req, id)
-      : await repoOf(collection).get(id);
+      : collection === "conversations" && txCoreCommunicationsEnabled()
+        ? await readConversationViaTransactionCore(req, id)
+        : await repoOf(collection).get(id);
     if (!item) return Response.json({ code: "not_found", message: `Запись ${id} не найдена` }, { status: 404 });
     return Response.json(item);
     } catch (e) {
@@ -39,6 +44,10 @@ export async function PUT(req: Request, ctx: Ctx) {
     if (collection === "leads" && txCoreCrmLeadsEnabled()) {
       const result = await updateLeadViaTransactionCore(req, id, patch as CrmLeadPatch);
       return crmCommandResponse(result, 200);
+    }
+    if (collection === "conversations" && txCoreCommunicationsEnabled()) {
+      const result = await updateConversationViaTransactionCore(req, id, patch);
+      return communicationsCommandResponse(result, 200);
     }
     const updated = await repoOf(collection).update(id, patch);
     if (collection === "dialogs" && patch.mode === "human") {
@@ -106,6 +115,10 @@ export async function DELETE(req: Request, ctx: Ctx) {
   return withTenantWorkspace(req, undefined, async () => {
     try {
     const { collection, id } = await ctx.params;
+    if (collection === "conversations" && txCoreCommunicationsEnabled()) {
+      const result = await archiveConversationViaTransactionCore(req, id);
+      return communicationsCommandResponse(result, 204);
+    }
     if (collection === "leads" && txCoreCrmLeadsEnabled()) {
       const result = await archiveLeadViaTransactionCore(req, id);
       return crmCommandResponse(result, 204);

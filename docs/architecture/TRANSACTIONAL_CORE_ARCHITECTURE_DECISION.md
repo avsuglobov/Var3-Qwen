@@ -291,3 +291,58 @@ Webhook/event сначала получает durable identity и фиксиру
 - Любой commit, push, PR, merge или изменение GitHub за пределами явно согласованной документационной задачи требует отдельного разрешения владельца проекта.
 - Перед работой агент обязан прочитать этот документ, SAAS_ROADMAP.md и VAR3_QWEN_TARGET_ARCHITECTURE.md, проверить актуальный main и открытые PR, затем кратко подтвердить, какую версию архитектуры он применяет.
 - При противоречии с историческим C+B remediation plan приоритет имеет этот документ.
+
+## 12. Communications delivery: implementation boundary (2027-01-02)
+
+This section records the verified implementation boundary on branch `core/P0-F-COMMUNICATIONS-20270102`; it does not authorize production enablement.
+
+### 12.1 Implemented in Transactional Core
+
+- Communications conversation and message commands persist tenant/workspace-scoped state through the Transaction Manager.
+- Outbound message append commits the message and a `communications.message.delivery.requested` outbox event atomically.
+- The communications outbox command set includes claim with a bounded lease and claim-token fencing, conditional acknowledgement, and bounded retry/dead-letter handling.
+- These commands establish durable delivery intent and queue primitives. They do **not** by themselves send a provider message.
+
+### 12.2 Existing Telegram path is a separate legacy integration
+
+The currently inspected Telegram webhook route (`web/app/api/hook/telegram/[workspaceId]/[botId]/route.ts`) resolves the mapped Tenant identity, enters the Workspace context, reads the bot from the legacy Telegram secrets block, and validates Telegram's `X-Telegram-Bot-Api-Secret-Token`. The handler then calls the legacy Telegram ingest/auto-reply path. Outbound Telegram delivery uses the legacy bot token and `tgSendOutbound` helper.
+
+The existing generic durable worker in `web/lib/server/outbox.ts` claims rows from `outbound_delivery_outbox` and delivers webhook/export HTTP requests. It is not a consumer of the Transactional Core communications outbox and does not resolve a TC integration-account credential.
+
+Consequently, neither the existing Telegram webhook nor the generic legacy outbox worker is evidence that Transactional Core provider delivery is wired.
+
+### 12.3 Required gates before provider delivery can be enabled
+
+1. Define and approve the provider integration-account binding, including provider identity, Tenant/Workspace ownership, lifecycle/revocation state, and a server-only credential reference. Do not copy raw credentials into message payloads, outbox events, logs, or client-visible configuration.
+2. Implement a secret resolver that accepts only the trusted integration-account identity from the worker's authorized scope; it must not accept Tenant/Workspace identity or credential references from an untrusted webhook/body.
+3. Implement an authenticated provider ingress that resolves Tenant/Workspace from the trusted integration binding, verifies provider signatures/secrets, and durably deduplicates provider event identity before processing.
+4. Implement a TC communications delivery worker that claims and commits a lease before network I/O, resolves credentials after claim, sends outside the database transaction, and acknowledges/fails only with the active claim token.
+5. Define provider-specific idempotency/reconciliation behavior for the ambiguous case where the provider accepts a request but the worker crashes before acknowledgement. Do not claim exactly-once delivery without provider cooperation.
+6. Add PostgreSQL 16/17 integration coverage for invalid authentication, duplicate ingress, cross-Tenant/Workspace isolation, concurrent claims, expired leases, stale acknowledgements, retry exhaustion, credential revocation, and provider idempotency/reconciliation.
+7. Complete legacy-to-TC projection/backfill parity and verify message ordering and attachment/blob handling before routing production traffic.
+
+**Release status:** Communications provider delivery remains incomplete. Keep all related feature flags OFF and the implementation PR in Draft until every applicable gate above is implemented, tested, and reviewed. No production enablement is implied by the presence of outbox commands.
+
+
+### 12.4 Existing integration schema is groundwork, not a delivery runtime
+
+A source inspection of `infra/txcore/migrations/TC-0106-schema-E-integrations.sql` confirms that the physical design already contains `app.integration_catalog`, `app.integration_versions`, `app.tenant_integrations`, and `app.secret_references`. The latter stores a provider plus an external secret reference and key version; the DDL explicitly keeps plaintext credentials out of business tables. `tenant_integrations` has enabled/disabled/revoked lifecycle states and an optional Workspace association.
+
+This means the release gate above is **not** a request to invent a parallel integration-account table or to start from an empty logical model. The existing TC-0106 schema is the canonical design starting point. However, the inspected artifact is a migration/design file, not proof that the `app.*` schema is deployed to the web runtime or that a runtime credential resolver, provider-specific authorization contract, integration lifecycle service, or communications delivery adapter exists. The schema's current uniqueness and ownership shape also needs an explicit decision for Workspace-scoped provider accounts before a worker can safely select an account for a conversation.
+
+The W-3.1 runtime findings document separately warns that the web runtime must not target `app.*` merely because reference migrations exist. Therefore the next implementation must first prove the operational migration/runtime boundary and implement the resolver against the approved deployed contract; it must not read legacy secrets or accept caller-supplied tenant/workspace/secret references as a substitute.
+
+
+### 12.5 Branch-level vault adapter and schema constraints verified
+
+A follow-up inspection of the exact Communications branch (not default-branch code search) found that `web/lib/server/secrets.ts` already contains provisioning and read helpers:
+
+- `readWorkspaceCredentialsForVault(workspaceId)` reads only a named Workspace vault file and never falls back to the global/default secrets file;
+- `writeWorkspaceSecretReferenceBinding(...)` records a UUID secret-reference binding inside the encrypted Workspace file and validates an existing IMAP account or Telegram bot;
+- `readWorkspaceSecretForReference(workspaceId, secretReferenceId, provider, keyVersion, accountKey)` checks the stored binding and returns the matching IMAP account or Telegram bot.
+
+This is meaningful existing groundwork; the previous blanket statement that no runtime credential resolver exists was too broad. The verified helpers are limited to the legacy Workspace vault and the `imap`/`telegram` provider types. The inspected file does not establish a TC-authorized lookup that starts from a claimed `tenant_integration_id`, verifies its current enabled/revoked state and tenant/workspace ownership in the same trusted runtime contract, then resolves the referenced credential. Nor does it establish Messenger, Avito, VK or email delivery support through the TC communications worker. Do not duplicate these helpers; extend them only behind a TC integration authorization boundary.
+
+The TC-0106 DDL also has a concrete cardinality constraint: `UNIQUE (tenant_id, integration_id)` on `app.tenant_integrations`. Although `workspace_id` is nullable, this uniqueness rule permits at most one row per Tenant and catalog integration, not one account per Workspace. Any requirement for multiple Workspace-specific accounts for the same provider needs an explicit schema decision and migration; do not silently assume the optional Workspace column provides that cardinality.
+
+The migration plan identifies TC-0601 as the data migration/backfill for integrations and secrets. Its presence in the plan is not evidence that TC-0601 has run in the current application runtime. Before delivery implementation, verify its exact migration status and reconcile the tenant-level uniqueness rule with the required channel/account ownership model.
