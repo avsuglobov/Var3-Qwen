@@ -95,3 +95,10 @@ The four-stage execution plan is recorded in `docs/coordination/reports/CORE-P0-
 - The scanner classifies method surface, likely mutation, domain, `executeCommand` usage and legacy/direct persistence indicators. Its statuses are deliberately review-required/unverified; it does not mark a handler migrated merely because a token is present.
 
 **Stage 1 status remains IN PROGRESS.** The script has been committed to the execution branch but has not yet been executed in a checked-out runtime or validated by CI. Therefore no registry coverage percentage or CI PASS is claimed. Next work is to run it in CI, correct scanner false positives/negatives, add deterministic fixtures/tests, and establish an explicit reviewed route/action/worker manifest before Stage 2 CRM cutover.
+
+
+### Stage 1 follow-up
+
+- Added `scripts/txcore-route-registry.test.mjs` with isolated fixture coverage for API route discovery, HTTP method extraction, `use server` file discovery, worker candidate discovery, domain tagging and command marker classification.
+- Added `npm run txcore:registry:test`.
+- The test has been authored but could not be executed in this environment; no passing test or CI result is claimed. The registry implementation remains subject to runtime validation and scanner hardening.
