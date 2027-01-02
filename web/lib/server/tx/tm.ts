@@ -239,7 +239,8 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
     throw new TransactionManagerError(
       kind === "unknown_outcome" ? "Commit outcome is unknown; retry with the same Idempotency-Key" : "Transaction execution failed",
       kind, kind === "conflict" || kind === "busy" ? 409 : kind === "security" ? 403 : 503,
-      (error as {code?:string})?.code
+      (error as {code?:string})?.code,
+      error instanceof Error ? error.message : String(error)
     );
   } finally {
     await releaseTacClient(client);
