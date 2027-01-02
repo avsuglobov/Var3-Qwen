@@ -747,3 +747,30 @@ Changed CORE areas include:
 - `.github/workflows/w4-txcore-postgres.yml` and new mail/Telegram poller tests: PG16/PG17 regression coverage.
 
 Next ordered work: finish Telegram CSAT projection and transactional Outbox claim/delivery/ack/retry; then wire the Telegram poller behind an independent disabled gate and test mixed message/callback batches. Only after both pollers are accepted should webhook ingress be moved to TC, followed by complete TC read DTO and UI/API cutover. No direct or dual-write fallback is permitted.
+
+
+## SECURITY OX-0004 / TX-2 producer continuation — 2027-01-02
+
+Work branch `security/ASYNC-TENANT-ISOLATION-20270101`, exact HEAD
+`81764b2181a38a5eccf2374477f65133c7338b90`.
+
+The PostgreSQL integration suite now exercises the existing
+`createContactWithOutbox` producer end-to-end through TX-1/TX-2: atomic contact,
+audit and Outbox writes, durable receipt, replay without duplicate events, and
+same-key/different-payload conflict. Corrected a test-only JSONB evidence
+predicate type mismatch after the first PG16/PG17 run; the corrected tests
+passed.
+
+- CI [#53254971180](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971180): **SUCCESS**, including F-001 TXCORE isolation on PG16 and PG17.
+- W-4 [#53254971181](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971181): **SUCCESS**, PostgreSQL 17 PR acceptance.
+- W-3.1 [#53254971271](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971271): **SUCCESS**.
+- TXCORE drift [#53254971379](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971379): **SUCCESS**.
+- UI W-4 [#53254971205](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971205): **SUCCESS**.
+- Full UI audit [#53254971182](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971182): still running at update time.
+
+**Producer boundary:** the contact producer is a tested command helper, not
+an HTTP route. `/api/v1/leads` remains on the legacy store; no existing route
+was silently redirected. Before route wiring, complete approved W-3 identity
+mapping, production TX pool/TAC key provisioning and a reviewed API contract.
+No production DDL, service-principal provisioning, adapter activation, worker
+enablement or replay operation.
