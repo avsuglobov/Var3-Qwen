@@ -12,11 +12,12 @@ TC-0101…TC-0108 W-1 registry and is never applied by the W-1 runner.
   per-identity row mutex serializing actor registration against tenant/workspace
   membership INSERT/UPDATE, closing the READ COMMITTED write-skew window.
 - migrations/OX-0003-service-actor-admin-and-runtime-readiness.sql — narrow
-  administrative role/API plus runtime readiness over exact OX manifest,
-  SECURITY DEFINER ownership/EXECUTE grants and the active actor/Tenant TAC.
+  service-actor administrative role/API plus runtime readiness over exact OX manifest.
+- migrations/OX-0004-audited-dead-letter-replay.sql — bounded, idempotent and
+  audited replay of terminal dead letters; preserves event UUID and receiver dedup key.
 - migrate.py — independent, checksummed, ordered, atomic migration runner.
-- service_actor_admin.py — register/revoke CLI; calls only the OX-0003 API and
-  never performs direct registry DML.
+- service_actor_admin.py — register/revoke CLI; calls only the OX-0003 API.
+- outbox_replay_admin.py — OX-0004 replay CLI; calls only the audited replay API.
 - test_migrate.py and test_service_actor_admin.py — migration registry and CLI unit tests.
 - web/lib/server/workers/outbox-worker.ts — batch runtime plus graceful
   long-running loop; claims and transitions only through the SECURITY DEFINER
@@ -91,7 +92,7 @@ NOLOGIN/NOBYPASSRLS admin group; a separately managed LOGIN principal must be
 authorized by deployment policy. No runtime LOGIN role, BYPASSRLS role, manager
 membership, or broad business-table grant is introduced. Before every batch the
 worker calls `fn_outbox_worker_readiness` with the compiled SHA-256 manifest;
-the helper verifies exact OX-0001..OX-0003 journal IDs/names/checksums, worker
+the helper verifies exact OX-0001..OX-0004 journal IDs/names/checksums, worker
 function owners and EXECUTE grants, non-privileged app role, and the exact
 active actor/Tenant bound to the current Tenant-scope TAC. The runtime cannot
 read the journal or registry directly.
@@ -208,3 +209,32 @@ propagation, already-aborted shutdown, and invalid timeout rejection.
 This is still an adapter boundary only: no SMTP, webhook, Telegram, or other
 production transport is implemented or enabled by this change. The disposable
 receiver remains the only executable receiver in the acceptance harness.
+
+## OX-0004 audited dead-letter replay
+
+A terminal `dead` event can be replayed only through
+`app.fn_outbox_replay_dead`. A separately provisioned non-superuser LOGIN
+principal must be a member of the NOLOGIN/NOBYPASSRLS role
+`aiws_outbox_replay_admin`; the role has EXECUTE only and no outbox or audit
+table DML. The CLI uses `TXCORE_OUTBOX_REPLAY_ADMIN_URL`, checks the database
+principal and role membership, and invokes the function under
+`SET LOCAL ROLE aiws_outbox_replay_admin`.
+
+Example (the replay UUID is the caller's stable idempotency key):
+
+    python infra/txcore/extensions/outbox_worker/outbox_replay_admin.py \
+      --tenant TENANT_UUID --event EVENT_UUID --replay-id REPLAY_UUID \
+      --change-ref change-ticket-789 --reason "Corrected downstream configuration"
+
+The function captures `session_user` as operator identity; CLI-supplied values
+are not authentication. It requires an active Tenant and Tenant-control row,
+locks the event, accepts only an unclaimed `dead` row, and caps replay at three
+generations. Audit insertion and transition to `pending` are atomic. Prior
+attempt count and generation remain in the append-only, forced-RLS audit table.
+An identical replay UUID and identical arguments return the prior generation;
+reuse with altered arguments is rejected. Event UUID, payload, Tenant,
+Workspace and producer metadata remain unchanged, so receivers MUST continue
+deduplicating on the original event UUID.
+
+This capability is not provisioned or invoked in staging/production by this
+repository change. The new role remains NOLOGIN until separately approved.
