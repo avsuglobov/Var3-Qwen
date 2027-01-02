@@ -445,3 +445,8 @@ AI-операция может выполняться только если он
 ### Открытые детали, не являющиеся утверждёнными значениями
 
 Требуют отдельной детализации: точная формула пересчёта при смене тарифа; юридические/коммерческие условия покупки произвольного количества кредитов; технические критерии подтверждения платформенной ошибки и расчёт возврата; точные правила резервирования, частичного расхода и остановки операции при категорийном лимите; цены, курсы, округление и количественные квоты. Настоящее решение не подтверждает реализацию этих правил в приложении или production.
+
+
+## AI platform readiness update — 2027-01-02
+
+No implementation evidence has appeared on the assigned AI PLATFORM branch; it remains at baseline `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`. The user-supplied tenant-safe gateway specification is a target design, not proof of repository implementation. Required evidence remains: trusted server-derived tenant identity; tenant+ACL constrained RAG retrieval/cache; server-side tool policy and action-bound one-time approval; bounded retry/cancellation/idempotency; append-only usage ledger with reserve/settle/reconcile; isolated tests and provider comparison. No live paid model/provider calls, production secrets or customer data are authorized.
