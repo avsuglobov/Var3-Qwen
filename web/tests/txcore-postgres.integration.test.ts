@@ -1245,6 +1245,35 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     } finally {
       await releaseTacClient(revokedClient);
     }
+
+    // Disabling the IMAP parent revokes its mailboxes, but leaves the
+    // independent Telegram integration and bot active in the same Tenant.
+    await admin.query(
+      "UPDATE app.tenant_integrations SET status='disabled',disabled_at=now() WHERE id=$1",
+      [imapParent.rows[0].id]
+    );
+    const providerIsolationClient = await app.connect();
+    try {
+      await providerIsolationClient.query("BEGIN");
+      const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
+      await providerIsolationClient.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
+      await expect(providerIsolationClient.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-support')",
+        [tenantId,workspaceId]
+      )).rejects.toThrow(/absent, disabled, revoked/);
+      const telegramStillActive = await providerIsolationClient.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'telegram','bot-support')",
+        [tenantId,workspaceId]
+      );
+      expect(telegramStillActive.rows[0].binding_id).toBe(bindingBot);
+      await providerIsolationClient.query("COMMIT");
+    } catch (error) {
+      await providerIsolationClient.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(providerIsolationClient);
+    }
   });
 
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
