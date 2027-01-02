@@ -5,7 +5,7 @@
 **IMPLEMENTATION COMMITTED / EXACT-HEAD ACCEPTANCE PENDING.**
 
 - Work branch: `security/ASYNC-TENANT-ISOLATION-20270101`
-- Latest checked work HEAD: `87e79a8508c61dd5aa9b8198609b6c3021694e62`
+- Latest checked work HEAD: `5680ef05442d1cbc0d3699086f470b79cb74528d`
 - PR: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), open and unmerged.
 - No production/staging DDL, admin principal provisioning, event replay, or worker activation.
 
@@ -31,12 +31,12 @@
 - `e14e5858b8dc9a06defcf300f310f2e919a5a195` — initial PG replay acceptance tests.
 - `1645308da48d16acea7989ef4a6788ef1fe7fc70` — concurrency and three-generation ceiling tests.
 - `6a29e4027b37214b789fc4f6384588670124935a` — replay-admin direct-DML denial assertions.
-- `87e79a8508c61dd5aa9b8198609b6c3021694e62` — add replay CLI to required CI Python syntax validation.
+- `5680ef05442d1cbc0d3699086f470b79cb74528d` — add replay CLI to required CI Python syntax validation.
 
 ## Validation
 
 - The migration file's SHA-256 was recalculated and the same exact value,
-  `1f1893a46d2824c559b7708c9dc569b109faba018bce9a6255dc1e97ec24b379`,
+  `13b6e0db4f7915526b6c420933684b6e5d3ead4a97bf454ed8de3d5a13d1efd1`,
   was checked in both worker manifests.
 - GitHub Actions on intermediate heads were cancelled by subsequent pushes.
   A CI run was queued on `1645308da48d16acea7989ef4a6788ef1fe7fc70`; the latest
