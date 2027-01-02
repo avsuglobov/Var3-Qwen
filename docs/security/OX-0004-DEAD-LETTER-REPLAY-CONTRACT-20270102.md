@@ -141,3 +141,39 @@ against the repository's existing administrative control-plane contract.
 
 Until these gates are closed, this is a design contract only; dead-letter rows
 remain terminal and no replay path exists.
+
+
+## 9. Repository-grounded implementation refinements
+
+Review of OX-0003 and TC-0103 closes several design questions:
+
+- The canonical administrative identity pattern is already implemented by
+  `fn_register_outbox_service_actor` / `fn_revoke_outbox_service_actor`:
+  check `pg_has_role(session_user, '<dedicated NOLOGIN role>', 'member')`,
+  capture `session_user` inside SECURITY DEFINER, and prefix the supplied
+  change reference with that database principal. OX-0004 should follow this
+  pattern with a separate `aiws_outbox_replay_admin` role. The CLI must never
+  accept an arbitrary operator UUID as proof of identity.
+- `app.transactional_outbox.id` is the immutable UUID primary key. A direct
+  audit FK to `event_id` is sufficient for referential integrity; tenant
+  equality must additionally be enforced inside the locked replay function.
+  If a composite FK is desired for defense in depth, add a unique
+  `(tenant_id,id)` key in OX-0004 before referencing it. Do not edit TC-0103.
+- OX-0003 uses the `aiws_rls_helper` owner for narrowly checked
+  SECURITY DEFINER APIs, while checking the invoker through `session_user`.
+  OX-0004 may use this owner only after proving the current helper's
+  column-level outbox UPDATE grants are exactly sufficient and adding no
+  unrelated rights. The replay audit table must remain private and the admin
+  role must receive EXECUTE only.
+- The extension runner discovers contiguous `OX-0001..OX-N` files
+  automatically, but OX-0003 readiness currently hard-codes an exact
+  three-migration manifest. OX-0004 must therefore update the readiness
+  manifest in the same migration and worker compiled manifest in the same
+  release; otherwise the fail-closed worker will stop. This is a mandatory
+  coordinated change, not a follow-up cleanup.
+
+The canonical admin principal and immutable event key are now repository-
+grounded. Before writing OX-0004 SQL, the implementation must still verify the
+exact helper table grants, audit-table RLS/ownership conventions, migration
+readiness manifest call sites, and test harness setup. No migration has been
+created or applied by this design update.
