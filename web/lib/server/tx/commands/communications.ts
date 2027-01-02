@@ -163,3 +163,28 @@ export function appendConversationMessageCommand(context:TransactionContext,keyI
       return {id,conversationId};
     }};
 }
+
+
+/** Archives a conversation as a durable tombstone; physical deletion is never used. */
+export function archiveConversationCommand(
+ context:TransactionContext,keyId:string,idempotencyKey:string,sourceId:string
+):CommandSpec<{sourceId:string},{id:string;sourceId:string;archived:boolean}> {
+ scope(context);
+ const source=bounded(sourceId,"conversation source ID",300);
+ return {namespace:"communications.conversation.archive",context,keyId,idempotencyKey:key(idempotencyKey),payload:{sourceId:source},
+  execute:async(tx)=>{
+   const found=await tx.client.query(
+    "SELECT id,data FROM app.conversations WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'legacy_id'=$3 FOR UPDATE",
+    [context.tenantId,context.workspaceId,source]);
+   if(!found.rows.length) throw new Error("Conversation not found");
+   const row=found.rows[0],old=(row.data??{}) as Record<string,unknown>,id=String(row.id);
+   if(old.txcore_archived===true) return {id,sourceId:source,archived:true};
+   const data={...old,txcore_archived:true,txcore_archived_at:new Date().toISOString()};
+   await tx.client.query(
+    "UPDATE app.conversations SET status='closed',data=$4::jsonb,updated_at=now() WHERE tenant_id=$1 AND workspace_id=$2 AND id=$3",
+    [context.tenantId,context.workspaceId,id,json(data)]);
+   await tx.audit({action:"communications.conversation.archive",entityType:"conversation",entityId:id,payload:{sourceId:source}});
+   await tx.outbox({eventType:"communications.conversation.archived",payload:{conversationId:id,sourceId:source}});
+   return {id,sourceId:source,archived:true};
+  }};
+}
