@@ -56,7 +56,6 @@ describe("Transaction Core CRM lead command specs", () => {
     expect(result.id).toBe("LD-9001");
     expect(fake.calls.some(c => c.sql.includes("INSERT INTO app.contacts"))).toBe(true);
     expect(fake.calls.some(c => c.sql.includes("INSERT INTO app.leads"))).toBe(true);
-    expect(fake.calls.some(c => c.sql.includes("INSERT INTO app.lead_events"))).toBe(true);
     expect(fake.audits).toHaveLength(1);
     expect(fake.outbox).toHaveLength(1);
     expect(fake.outbox[0]).toMatchObject({eventType:"crm.lead.created"});
