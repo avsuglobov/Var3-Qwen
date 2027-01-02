@@ -81,6 +81,24 @@ describe("TC integration secret resolver fail-closed policy", () => {
     expect(repo.issueHandle).not.toHaveBeenCalled();
   });
 
+
+  it("denies malformed opaque binding and secret-reference identifiers before vault access", async () => {
+    for (const malformed of [
+      { bindingId: "not-a-uuid" },
+      { integrationId: "not-a-uuid" },
+      { secretReferenceId: "not-a-uuid" }
+    ]) {
+      const repo = repository({
+        resolveBinding: vi.fn(async () => ({ ...binding, ...malformed } as IntegrationBindingDescriptor))
+      });
+      await expect(resolveIntegrationSecretHandle(repo, {
+        scope, provider: "imap", accountKey: "sales-primary", audience: "imap-worker"
+      })).rejects.toThrow("Integration secret resolution denied");
+      expect(repo.issueHandle).not.toHaveBeenCalled();
+      expect(repo.audit).toHaveBeenCalledWith(expect.objectContaining({ decision: "denied" }));
+    }
+  });
+
   it("denies stale handle after secret rotation", async () => {
     const repo = repository({
       issueHandle: vi.fn(async () => ({
