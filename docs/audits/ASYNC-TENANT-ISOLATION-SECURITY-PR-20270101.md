@@ -26,10 +26,18 @@ This change does not edit or remove assertions in the existing real-HTTP Tenant 
 
 ## Acceptance status
 
-Pending CI on the exact PR head:
-- [ ] worker async-isolation Vitest tests pass;
-- [ ] existing Tenant PostgreSQL integration and AST/quality gates pass;
-- [ ] real-HTTP Tenant acceptance passes unchanged on PostgreSQL 16 and 17 (66/66 or higher only if additive assertions are intentionally introduced);
-- [ ] required-gate succeeds with no mandatory job skipped.
+**PASS on implementation SHA `655625191a3823f18291eb2c9f09c721fa9985a7`.**
 
-No production readiness claim is made by this evidence note. A successful current-SHA CI run is required before marking the async/worker/callback proof complete.
+- [x] Worker async-isolation Vitest coverage passes in the exact-head CI suite.
+- [x] Tenant PostgreSQL integration, TypeScript AST/call-graph audit, typecheck, lint, production build and security E2E pass.
+- [x] Real-HTTP two-Tenant acceptance passes on PostgreSQL 16: **72/72, 0 failures**.
+- [x] Real-HTTP two-Tenant acceptance passes on PostgreSQL 17: **72/72, 0 failures**.
+- [x] Required CORE gate passes with every mandatory job successful and no mandatory job skipped.
+
+Evidence:
+- CORE hosted end-to-end: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406492
+- CI: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406412
+
+The CORE hosted workflow was corrected to trigger automatically for `security/**` pushes and same-repository SECURITY PRs into `main`/CORE base branches. Its real-HTTP Tenant matrix now runs PostgreSQL 16 and 17 for PRs; the required gate checks both matrix results. The TXCORE cluster harness now applies TC-W4-001..004 before running the W-4 integration suite.
+
+No production readiness claim is made by this evidence note. No production or staging provisioning, external delivery, or worker activation is authorized.
