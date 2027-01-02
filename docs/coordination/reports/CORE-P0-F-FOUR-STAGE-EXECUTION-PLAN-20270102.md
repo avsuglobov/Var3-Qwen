@@ -131,3 +131,10 @@
 - The gated TC path covers collection GET/POST/PUT/DELETE plus batch import. `GET /api/v1/leads` remains a separate legacy surface; CRM cutover is therefore not yet complete.
 - CI [run 53269942742](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269942742) — SUCCESS on exact SHA `b3d498ec2d918f1b1fbaed1dcfc5c3471b5146d8`: registry fixture test, 100% discovery/artifact generation, web TypeScript check, and 5 focused CRM command tests all PASS.
 - The feature flag remains OFF. Runtime database, TAC keyring/key ID, W-3 crosswalk, staging data parity, and end-to-end route acceptance are not provisioned/verified in this task.
+
+
+### CRM consistency hardening
+
+- Source Lead IDs are serialized with a workspace-scoped PostgreSQL transaction advisory lock before duplicate detection, preventing concurrent requests with different idempotency keys from creating duplicate source IDs.
+- Lead events remain inside the validated versioned legacy projection for now. No generic `app.lead_events` INSERT policy is widened; normalized event-table writes require a separately reviewed user-scoped RLS function/policy.
+- Legacy agent IDs are preserved only in the projection; no string-to-UUID cast or guessed agent mapping is performed. Approved W-3/W5 agent mapping remains a prerequisite for normalized assignment.
