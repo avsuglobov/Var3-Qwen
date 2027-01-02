@@ -81,11 +81,13 @@ describe("Workspace encrypted-file vault handles", () => {
       secretReferenceId:mailRef,tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:1,keyVersion:1,provider:"imap",audience:"imap-worker"
     });
+    expect(vault.activeHandleCount).toBe(1);
     expect(imapHandle.value).not.toContain(mailAccount.pass);
     expect(imapHandle.value).not.toContain(telegramBot.token);
     expect(await vault.withImapAccount(resolved(imapHandle),async (account) => account.user))
       .toBe(mailAccount.user);
     expect(assertCurrent).toHaveBeenCalledTimes(2);
+    expect(vault.activeHandleCount).toBe(0);
     await expect(vault.withImapAccount(resolved(imapHandle),async () => "replayed"))
       .rejects.toThrow(/absent, expired, mismatched or already consumed/);
 
@@ -95,6 +97,7 @@ describe("Workspace encrypted-file vault handles", () => {
       secretReferenceId:telegramRef,tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:1,keyVersion:1,provider:"telegram",audience:"telegram-poller"
     });
+    expect(vault.activeHandleCount).toBe(1);
     expect(botHandle.value).not.toContain(telegramBot.token);
     expect(await vault.withTelegramBot(resolved(botHandle),async (bot) => bot.id))
       .toBe(telegramBot.id);
