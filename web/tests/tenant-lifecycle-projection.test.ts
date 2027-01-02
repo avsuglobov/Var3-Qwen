@@ -100,7 +100,7 @@ describe("server-derived Tenant/Workspace lifecycle projection", () => {
   it("requires the selected Workspace to pass the durable Tenant resolver", async () => {
     query
       .mockResolvedValueOnce({ rows: [membership({ approved_workspace_count: 1 })] })
-      .mockResolvedValueOnce({ rows: [{ tenant_id: membership().tenant_id, tenant_role: "tenant_admin", workspace_role: "admin" }] });
+      .mockResolvedValueOnce({ rows: [{ tenant_id: membership().tenant_id, tenant_role: "tenant_admin", workspace_role: "admin", scope_generation_epoch: 1 }] });
     await expect(resolveRuntimeTenantLifecycle("user-1", workspace.id, [workspace])).resolves.toMatchObject({
       kind: "workspace_selected", tenantRole: "tenant_admin",
       capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: true }
