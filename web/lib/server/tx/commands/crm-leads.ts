@@ -49,9 +49,8 @@ function assertScope(context: TransactionContext): void {
 }
 
 /**
- * Resolve legacy agent IDs only through an owner-approved mapping stored on the
- * target agent row. A matching name/UUID or an unapproved config entry is never
- * treated as identity evidence.
+ * Resolve legacy agent IDs only through the owner-approved W-3 -> TC agent
+ * crosswalk. A matching name/UUID or a local config value is never identity evidence.
  */
 async function resolveApprovedAgentId(tx: TxHandle, context: TransactionContext, sourceAgentId: string | undefined): Promise<string | null> {
   if (!sourceAgentId) return null;
