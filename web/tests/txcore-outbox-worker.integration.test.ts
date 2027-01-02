@@ -444,11 +444,13 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       );
       expect(claimed.rowCount).toBe(1);
       token = claimed.rows[0].claim_token;
+      // Commit the claim before observing it through the independent admin
+      // connection; otherwise MVCC correctly exposes the prior pending row.
+      await client.query("COMMIT");
       const claimedState = await admin.query(
         "SELECT status,claim_token FROM app.transactional_outbox WHERE id=$1",[eventId]
       );
       expect(claimedState.rows[0]).toMatchObject({ status: "delivering", claim_token: token });
-      await client.query("COMMIT");
       const disabled = await admin.query(
         "UPDATE app.users SET status='disabled' WHERE id=$1 RETURNING status",[foreignServiceActorId]
       );
