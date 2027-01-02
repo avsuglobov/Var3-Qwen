@@ -800,3 +800,27 @@ a domain-correct route slice with PG16/PG17 acceptance. No UUID coercion,
 legacy dual-write, production DDL, service-principal provisioning, secret
 installation, external adapter activation, worker enablement or replay action.
 PR #180 remains open/unmerged.
+
+
+## SECURITY — W-3/TC identity bridge integrated with OX/TX-2 (2027-01-02)
+
+Exact SECURITY HEAD: `ce2dfa09255bfacd5ccb02d4149429366724567a`.
+
+CORE TC-W4-003/004 are now reconciled into SECURITY. W-3 request context carries
+the active Tenant generation, and Transaction Core resolves source W-3 user/
+Workspace identities only through approved DB crosswalks and active target
+memberships/controls. The live schema uses `saas_tenants.generation_epoch`
+(not a nonexistent `saas_tenant_workspaces.scope_generation_epoch`).
+
+PG17 W-4, W-3.1, CI, drift-check and UI W-4 static acceptance are **SUCCESS**.
+CI ran the combined OX-0001..0004 + TC-W4-003/004 acceptance on both PG16 and
+PG17, including the OX Tenant-scope actor compatibility test and TX-2 producer
+integration. Typecheck, lint, full Vitest, color checks, eval dry-run and
+production build are **SUCCESS**. Full UI audit
+[#53260322410](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322410)
+was still in progress at update time.
+
+Scope remains test-only: no real crosswalk data, production DDL, key/secret
+provisioning, service-principal provisioning, API route cutover, external
+adapters, production worker or replay. Runtime stays disabled; PR #180 remains
+open/unmerged.
