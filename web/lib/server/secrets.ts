@@ -253,11 +253,13 @@ export function readWorkspaceSecretForReference(
   workspaceId: string,
   secretReferenceId: string,
   provider: "imap" | "telegram",
-  keyVersion: number
+  keyVersion: number,
+  accountKey: string
 ): MailAccount | TelegramBot {
   const file = readWorkspaceCredentialsForVault(workspaceId);
   const binding = file.secretReferenceBindings?.[secretReferenceId];
-  if (!binding || binding.provider !== provider || binding.keyVersion !== keyVersion) {
+  if (!binding || binding.provider !== provider || binding.keyVersion !== keyVersion ||
+      binding.accountId !== accountKey) {
     throw new Error("Workspace vault reference is absent, rotated or bound to another provider");
   }
   if (provider === "imap") {
