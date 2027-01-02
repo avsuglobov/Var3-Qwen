@@ -160,7 +160,7 @@ function quote(value: string): string {
 
 export interface ImapSession {
   /** SELECT папки; NO/BAD-ответ сервера — ошибка с текстом. */
-  selectFolder(folder: string): Promise<void>;
+  selectFolder(folder: string): Promise<string | null>;
   /** UID SEARCH по строке критерия (например, «UID 5:*» или «ALL»); список UID из untagged-ответа. */
   searchUids(criteria: string): Promise<number[]>;
   /** UID FETCH сырого письма целиком (BODY.PEEK[]); Buffer — как вернул сервер. */
@@ -204,7 +204,12 @@ export async function imapConnect(cfg: ImapConfig, socketFactory: ImapSocketFact
 
   return {
     async selectFolder(folder) {
-      await expectOk(`SELECT ${quote(folder)}`, `SELECT ${folder}`);
+      let uidValidity: string | null = null;
+      await expectOk(`SELECT ${quote(folder)}`, `SELECT ${folder}`, (line) => {
+        const match = /\\bUIDVALIDITY\\s+(\\d+)/i.exec(line);
+        if (match) uidValidity = match[1];
+      });
+      return uidValidity;
     },
     async searchUids(criteria) {
       const uids: number[] = [];
@@ -244,6 +249,10 @@ export interface FetchNewResult {
   messages: FetchedMessage[];
   /** Наибольший UID среди найденных на сервере — новый курсор папки. */
   maxUid: number;
+  /** IMAP UIDVALIDITY for this selected mailbox; null when a non-conforming server omits it. */
+  uidValidity: string | null;
+  /** True when the stored UID epoch changed; old UIDs are never replayed into the new epoch. */
+  epochChanged: boolean;
 }
 
 /**
@@ -251,14 +260,15 @@ export interface FetchNewResult {
  * не загружает — курсор ставится на наибольший UID на сервере (без обратной заливки старой
  * почты и без автосоздания лидов по истории — решение этапа 21, задокументировано).
  */
-export async function imapFetchNew(cfg: ImapConfig, folder: string, lastUid: number | null, socketFactory: ImapSocketFactory = defaultSocketFactory): Promise<FetchNewResult> {
+export async function imapFetchNew(cfg: ImapConfig, folder: string, lastUid: number | null, socketFactory: ImapSocketFactory = defaultSocketFactory, expectedUidValidity?: string | null): Promise<FetchNewResult> {
   const session = await imapConnect(cfg, socketFactory);
   try {
-    await session.selectFolder(folder);
-    if (lastUid === null) {
+    const uidValidity = await session.selectFolder(folder);
+    const epochChanged = Boolean(expectedUidValidity && uidValidity && expectedUidValidity !== uidValidity);
+    if (lastUid === null || epochChanged) {
       const all = await session.searchUids("ALL");
       const maxUid = all.reduce((m, u) => Math.max(m, u), 0);
-      return { messages: [], maxUid };
+      return { messages: [], maxUid, uidValidity, epochChanged };
     }
     const uids = (await session.searchUids(`UID ${lastUid + 1}:*`)).filter((u) => u > lastUid);
     const messages: FetchedMessage[] = [];
@@ -266,7 +276,7 @@ export async function imapFetchNew(cfg: ImapConfig, folder: string, lastUid: num
       messages.push({ uid, raw: await session.fetchRaw(uid) });
     }
     const maxUid = Math.max(lastUid, ...uids, 0);
-    return { messages, maxUid };
+    return { messages, maxUid, uidValidity, epochChanged };
   } finally {
     await session.logout().catch(() => undefined);
   }
