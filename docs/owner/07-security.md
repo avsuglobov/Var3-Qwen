@@ -1,42 +1,9 @@
-# Безопасность
-
-## Текущий security status после CORE merge — 2026-12-26 21:32 UTC+07
-
-В main после PR #127 находятся TAC/TX-1/TX-2 механизмы: canonical payload/nonce handling, idempotency/replay/conflict, generation fencing, audit/outbox receipts, отдельный least-privilege app login и Tenant-scoped RLS/entitlement projection. Disposable PostgreSQL 16/17 acceptance прошла на W-4 финальном SHA; main security E2E R4/R4b/R5 прошёл в #51961370129.
-
-Открытые границы:
-- production/shared-environment DDL, TC-W4-001 migration, TAC key provisioning и route cutover не выполнялись;
-- реальная Tenant→TC Tenant mapping и Data Owner evidence отсутствуют;
-- полноценная cross-Tenant/cross-Workspace authenticated UI/API acceptance не выполнена (53 сценария NOT RUN);
-- правила обязательных GitHub reviews/status checks не подтверждены: branch refs возвращают protected=false, rulesets API — пустой список, branch-protection API — 403.
-
-CI security PASS подтверждает только включённые тесты на указанном SHA, не является penetration test или production security acceptance.
 
 
-## Что защищаем
-Учётные записи, данные клиентов, секреты интеграций, API, AI-контекст, административные операции, платёжные данные и инфраструктуру.
+## Актуализация async Tenant security — 2027-01-02 11:29 UTC+07
 
-## Обязательные направления
-- аутентификация и разграничение прав;
-- tenant isolation;
-- безопасное хранение и ротация секретов;
-- защита от prompt injection и утечки данных через AI;
-- валидация внешних URL и SSRF-защита;
-- защита от перебора, злоупотреблений и превышения лимитов;
-- аудит действий и реагирование на инциденты;
-- резервное копирование и восстановление.
+В SECURITY реализованы Outbox adapter timeout/shutdown и OX-0004 design/implementation для ограниченного dead-letter replay с immutable audit, dedicated replay-admin role, session_user attribution, worker readiness manifests и PG acceptance tests. На более раннем SHA `f3aa43e5` полный CI #53239301453, W-4 #53239301481, W-3.1 #53239301360, drift #53239301482 и UI audit #53239301581 завершились SUCCESS. Последующий OX-0004 corrective pass выявил и исправлял ошибки manifest, audit FK и claim fencing.
 
-## Как трактовать результаты
-Статический аудит кода выявляет вероятные проблемы, но не заменяет penetration test, проверку конфигурации production и эксплуатационные испытания.
+Текущий SECURITY HEAD: `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb`. Последние запуски на предыдущем SHA `11c84b4d` — CI #53248345979, W-4 #53248346036, W-3.1 #53248345969, UI audit #53248345974, UI W-4 #53248345977 и drift #53248345984 — были IN_PROGRESS на момент проверки. **OX-0004 acceptance на точном текущем HEAD не подтверждена.** PR #180 открыт и не слит.
 
-## Приёмка
-Для каждой меры нужны проверяемые негативные тесты: попытка должна быть заблокирована, событие корректно зарегистрировано, чужие данные/секреты не раскрыты.
-
-
----
-
-## W-4 disposable entitlement relay security review — 2026-12-25
-
-В branch-only implementation предусмотрены HMAC-подпись source event envelope и payload digest; отдельные source/emergency test keys; relay без прямого table DML и без чтения signing keys, только ограниченные claim/ack/fail/quarantine/apply functions; TC FORCE RLS, NOLOGIN functional owner и tenant-scoped projection/evidence; отдельный emergency deny-only path, который не выдаёт grant, не очищает deny и не продлевает lease.
-
-Это кодовые признаки в W-4 branch, не подтверждённая production security acceptance. Первый run на SHA `19a1ff0` не дошёл до тестов из-за SQL syntax error; следующий run на `a4c9abb` дошёл до тестов, но все 7 завершились ERROR из-за ambiguous `aggregate_sequence`. Пока PG16/PG17 matrix не проходит, security controls остаются не принятыми. См. [CI #51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673).
+AUDIT-008/009 остаются открытыми до независимого подтверждения всех async context boundaries, cross-tenant negative tests, replay authorization/revocation и точного PG16/PG17 результата. Production worker/adapter не включены; dead-letter replay в production не выполнялся.
