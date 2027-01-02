@@ -31,6 +31,7 @@ on:
       - "web/tests/tx-context.test.ts"
       - "web/tests/tenant-context.test.ts"
       - "web/tests/tx-context.test.ts"
+      - "web/tests/tx-inbound-compat.test.ts"
       - "web/tests/tenant-lifecycle-postgres.integration.test.ts"
       - "web/lib/server/saas/**"
       - "web/lib/server/ai/gateway.ts"
@@ -154,6 +155,9 @@ jobs:
       - name: Typecheck W-3 to TC identity bridge and worker grants
         working-directory: web
         run: npm run typecheck
+      - name: Run strict TC inbound compatibility mapping tests
+        working-directory: web
+        run: npx vitest run tests/tx-inbound-compat.test.ts --reporter=verbose
       - name: Validate Post-Deploy administrative CLI syntax
         run: |
           node --check web/scripts/grant-platform-operator.mjs
