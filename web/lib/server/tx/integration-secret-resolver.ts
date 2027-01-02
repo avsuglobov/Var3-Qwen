@@ -142,6 +142,7 @@ export async function resolveIntegrationSecretHandle(
       deny(decisionReason);
     }
 
+    decisionReason = "vault_resolution_failed";
     const handle = await repository.issueHandle({
       scope: input.scope, binding, audience: input.audience
     });
