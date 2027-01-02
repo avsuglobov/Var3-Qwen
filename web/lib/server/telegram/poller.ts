@@ -1,4 +1,5 @@
 import { telegramPollTick } from "@/lib/server/telegram/ingest";
+import { telegramPollTickTc } from "@/lib/server/telegram/tc-poller";
 import { readTelegramBlock } from "@/lib/server/secrets";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
@@ -40,7 +41,14 @@ export async function telegramPollTickSafe(): Promise<void> {
     const lastRuns = globalTg.__aiwsTgLastRunByWorkspace ??= new Map<string, number>();
     if (!claimWorkspaceInterval(lastRuns, workspaceId, now, intervalSec * 1000)) return;
     await assertTenantSideEffectAllowed();
-    await telegramPollTick();
+    if (process.env.AIWS_TXCORE_TELEGRAM_POLLER_ENABLED === "true") {
+      if (process.env.AIWS_TXCORE_RUNTIME_ENABLED !== "true") {
+        throw new Error("TC Telegram poller requires the explicit Transaction Core runtime gate");
+      }
+      await telegramPollTickTc();
+    } else {
+      await telegramPollTick();
+    }
   } catch (e) {
     console.warn(`[telegram] тик опроса не выполнен: ${e instanceof Error ? e.message.slice(0, 200) : "неизвестная ошибка"}`);
   }
