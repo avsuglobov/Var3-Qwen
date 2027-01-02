@@ -127,15 +127,18 @@ try {
     ));
 
     if (process.env.AIWS_OUTBOX_CRASH_AFTER_RECEIVER_COMMIT === "1") {
-      secret.fill(0);
-      process.exit(86); // intentionally die after durable receiver commit, before ACK
+      // Preserve the crash boundary (receiver commit is durable; Outbox ACK is
+      // deliberately skipped), but let the finally block close the pool before
+      // Node exits with the injected crash code. process.exit() here bypasses
+      // async cleanup and can turn the intended 86 into an unstable shutdown.
+      process.exitCode = 86;
+    } else {
+      const ack = await transaction(async (client) => client.query(
+        "SELECT app.fn_outbox_ack($1,$2,$3) AS acked", [tenantId, row.id, row.claim_token]
+      ));
+      if (ack.rows[0]?.acked !== true) throw new Error("Disposable Outbox ACK was fenced");
+      process.exitCode = 0;
     }
-
-    const ack = await transaction(async (client) => client.query(
-      "SELECT app.fn_outbox_ack($1,$2,$3) AS acked", [tenantId, row.id, row.claim_token]
-    ));
-    if (ack.rows[0]?.acked !== true) throw new Error("Disposable Outbox ACK was fenced");
-    process.exitCode = 0;
   }
 } finally {
   secret.fill(0);
