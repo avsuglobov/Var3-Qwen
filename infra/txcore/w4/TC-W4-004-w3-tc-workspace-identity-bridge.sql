@@ -155,6 +155,12 @@ ALTER TABLE app.w3_tc_identity_audit OWNER TO aiws_migrator;
 -- and fail explicitly instead of silently affecting zero rows.
 CREATE POLICY w3_tc_identity_audit_migrator_read
   ON app.w3_tc_identity_audit FOR SELECT TO aiws_migrator USING (true);
+-- The migration owner may reach the immutable-row triggers, but the triggers
+-- reject every UPDATE/DELETE with SQLSTATE 55000. No INSERT policy is granted.
+CREATE POLICY w3_tc_identity_audit_migrator_update
+  ON app.w3_tc_identity_audit FOR UPDATE TO aiws_migrator USING (true) WITH CHECK (true);
+CREATE POLICY w3_tc_identity_audit_migrator_delete
+  ON app.w3_tc_identity_audit FOR DELETE TO aiws_migrator USING (true);
 DO $w4_audit_role$
 BEGIN
   CREATE ROLE aiws_audit_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
