@@ -14,7 +14,7 @@ const event: OutboxAdapterEvent = {
 
 describe("Outbox adapter delivery contract", () => {
   it("passes the stable event idempotency key and resolves successful delivery", async () => {
-    const adapter = vi.fn(async () => undefined);
+    const adapter = vi.fn(async (_event: OutboxAdapterEvent, _signal: AbortSignal) => undefined);
     await expect(deliverWithTimeout(adapter, event, undefined, 1_000)).resolves.toBeUndefined();
     expect(adapter).toHaveBeenCalledOnce();
     expect(adapter.mock.calls[0][0].idempotencyKey).toBe(event.id);
