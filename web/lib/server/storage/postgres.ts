@@ -6,6 +6,7 @@ import { currentWorkspaceId, DEFAULT_WORKSPACE_ID, workspaceContext } from "@/li
 import { migratePostgres, ensureWorkspaceRow } from "./pg-migrations";
 import { assertPgSafeHarness } from "./pg-safe-harness";
 import type { StorageDriver } from "./types";
+import { createAuthoritativeStorage, type AuthoritativeStorage } from "./authoritative";
 
 /**
  * PostgreSQL-драйвер (Промпт 1.1 — Этап 1, Шаг 1/3): включается парой переменных
@@ -35,6 +36,8 @@ import type { StorageDriver } from "./types";
 type KvMirror = Map<string, string>;
 
 interface PostgresDriverExtra {
+  /** DB-authoritative async boundary for multi-process mutations; legacy sync snapshot API remains compatibility-only. */
+  authoritative: AuthoritativeStorage;
   /** Дождаться завершения очереди персистентности (тесты и асинхронный поиск). */
   flush(): Promise<void>;
   /** Готовность драйвера: миграция выполнена, состояние загружено. */
@@ -444,6 +447,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
 
   const driver: StorageDriver & PostgresDriverExtra = {
     name: "postgres",
+    authoritative: createAuthoritativeStorage(pool, init, assertWorkspaceScope),
     getItem: (k) => {
       const workspaceId = workspaceFromStorageKey(k);
       assertWorkspaceScope(workspaceId);
