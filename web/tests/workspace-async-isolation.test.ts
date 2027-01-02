@@ -67,4 +67,28 @@ describe("scheduled worker Tenant/Workspace async isolation", () => {
     expect(result.context).not.toHaveProperty("tenantRole");
     expect(workspaceContext()).toBeNull();
   });
+
+  it("adversarial: isolates concurrent async worker ticks across different workspaces", async () => {
+    const observed = new Map<string, string>();
+    const tickA = runWithWorkspace("ws-worker-a", async () => {
+      await new Promise((r) => setTimeout(r, 10));
+      const ctx = workspaceContext();
+      if (!ctx) throw new Error("Lost context A");
+      observed.set("A", ctx.workspaceId);
+      await new Promise((r) => setTimeout(r, 10));
+      if (workspaceContext()?.workspaceId !== "ws-worker-a") throw new Error("Context A contaminated concurrently");
+    });
+    const tickB = runWithWorkspace("ws-worker-b", async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      const ctx = workspaceContext();
+      if (!ctx) throw new Error("Lost context B");
+      observed.set("B", ctx.workspaceId);
+      await new Promise((r) => setTimeout(r, 15));
+      if (workspaceContext()?.workspaceId !== "ws-worker-b") throw new Error("Context B contaminated concurrently");
+    });
+    await Promise.all([tickA, tickB]);
+    expect(observed.get("A")).toBe("ws-worker-a");
+    expect(observed.get("B")).toBe("ws-worker-b");
+    expect(workspaceContext()).toBeNull();
+  });
 });
