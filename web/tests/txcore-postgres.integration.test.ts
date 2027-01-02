@@ -159,7 +159,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       `INSERT INTO app.w3_tc_agent_mappings
          (workspace_mapping_id,tenant_id,workspace_id,source_agent_id,target_agent_id,
           mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
-       SELECT mapping_id,target_tenant_id,target_workspace_id,'ag-sales',$4,
+       SELECT mapping_id,target_tenant_id,target_workspace_id,'ag-sales',$3,
               'approved',1,'synthetic-evidence:crm-agent','synthetic-owner',
               'synthetic-approval:crm-agent',now()
          FROM app.w3_tc_workspace_mappings
@@ -430,7 +430,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     expect(updated.kind).toBe("committed");
 
     const stored = await admin.query(
-      `SELECT l.agent_id,l.contact_id,l.data,c.email,c.phone
+      `SELECT l.id AS lead_id,l.agent_id,l.contact_id,l.data,c.email,c.phone
          FROM app.leads l
          LEFT JOIN app.contacts c
            ON c.tenant_id=l.tenant_id AND c.workspace_id=l.workspace_id AND c.id=l.contact_id
@@ -448,9 +448,14 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       `SELECT
          (SELECT count(*)::int FROM app.audit_events WHERE entity_id=$1 AND action IN ('crm.lead.create','crm.lead.update')) AS audits,
          (SELECT count(*)::int FROM app.transactional_outbox WHERE payload->>'sourceId'=$2 AND event_type IN ('crm.lead.created','crm.lead.updated')) AS outbox`,
-      [stored.rows[0].data.legacy_id ? stored.rows[0].agent_id : crmAgentId, sourceId]
+      [stored.rows[0].lead_id, sourceId]
     );
-    expect(evidence.rows[0].outbox).toBe(2);
+    expect(evidence.rows[0]).toEqual({ audits: 2, outbox: 2 });
+    const eventRows = await admin.query(
+      "SELECT count(*)::int AS count FROM app.lead_events WHERE tenant_id=$1 AND workspace_id=$2 AND lead_id=$3",
+      [tenantId, workspaceId, stored.rows[0].lead_id]
+    );
+    expect(eventRows.rows[0].count).toBe(2);
 
     const client = await app.connect();
     try {
