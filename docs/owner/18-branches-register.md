@@ -227,3 +227,19 @@ Compare recalculated against main@f1b78d5 after five owner-doc-only commits sinc
 ## Branch-register row correction
 
 The main row above records the parent snapshot 64b4c9a1. This row cleanup is an additional docs-only commit. At the parent snapshot, branch compare was UI 93 ahead / 7 behind and W-4 513 ahead / 296 behind; after this row-fix commit, expected behind counts are UI 8 and W-4 297. Application code and branch content are unchanged.
+
+
+## Live branch snapshot — 2027-01-02 11:29 UTC+07
+
+| Branch | HEAD | Статус |
+|---|---|---|
+| main | `2c1ec969a965b5f766035fec32965d43c4d212b0` | Owner-docs refresh; CI #53248634748 queued. Previous main SHA `ef17be03` CI #53157980508 success. |
+| Coordination | `f188cb09ffff70db613ea347d9fcdbdc0b606978` | Current coordination record. |
+| CORE | `204f1f885463b9581e15a1c759603930e3a6b725` | W-4 #53248390898 queued. |
+| DESIGN | `c17c9f59a91aff2d704e9498b5766a220b5f4adc` | Exact-HEAD UI audit not evidenced; last found audit failed on older SHA. |
+| SECURITY | `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb` | OX-0004 exact-HEAD acceptance pending; PR #180 open/unmerged. |
+| OPS | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No unique commits. |
+| AI PLATFORM | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No unique commits. |
+| COMMERCIAL | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No unique commits. |
+
+This focused register covers the active SaaS workstreams, not every repository ref. Branch existence alone is not progress evidence.
