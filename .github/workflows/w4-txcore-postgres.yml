@@ -12,6 +12,7 @@ on:
       - "infra/txcore/migrate.py"
       - "infra/txcore/manage_worker_principal.py"
       - "infra/txcore/w4/**"
+      - "infra/txcore/w5/**"
       - "infra/txcore/contracts/tc0201_0205_v1/**"
       - "web/lib/server/tac/**"
       - "web/scripts/grant-platform-operator.mjs"
@@ -229,7 +230,16 @@ jobs:
                   conn.execute(Path(path).read_text())
               print(f"applied {path} to isolated job-local PostgreSQL")
           PY
-      - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
+      - name: Apply W-5 integration account binding extension to isolated TXCORE database
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          with psycopg.connect(os.environ["TXCORE_TEST_ADMIN_URL"]) as conn:
+              conn.execute(Path("infra/txcore/w5/TC-W5-001-integration-account-bindings.sql").read_text())
+          print("applied W5 integration account binding extension to isolated job-local PostgreSQL")
+          PY
+      - name: Execute TAC, TX-1/TX-2, RLS, W-3 bridge and W-5 integration binding tests as app_login
         working-directory: web
         env:
           AIWS_TAC_ENV: test
