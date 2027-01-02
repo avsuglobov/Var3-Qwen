@@ -119,3 +119,12 @@ The four-stage execution plan is recorded in `docs/coordination/reports/CORE-P0-
 - Registry coverage: 128 API route handlers, 0 `use server` action files, 9 worker candidates, 137 records, 100% route discovery coverage. Domain and migration evidence summaries are included in the uploaded artifact.
 - 50 records have direct legacy-path evidence; 87 have no direct persistence token in the route/file itself and remain explicit review blockers. They are not certified migrated; indirect helper behavior must be resolved during vertical cutover.
 - CRM command module now includes create/update/archive and atomic batch-create specs; unit tests and web TypeScript check PASS in the same CI job. No CRM route/read switch has been enabled: tenant-fenced TC read adapter and legacy projection parity are prerequisites.
+
+
+### CRM gated REST adapter and idempotency update (2027-01-02)
+
+- Added a TC-fenced Lead reader and feature-gated collection CRUD/batch routes. The reader establishes a fresh user TAC, applies tenant/workspace RLS, and accepts only versioned legacy Lead projections.
+- Added `AIWS_TXCORE_CRM_LEADS_ENABLED` gate; it remains OFF. Runtime requires owner-provisioned `AIWS_TXCORE_RUNTIME_ENABLED`, `AIWS_TXCORE_DATABASE_URL`, `AIWS_TXCORE_TAC_KEY_ID` and TAC keyring. Every mutation requires `Idempotency-Key`.
+- REST adapter now emits UUID idempotency keys for collection create/update/delete and batch create; tests cover headers.
+- CI [run 53269942742](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269942742) SUCCESS on exact SHA `b3d498ec2d918f1b1fbaed1dcfc5c3471b5146d8`: registry fixture, inventory generation, web typecheck and five CRM command tests PASS.
+- The gated application cutover is not accepted: `GET /api/v1/leads` remains legacy; runtime, crosswalk, staging data parity and end-to-end multi-tenant acceptance remain outstanding.
