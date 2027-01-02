@@ -160,6 +160,8 @@ GRANT EXECUTE ON FUNCTION app.fn_w3_tc_agent_resolve(uuid,text,bigint,text) TO a
 -- function. Do not broaden the generic aiws_app lead_events INSERT RLS policy.
 GRANT SELECT ON app.leads TO aiws_rls_helper;
 GRANT INSERT ON app.lead_events TO aiws_rls_helper;
+-- RETURNING id needs only this column-level SELECT privilege.
+GRANT SELECT (id) ON app.lead_events TO aiws_rls_helper;
 
 CREATE OR REPLACE FUNCTION app.fn_append_inbound_lead_event(
   p_lead_id uuid,
@@ -185,8 +187,6 @@ BEGIN
     RAISE EXCEPTION 'inbound Lead event append requires a live service TAC' USING ERRCODE='42501';
   END IF;
   PERFORM app.fn_worker_assert_active(v_actor,v_tenant,v_workspace);
-  RAISE NOTICE 'W5 lead event helper current_user=%, session_user=%, insert_privilege=%',
-    current_user,session_user,has_table_privilege(current_user,'app.lead_events','INSERT');
   IF p_event_code<>'inbound_message' OR p_payload IS NULL
      OR pg_column_size(p_payload)>16384 OR p_occurred_at IS NULL
      OR NOT EXISTS (
