@@ -1025,6 +1025,108 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(evidence.rows[0]).toEqual({ audit_count: 2, outbox_count: 2 });
   });
 
+  it("reapproves an audited successor after W-3 generation rotation and serializes concurrent revoke/resolve", async () => {
+    await admin.query("UPDATE public.saas_tenants SET generation_epoch=2 WHERE id=$1", [sourceTenantId]);
+    await admin.query(
+      "UPDATE public.saas_tenant_memberships SET scope_generation_epoch=2, version=version+1 WHERE tenant_id=$1 AND user_id=$2",
+      [sourceTenantId, sourceUserId]
+    );
+    await admin.query(
+      `UPDATE app.w3_tc_workspace_mappings
+          SET mapping_state='revoked', mapping_generation=mapping_generation+1,
+              evidence_ref='synthetic-evidence:epoch-1-revocation', approved_by='synthetic-owner',
+              approval_ref='synthetic-approval:epoch-1-revocation', approved_at=now(), revoked_at=now()
+        WHERE source_tenant_id=$1 AND source_workspace_id=$2 AND mapping_state='approved'`,
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    const successor = await admin.query(
+      "SELECT app.fn_w3_tc_workspace_mapping_reapprove($1,$2,2,'synthetic-evidence:epoch-2','synthetic-owner','synthetic-approval:epoch-2') AS mapping_id",
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    expect(successor.rows[0].mapping_id).toBeTruthy();
+    const atN = await app.query(
+      "SELECT * FROM app.fn_w3_tc_workspace_resolve($1,$2,1)",
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    expect(atN.rows).toHaveLength(0);
+    const atN1 = await app.query(
+      "SELECT * FROM app.fn_w3_tc_workspace_resolve($1,$2,2)",
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    expect(atN1.rows).toHaveLength(1);
+    expect(Number(atN1.rows[0].mapping_generation)).toBe(3);
+    await expect(admin.query(
+      `UPDATE app.w3_tc_workspace_mappings
+          SET mapping_state='approved', mapping_generation=mapping_generation+1
+        WHERE mapping_id=$1`,
+      [/* revoked predecessor id */ (await admin.query(
+        "SELECT mapping_id FROM app.w3_tc_workspace_mappings WHERE source_tenant_id=$1 AND source_workspace_id=$2 AND source_generation_epoch=1",
+        [sourceTenantId, sourceWorkspaceId]
+      )).rows[0].mapping_id]
+    )).rejects.toMatchObject({ code: "23514" });
+
+    await admin.query("UPDATE public.saas_tenants SET generation_epoch=3 WHERE id=$1", [sourceTenantId]);
+    await admin.query(
+      "UPDATE public.saas_tenant_memberships SET scope_generation_epoch=3, version=version+1 WHERE tenant_id=$1 AND user_id=$2",
+      [sourceTenantId, sourceUserId]
+    );
+    const revoker = await admin.connect();
+    const reapprover = await admin.connect();
+    try {
+      await revoker.query("BEGIN");
+      await revoker.query(
+        `UPDATE app.w3_tc_workspace_mappings
+            SET mapping_state='revoked', mapping_generation=mapping_generation+1,
+                evidence_ref='synthetic-evidence:epoch-2-revocation', approved_by='synthetic-owner',
+                approval_ref='synthetic-approval:epoch-2-revocation', approved_at=now(), revoked_at=now()
+          WHERE source_tenant_id=$1 AND source_workspace_id=$2 AND source_generation_epoch=2 AND mapping_state='approved'`,
+        [sourceTenantId, sourceWorkspaceId]
+      );
+      await reapprover.query("BEGIN");
+      const waitingSuccessor = reapprover.query(
+        "SELECT app.fn_w3_tc_workspace_mapping_reapprove($1,$2,3,'synthetic-evidence:epoch-3','synthetic-owner','synthetic-approval:epoch-3') AS mapping_id",
+        [sourceTenantId, sourceWorkspaceId]
+      );
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await revoker.query("COMMIT");
+      const concurrent = await waitingSuccessor;
+      expect(concurrent.rows[0].mapping_id).toBeTruthy();
+      await reapprover.query("COMMIT");
+    } finally {
+      await revoker.query("ROLLBACK").catch(() => undefined);
+      await reapprover.query("ROLLBACK").catch(() => undefined);
+      revoker.release();
+      reapprover.release();
+    }
+    const active = await admin.query(
+      "SELECT count(*)::int AS count FROM app.w3_tc_workspace_mappings WHERE source_tenant_id=$1 AND source_workspace_id=$2 AND mapping_state IN ('pending_review','approved')",
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    expect(active.rows[0].count).toBe(1);
+    const atN2 = await app.query(
+      "SELECT * FROM app.fn_w3_tc_workspace_resolve($1,$2,2)",
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    expect(atN2.rows).toHaveLength(0);
+    const atN3 = await app.query(
+      "SELECT * FROM app.fn_w3_tc_workspace_resolve($1,$2,3)",
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    expect(atN3.rows).toHaveLength(1);
+    expect(Number(atN3.rows[0].mapping_generation)).toBe(5);
+    const audit = await admin.query(
+      "SELECT action FROM app.audit_events WHERE entity_type='w3_tc_workspace_mapping' AND entity_id IN (SELECT mapping_id FROM app.w3_tc_workspace_mappings WHERE source_tenant_id=$1 AND source_workspace_id=$2) ORDER BY occurred_at",
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    expect(audit.rows.map((row) => row.action)).toEqual([
+      "w3_tc_workspace_mapping.approved",
+      "w3_tc_workspace_mapping.revoked",
+      "w3_tc_workspace_mapping.approved",
+      "w3_tc_workspace_mapping.revoked",
+      "w3_tc_workspace_mapping.approved"
+    ]);
+  });
+
   it("revoking the W-3/TC Workspace crosswalk blocks user resolution and active worker transactions", async () => {
     await admin.query(
       `UPDATE app.w3_tc_workspace_mappings
