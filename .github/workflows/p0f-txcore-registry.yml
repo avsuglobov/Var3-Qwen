@@ -36,8 +36,8 @@ jobs:
       - name: Generate full route/action/worker inventory
         run: |
           mkdir -p artifacts
-          npm run txcore:registry:json > artifacts/txcore-route-registry.json
-          npm run txcore:registry > artifacts/txcore-route-registry.md
+          node scripts/txcore-route-registry.mjs --json > artifacts/txcore-route-registry.json
+          node scripts/txcore-route-registry.mjs > artifacts/txcore-route-registry.md
           node -e "const r=require('./artifacts/txcore-route-registry.json'); if (!r.counts.apiRoutes) process.exit(1); console.log(JSON.stringify(r.counts,null,2))"
       - name: Upload inventory artifact
         uses: actions/upload-artifact@v4
