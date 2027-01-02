@@ -69,6 +69,11 @@ export function createCrmLeadCommand(
     idempotencyKey: requireKey(idempotencyKey),
     payload,
     execute: async (tx) => {
+      // Serialize the source-ID check so distinct idempotency keys cannot race-create duplicates.
+      await tx.client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [context.tenantId + ":" + context.workspaceId + ":" + payload.id]
+      );
       const existing = await tx.client.query(
         `SELECT id, data FROM app.leads
           WHERE tenant_id = $1 AND workspace_id = $2 AND data->>'legacy_id' = $3
