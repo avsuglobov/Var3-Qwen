@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { getServerStore } from "@/lib/server/store";
 import type { Role } from "@/lib/server/auth";
-import { resolveActiveTenantWorkerWorkspace, resolvePublicRouteTenantIdentity, resolvePublicRouteTenantWorkspace } from "@/lib/server/tenant-context";
+import { resolveActiveTenantWorkerWorkspace, resolvePublicRouteTenantIdentity, resolvePublicRouteTenantServiceIdentity, resolvePublicRouteTenantWorkspace } from "@/lib/server/tenant-context";
 import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, currentWorkspaceId, runWithoutWorkspace, runWithWorkspace } from "./context";
 
 /**
@@ -392,11 +392,19 @@ export async function resolveMappedTenantWorkspace(workspaceId: string): Promise
 }
 
 /** Resolve both Workspace and Tenant for slug-addressed public resources. */
-export async function resolveMappedTenantIdentity(workspaceId: string): Promise<{ workspaceId: string; tenantId: string; scopeGenerationEpoch: number } | null> {
+export async function resolveMappedTenantIdentity(workspaceId: string): Promise<{ workspaceId: string; tenantId: string } | null> {
   if (!workspaceId || workspaceId === DEFAULT_WORKSPACE_ID || !WORKSPACE_ID_RE.test(workspaceId)) return null;
   const pg = await pgDriver();
   if (!pg) return null;
   return resolvePublicRouteTenantIdentity({ query: (sql, values) => pg.query(sql, values) }, workspaceId);
+}
+
+/** Service-only variant: includes the active W-3 generation for webhook TAC resolution. */
+export async function resolveMappedTenantServiceIdentity(workspaceId: string): Promise<{ workspaceId:string;tenantId:string;scopeGenerationEpoch:number } | null> {
+  if (!workspaceId || workspaceId === DEFAULT_WORKSPACE_ID || !WORKSPACE_ID_RE.test(workspaceId)) return null;
+  const pg = await pgDriver();
+  if (!pg) return null;
+  return resolvePublicRouteTenantServiceIdentity({query:(sql,values)=>pg.query(sql,values)},workspaceId);
 }
 
 /**
