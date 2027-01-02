@@ -232,7 +232,7 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, locale: "ru-RU", timezoneId: "Asia/Tomsk", reducedMotion: "reduce", deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   if (clock) await page.clock.install({ time: FIXED_DATE }); // фиксированные часы (зона — из контекста, Asia/Tomsk)
-  const consoleProblems = [], failed = [], integrationRunsRequests = [];
+  const consoleProblems = [], failed = [], requestFailures = [], integrationRunsRequests = [];
   page.on("request", (request) => {
     if (page._audit?.authBootstrap) return;
     try {
@@ -248,8 +248,20 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
     consoleProblems.push(m.type() + ": " + message.slice(0, 200));
   });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
-  page.on("requestfailed", (r) => failed.push("failed " + new URL(r.url()).pathname));
-  page._audit = { consoleProblems, failed, integrationRunsRequests, authBootstrap: false };
+  page.on("requestfailed", (request) => {
+    let pathname = "(invalid-url)";
+    try { pathname = new URL(request.url()).pathname; } catch { /* do not expose raw request URL */ }
+    const rawError = request.failure()?.errorText ?? "";
+    const error = /^net::ERR_[A-Z0-9_]+$/.test(rawError) ? rawError : "unknown";
+    requestFailures.push({
+      method: request.method(),
+      resourceType: request.resourceType(),
+      path: pathname,
+      error
+    });
+    failed.push("failed " + pathname);
+  });
+  page._audit = { consoleProblems, failed, requestFailures, integrationRunsRequests, authBootstrap: false };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
   if (role !== "admin") await loginAs(page, role);
   return page;
@@ -436,6 +448,7 @@ async function shot(page, opts) {
         }
         checks.console = page._audit.consoleProblems.splice(0);
         checks.failed = page._audit.failed.splice(0);
+        checks.requestFailures = page._audit.requestFailures.splice(0);
         // полные страницы: >6000px — частями
         const scrollH = await page.evaluate(() => document.documentElement.scrollHeight);
         const files = [];
