@@ -215,6 +215,34 @@ REVOKE ALL ON FUNCTION app.fn_outbox_journal_manifest_matches(jsonb)
 GRANT EXECUTE ON FUNCTION app.fn_outbox_journal_manifest_matches(jsonb)
   TO aiws_rls_helper;
 
+-- Keep user-disable fencing explicit at the source trigger. The registry's
+-- AFTER UPDATE trigger also fences claims for administrative revocations; this
+-- direct call makes the user-disable path self-contained and idempotent.
+CREATE OR REPLACE FUNCTION app.fn_invalidate_outbox_claims_on_user_disable()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $ox4_user_disable$
+DECLARE v_tenant uuid;
+BEGIN
+  IF OLD.status = 'active' AND NEW.status = 'disabled' THEN
+    UPDATE app.outbox_service_actors
+       SET status='revoked',
+           revoked_at=GREATEST(clock_timestamp(),created_at),
+           revoked_by='user_disabled'
+     WHERE actor_id=NEW.id AND status='active'
+     RETURNING tenant_id INTO v_tenant;
+    IF v_tenant IS NOT NULL THEN
+      PERFORM app.fn_invalidate_outbox_tenant_claims(v_tenant,'service_actor_revoked');
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$ox4_user_disable$;
+ALTER FUNCTION app.fn_invalidate_outbox_claims_on_user_disable() OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_invalidate_outbox_claims_on_user_disable()
+  FROM PUBLIC, aiws_app, aiws_operator, aiws_readonly, aiws_grant_admin;
+
 CREATE OR REPLACE FUNCTION app.fn_outbox_worker_readiness(
   p_tenant uuid, p_actor uuid, p_manifest jsonb
 )
