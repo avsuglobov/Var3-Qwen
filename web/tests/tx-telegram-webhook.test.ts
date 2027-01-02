@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(()=>({
-  resolveMappedTenantIdentity:vi.fn(),runWithWorkspace:vi.fn(),withCurrentWebhookIntegrationAccount:vi.fn(),
+  resolveMappedTenantServiceIdentity:vi.fn(),runWithWorkspace:vi.fn(),withCurrentWebhookIntegrationAccount:vi.fn(),
   getTransactionPool:vi.fn(),executeInboundTelegramCallbackCommand:vi.fn(),executeInboundTelegramCommand:vi.fn(),
   tgIncomingOfUpdate:vi.fn(),tgAnswerCallbackQuery:vi.fn(),telegramSecretMatches:vi.fn(),
   getServerStore:vi.fn(),resolveRouting:vi.fn()
 }));
 vi.mock("@/lib/server/workspaces/context",()=>({runWithWorkspace:mocks.runWithWorkspace}));
-vi.mock("@/lib/server/workspaces",()=>({resolveMappedTenantIdentity:mocks.resolveMappedTenantIdentity}));
+vi.mock("@/lib/server/workspaces",()=>({resolveMappedTenantServiceIdentity:mocks.resolveMappedTenantServiceIdentity}));
 vi.mock("@/lib/server/tx/postgres-integration-secret-repository",()=>({withCurrentWebhookIntegrationAccount:mocks.withCurrentWebhookIntegrationAccount}));
 vi.mock("@/lib/server/tx/pool",()=>({getTransactionPool:mocks.getTransactionPool}));
 vi.mock("@/lib/server/tx/commands/inbound",()=>({
@@ -43,7 +43,7 @@ const ctx={params:Promise.resolve({workspaceId:"workspace-a",botId:"bot-a"})};
 
 beforeEach(()=>{
   vi.clearAllMocks();
-  mocks.resolveMappedTenantIdentity.mockResolvedValue(identity);
+  mocks.resolveMappedTenantServiceIdentity.mockResolvedValue(identity);
   mocks.runWithWorkspace.mockImplementation(async(_ws:string,fn:()=>Promise<Response>,scope:unknown)=>fn());
   mocks.withCurrentWebhookIntegrationAccount.mockImplementation(async(_provider:string,_id:string,_audience:string,fn:Function)=>fn(bot,{tenantId:identity.tenantId,workspaceId:grant.workspaceId,sourceTenantId:identity.tenantId,sourceWorkspaceId:"workspace-a",generationEpoch:7,actorId:grant.principalId,principal:"webhook",tacKeyId:grant.tacKeyId},grant));
   mocks.getTransactionPool.mockResolvedValue({});
@@ -91,7 +91,7 @@ describe("isolated TC Telegram webhook",()=>{
   });
 
   it("rejects an unmapped Workspace before touching webhook credentials",async()=>{
-    mocks.resolveMappedTenantIdentity.mockResolvedValue(null);
+    mocks.resolveMappedTenantServiceIdentity.mockResolvedValue(null);
     const response=await POST(request({update_id:101,message:{}}),ctx);
     expect(response.status).toBe(404);
     expect(mocks.withCurrentWebhookIntegrationAccount).not.toHaveBeenCalled();
