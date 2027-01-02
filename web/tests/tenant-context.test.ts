@@ -7,13 +7,14 @@ function dbWith(rows: Record<string, unknown>[]): TenantContextQuery {
 
 describe("W-3.1 durable Tenant request context", () => {
   it("resolves an approved active Tenant member with Workspace membership", async () => {
-    const db = dbWith([{ tenant_id: "00000000-0000-4000-8000-000000000001", tenant_role: "member", workspace_role: "manager" }]);
+    const db = dbWith([{ tenant_id: "00000000-0000-4000-8000-000000000001", tenant_role: "member", workspace_role: "manager", scope_generation_epoch: 1 }]);
     await expect(resolveTenantRequestContext(db, "user-1", "ws-client-1")).resolves.toEqual({
       userId: "user-1",
       tenantId: "00000000-0000-4000-8000-000000000001",
       workspaceId: "ws-client-1",
       tenantRole: "member",
-      workspaceRole: "manager"
+      workspaceRole: "manager",
+      scopeGenerationEpoch: 1
     });
     expect(db.query).toHaveBeenCalledWith(expect.stringContaining("tw.mapping_state = 'approved'"), ["user-1", "ws-client-1"]);
     expect(db.query).toHaveBeenCalledWith(expect.stringContaining("t.status = 'active'"), ["user-1", "ws-client-1"]);
@@ -23,10 +24,11 @@ describe("W-3.1 durable Tenant request context", () => {
     const db = dbWith([]);
     await expect(resolveTenantRequestContext(db, "user-1", "ws-client-1")).resolves.toBeNull();
     expect(db.query).toHaveBeenCalledWith(expect.stringContaining("tm.scope_generation_epoch = t.generation_epoch"), ["user-1", "ws-client-1"]);
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("t.generation_epoch AS scope_generation_epoch"), ["user-1", "ws-client-1"]);
   });
 
   it("allows Tenant Admin across mapped Workspaces without a Workspace membership row", async () => {
-    const db = dbWith([{ tenant_id: "tenant-1", tenant_role: "tenant_admin", workspace_role: null }]);
+    const db = dbWith([{ tenant_id: "tenant-1", tenant_role: "tenant_admin", workspace_role: null, scope_generation_epoch: 1 }]);
     await expect(resolveTenantRequestContext(db, "admin-1", "ws-client-2")).resolves.toMatchObject({
       tenantRole: "tenant_admin",
       workspaceRole: "admin"

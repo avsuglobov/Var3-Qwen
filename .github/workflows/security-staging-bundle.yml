@@ -1,0 +1,32 @@
+name: SECURITY staging bundle
+
+on:
+  push:
+    branches:
+      - security/ASYNC-TENANT-ISOLATION-20270101
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  staging-bundle-static:
+    name: PG16/PG17 staging bundle safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bash syntax
+        run: bash -n infra/staging/deploy-staging-db.sh
+      - name: Static isolation and safety tests
+        run: python3 infra/staging/test_staging_deployment_bundle.py -v
+      - name: Validate both Compose models without printing resolved secrets
+        shell: bash
+        run: |
+          export STAGE16_PG_PASSWORD="$(openssl rand -hex 32)"
+          export STAGE17_PG_PASSWORD="$(openssl rand -hex 32)"
+          bash infra/staging/deploy-staging-db.sh validate all

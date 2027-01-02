@@ -6,15 +6,12 @@
 # UI-регрессии смотрит отдельный workflow ui-audit.yml.
 name: CI
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
 
 jobs:
   quality-and-tests:
@@ -137,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
@@ -198,9 +195,37 @@ jobs:
                   conn.execute(Path(path).read_text())
               print(f"applied {path} to job-local ephemeral PostgreSQL")
           PY
+      - name: Validate and apply separately journaled outbox worker extension (PG16/PG17 disposable cluster)
+        run: |
+          python -m py_compile infra/txcore/extensions/outbox_worker/migrate.py infra/txcore/extensions/outbox_worker/service_actor_admin.py infra/txcore/extensions/outbox_worker/outbox_replay_admin.py
+          python -m unittest discover -s infra/txcore/extensions/outbox_worker -p 'test_*.py' -v
+          python infra/txcore/extensions/outbox_worker/migrate.py
+          python infra/txcore/extensions/outbox_worker/migrate.py
+          python infra/txcore/extensions/outbox_worker/migrate.py --list
+
+      - name: Apply TC-W4-003 and TC-W4-004 after OX extension (compatibility acceptance)
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ["TXCORE_TEST_ADMIN_URL"]
+          for path in (
+              "infra/txcore/w4/TC-W4-003-worker-principals.sql",
+              "infra/txcore/w4/TC-W4-004-w3-tc-workspace-identity-bridge.sql",
+          ):
+              with psycopg.connect(dsn) as conn:
+                  conn.execute(Path(path).read_text())
+              print(f"applied {path} after OX-0001..OX-0004 to disposable PG16/PG17")
+          PY
+
       - name: TXCORE PostgreSQL integration
         working-directory: web
-        run: npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-postgres.integration.test.ts
+        env:
+          TXCORE_OUTBOX_EXTENSION_REQUIRED: "1"
+        run: |
+          npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-postgres.integration.test.ts
+          npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-outbox-worker.integration.test.ts
+          npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-outbox-actor-race.integration.test.ts
 
   w4-entitlement-projection:
     name: "W-4 entitlement outbox/projection — PostgreSQL ${{ matrix.pg }}"

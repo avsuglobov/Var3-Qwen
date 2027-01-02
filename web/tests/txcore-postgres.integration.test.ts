@@ -7,8 +7,9 @@ import { join } from "node:path";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
 import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
-import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
+import { resolveTransactionContextFromApprovedMapping, transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
+import { createContactWithOutbox } from "@/lib/server/tx/commands/create-contact";
 import { issueTacAssertion } from "@/lib/server/tac/issuer";
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
@@ -19,20 +20,29 @@ if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !enabled) {
   throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_ADMIN_URL is missing");
 }
 
-// TC-W4-001 is applied by the workflow only to its disposable PG16/PG17 cluster.
+// TC-W4-001..004 are applied by the workflow only to its disposable PG16/PG17 cluster.
 describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   const KEY_ID = "tac-202612-test-1";
+  const WORKER_KEY_ID = "tac-202701-test-2002";
+  const WEBHOOK_KEY_ID = "tac-202701-test-3003";
   let admin: Pool;
   let app: Pool;
   let hygiene: Pool;
   let keyFileDir = "";
   let secret = Buffer.alloc(0);
+  let workerSecret = Buffer.alloc(0);
+  let webhookSecret = Buffer.alloc(0);
   let actorId = "";
   let tenantId = "";
   let workspaceId = "";
   let foreignActorId = "";
   let foreignTenantId = "";
   let foreignWorkspaceId = "";
+  let sourceTenantId = "";
+  let sourceWorkspaceId = "";
+  let sourceUserId = "";
+  let workerActorId = "";
+  let w3Context: Awaited<ReturnType<typeof resolveTenantRequestContext>> = null;
   let context: ReturnType<typeof transactionContextFromTenantAuthorization>;
 
   beforeAll(async () => {
@@ -46,6 +56,10 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     foreignActorId = randomUUID();
     foreignTenantId = randomUUID();
     foreignWorkspaceId = randomUUID();
+    sourceTenantId = randomUUID();
+    sourceWorkspaceId = "legacy-workspace-" + randomUUID().slice(0, 8);
+    sourceUserId = "legacy-user-" + randomUUID().slice(0, 8);
+    workerActorId = randomUUID();
 
     await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-test-app-login-only'");
     const databaseName = new URL(adminUrl!).pathname.slice(1).replace(/\"/g, '\"\"');
@@ -57,20 +71,21 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     hygiene = new Pool({ connectionString: appUrl.toString(), max: 1 });
 
     secret = randomBytes(32);
+    workerSecret = randomBytes(32);
+    webhookSecret = randomBytes(32);
     keyFileDir = mkdtempSync(join(tmpdir(), "aiws-tac-test-"));
     const keyFile = join(keyFileDir, "keyring.json");
-    writeFileSync(keyFile, JSON.stringify([{
-      key_id: KEY_ID,
-      max_ttl_seconds: 120,
-      secret: secret.toString("hex")
-    }]), { mode: 0o600 });
+    writeFileSync(keyFile, JSON.stringify([
+      { key_id: KEY_ID, max_ttl_seconds: 120, secret: secret.toString("hex") },
+      { key_id: WORKER_KEY_ID, max_ttl_seconds: 120, secret: workerSecret.toString("hex") }
+    ]), { mode: 0o600 });
     loadTacKeyring(keyFile, "test");
 
     // The test key exists only in this ephemeral cluster and this process-local
     // 0600 keyring file. It is never a GitHub secret or a production credential.
     await admin.query(
-      "INSERT INTO app.actor_context_keys (key_id, secret, max_ttl_seconds, enabled) VALUES ($1, $2, 120, true)",
-      [KEY_ID, secret]
+      "INSERT INTO app.actor_context_keys (key_id, secret, max_ttl_seconds, enabled) VALUES ($1, $2, 120, true), ($3, $4, 120, true), ($5, $6, 120, true)",
+      [KEY_ID, secret, WORKER_KEY_ID, workerSecret, WEBHOOK_KEY_ID, webhookSecret]
     );
 
     await admin.query(
@@ -99,32 +114,50 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [workspaceId, tenantId, actorId, foreignWorkspaceId, foreignTenantId, foreignActorId]
     );
 
-    // W-3 legacy/control-plane schema uses TEXT IDs. This fixture uses UUID
-    // strings so the exact same IDs can be represented in TC's UUID columns.
+    // W-3 source identities deliberately differ from TC UUID identities.
+    // The only bridge is the explicit evidence-backed W-3/TC crosswalk below.
     await admin.query(
       "INSERT INTO workspaces (id, name, slug, plan) VALUES ($1, 'Synthetic Workspace A', 'w4-legacy-a', 'free')",
-      [workspaceId]
+      [sourceWorkspaceId]
     );
-    await admin.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'Synthetic Tenant A', 'active')", [tenantId]);
+    await admin.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'Synthetic W-3 Tenant A', 'active')", [sourceTenantId]);
     await admin.query(
       "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), $3)",
-      [workspaceId, tenantId, actorId]
+      [sourceWorkspaceId, sourceTenantId, sourceUserId]
     );
     await admin.query(
-      "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active')",
-      [tenantId, actorId]
+      "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status, scope_generation_epoch) VALUES ($1, $2, 'tenant_admin', 'active', 1)",
+      [sourceTenantId, sourceUserId]
     );
     await admin.query(
       "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')",
-      [workspaceId, actorId]
+      [sourceWorkspaceId, sourceUserId]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_workspace_mappings
+         (source_tenant_id, source_workspace_id, source_generation_epoch,
+          target_tenant_id, target_workspace_id, mapping_state, mapping_generation,
+          evidence_ref, approved_by, approval_ref, approved_at)
+       VALUES ($1,$2,1,$3,$4,'approved',1,'synthetic-evidence:w4-bridge',
+               'synthetic-owner','synthetic-approval:w4-bridge',now())`,
+      [sourceTenantId, sourceWorkspaceId, tenantId, workspaceId]
+    );
+    await admin.query(
+      `INSERT INTO app.w3_tc_user_mappings
+         (source_user_id,target_user_id,mapping_state,mapping_generation,
+          evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,$2,'approved',1,'synthetic-evidence:w4-user',
+               'synthetic-owner','synthetic-approval:w4-user',now())`,
+      [sourceUserId, actorId]
     );
     const w3 = await resolveTenantRequestContext(
       { query: (sql, values) => admin.query(sql, values) },
-      actorId,
-      workspaceId
+      sourceUserId,
+      sourceWorkspaceId
     );
     expect(w3).not.toBeNull();
-    context = transactionContextFromTenantAuthorization(w3!);
+    w3Context = w3;
+    context = await resolveTransactionContextFromApprovedMapping(app, w3!);
   }, 30000);
 
   afterAll(async () => {
@@ -132,6 +165,8 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     await app?.end();
     await admin?.end();
     secret.fill(0);
+    workerSecret.fill(0);
+    webhookSecret.fill(0);
     if (keyFileDir) rmSync(keyFileDir, { recursive: true, force: true });
   });
 
@@ -228,16 +263,68 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     }
   });
 
-  it("carries W-3.1's durable membership into TC only when all IDs are UUID-compatible", async () => {
+  it("resolves non-UUID W-3 Workspace/user identities only through approved TC crosswalks", async () => {
+    expect(w3Context).toMatchObject({
+      userId: sourceUserId, tenantId: sourceTenantId, workspaceId: sourceWorkspaceId,
+      tenantRole: "tenant_admin", scopeGenerationEpoch: 1
+    });
     expect(context).toMatchObject({ actorId, tenantId, workspaceId, scope: "workspace", principal: "user" });
-    const legacy = await admin.query(
-      "SELECT pg_typeof(user_id)::text AS user_type FROM saas_tenant_memberships LIMIT 1"
+    expect(() => transactionContextFromTenantAuthorization(w3Context!)).toThrow(/owner-approved identity mapping/);
+    const wrongGeneration = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,2,$3)",
+      [sourceTenantId, sourceWorkspaceId, sourceUserId]
     );
-    expect(legacy.rows[0].user_type).toBe("text");
-    expect(() => transactionContextFromTenantAuthorization({
-      userId: "legacy-user-42", tenantId, workspaceId,
-      tenantRole: "tenant_admin", workspaceRole: "admin"
-    })).toThrow(/owner-approved identity mapping/);
+    expect(wrongGeneration.rows).toHaveLength(0);
+    const wrongSourceTenant = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      [foreignTenantId, sourceWorkspaceId, sourceUserId]
+    );
+    expect(wrongSourceTenant.rows).toHaveLength(0);
+    const unmappedUser = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      [sourceTenantId, sourceWorkspaceId, "legacy-user-not-mapped"]
+    );
+    expect(unmappedUser.rows).toHaveLength(0);
+    await expect(app.query("SELECT * FROM app.w3_tc_workspace_mappings")).rejects.toMatchObject({ code: "42501" });
+    await expect(app.query("SELECT * FROM app.w3_tc_user_mappings")).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("provisions Workspace workers only against approved W-3 crosswalks and fences TAC scope", async () => {
+    await admin.query(
+      "SELECT app.fn_worker_principal_create($1,$2,$3,'worker',$4,now()+interval '30 days',$5,$6,$7)",
+      [workerActorId, tenantId, workspaceId, WORKER_KEY_ID,
+       "synthetic-evidence:worker", "synthetic-owner", "synthetic-approval:worker"]
+    );
+    await expect(admin.query(
+      "SELECT app.fn_worker_principal_create($1,$2,$3,'webhook',$4,now()+interval '30 days',$5,$6,$7)",
+      [randomUUID(), foreignTenantId, foreignWorkspaceId, WEBHOOK_KEY_ID,
+       "synthetic-evidence:unmapped", "synthetic-owner", "synthetic-approval:unmapped"]
+    )).rejects.toMatchObject({ code: "22023" });
+    await expect(app.query("SELECT * FROM app.worker_principals")).rejects.toMatchObject({ code: "42501" });
+    const workerContext = { actorId: workerActorId, tenantId, workspaceId, scope: "workspace" as const };
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      const assertion = issueTacAssertion(workerContext, WORKER_KEY_ID);
+      await client.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+         assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+      );
+      const active = await client.query("SELECT app.fn_worker_assert_active($1,$2,$3) AS generation",
+        [workerActorId, tenantId, workspaceId]);
+      expect(Number(active.rows[0].generation)).toBe(1);
+      await client.query("SAVEPOINT worker_cross_workspace_denial");
+      await expect(client.query("SELECT app.fn_worker_assert_active($1,$2,$3)",
+        [workerActorId, tenantId, foreignWorkspaceId])).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT worker_cross_workspace_denial");
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
   });
 
   it("executes TX-1/TX-2, writes audit and outbox atomically, and replays the receipt", async () => {
@@ -257,6 +344,61 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       "SELECT (SELECT count(*)::int FROM app.audit_events WHERE action='w4.test.committed') AS audits, (SELECT count(*)::int FROM app.transactional_outbox WHERE event_type='w4.test.created') AS outbox"
     );
     expect(counts.rows[0]).toEqual({ audits: 1, outbox: 1 });
+  });
+
+  it("runs the real contact producer atomically and replays its durable receipt without duplicate events", async () => {
+    const idempotencyKey = `contact-producer-${randomUUID()}`;
+    const input = {
+      name: "TX-2 integration contact",
+      email: `tx2-${randomUUID()}@example.test`,
+      phone: null,
+      telegramUsername: null,
+      data: { source: "w4.integration", labels: ["producer", "outbox"] }
+    };
+
+    const first = await createContactWithOutbox(app, context, KEY_ID, idempotencyKey, input);
+    expect(first.kind).toBe("committed");
+    if (first.kind !== "committed") throw new Error("Expected contact producer to commit");
+
+    const replay = await createContactWithOutbox(app, context, KEY_ID, idempotencyKey, input);
+    expect(replay.kind).toBe("replay");
+    if (replay.kind !== "replay") throw new Error("Expected contact producer receipt replay");
+    expect(replay.operationId).toBe(first.operationId);
+    expect(replay.result).toEqual(first.result);
+
+    const conflict = await createContactWithOutbox(
+      app, context, KEY_ID, idempotencyKey, { ...input, name: "Changed request payload" }
+    );
+    expect(conflict.kind).toBe("conflict");
+
+    const contactId = first.result.contactId;
+    const evidence = await admin.query(
+      `SELECT
+         (SELECT count(*)::int FROM app.contacts WHERE id = $1::uuid) AS contacts,
+         (SELECT count(*)::int FROM app.audit_events
+           WHERE entity_id = $1::uuid AND action = 'contact.created') AS audits,
+         (SELECT count(*)::int FROM app.transactional_outbox
+           WHERE event_type = 'contact.created' AND payload->>'contactId' = $1::text) AS outbox,
+         (SELECT count(*)::int FROM app.operation_receipts WHERE operation_id = $2::uuid) AS receipts`,
+      [contactId, first.operationId]
+    );
+    expect(evidence.rows[0]).toEqual({ contacts: 1, audits: 1, outbox: 1, receipts: 1 });
+
+    const event = await admin.query(
+      `SELECT id::text AS event_id, payload->>'eventId' AS payload_event_id,
+              payload->>'tenantId' AS event_tenant_id,
+              payload->>'workspaceId' AS event_workspace_id
+         FROM app.transactional_outbox
+        WHERE event_type = 'contact.created' AND payload->>'contactId' = $1`,
+      [contactId]
+    );
+    expect(event.rows).toHaveLength(1);
+    expect(event.rows[0]).toEqual({
+      event_id: event.rows[0].event_id,
+      payload_event_id: event.rows[0].event_id,
+      event_tenant_id: tenantId,
+      event_workspace_id: workspaceId
+    });
   });
 
   it("rejects the same Idempotency-Key with a different payload", async () => {
@@ -881,6 +1023,39 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [reservationId, reservationId]
     );
     expect(evidence.rows[0]).toEqual({ audit_count: 2, outbox_count: 2 });
+  });
+
+  it("revoking the W-3/TC Workspace crosswalk blocks user resolution and active worker transactions", async () => {
+    await admin.query(
+      `UPDATE app.w3_tc_workspace_mappings
+          SET mapping_state='revoked', mapping_generation=mapping_generation+1,
+              evidence_ref='synthetic-evidence:revocation', approved_by='synthetic-owner',
+              approval_ref='synthetic-approval:revocation', approved_at=now(), revoked_at=now()
+        WHERE source_tenant_id=$1 AND source_workspace_id=$2 AND mapping_state='approved'`,
+      [sourceTenantId, sourceWorkspaceId]
+    );
+    const resolved = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      [sourceTenantId, sourceWorkspaceId, sourceUserId]
+    );
+    expect(resolved.rows).toHaveLength(0);
+    await expect(resolveTransactionContextFromApprovedMapping(app, w3Context!))
+      .rejects.toThrow(/no owner-approved active TC user\/Tenant\/Workspace mapping/);
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      const assertion = issueTacAssertion(
+        { actorId: workerActorId, tenantId, workspaceId, scope: "workspace" }, WORKER_KEY_ID
+      );
+      await client.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+         assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]);
+      await expect(client.query("SELECT app.fn_worker_assert_active($1,$2,$3)",
+        [workerActorId, tenantId, workspaceId])).rejects.toThrow(/W-3 identity mapping is not approved/);
+      await client.query("ROLLBACK");
+    } finally {
+      await releaseTacClient(client);
+    }
   });
 
 });

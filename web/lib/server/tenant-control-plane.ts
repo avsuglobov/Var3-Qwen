@@ -215,7 +215,7 @@ export async function setTenantMembership(input: {
   await controlPlaneStore().transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const tenant = await client.query(
-      "SELECT id, status FROM saas_tenants WHERE id = $1 FOR UPDATE",
+      "SELECT id, status, generation_epoch FROM saas_tenants WHERE id = $1 FOR UPDATE",
       [tenantId]
     );
     if (!tenant.rows.length || tenant.rows[0].status === "closed") {
@@ -243,16 +243,17 @@ export async function setTenantMembership(input: {
 
     const result = await client.query(
       `INSERT INTO saas_tenant_memberships
-         (tenant_id, user_id, role, status, version, revoked_at)
-       VALUES ($1, $2, $3, $4, 1, CASE WHEN $4 = 'revoked' THEN now() ELSE NULL END)
+         (tenant_id, user_id, role, status, version, scope_generation_epoch, revoked_at)
+       VALUES ($1, $2, $3, $4, 1, $5, CASE WHEN $4 = 'revoked' THEN now() ELSE NULL END)
        ON CONFLICT (tenant_id, user_id) DO UPDATE
          SET role = EXCLUDED.role,
              status = EXCLUDED.status,
              version = saas_tenant_memberships.version + 1,
+             scope_generation_epoch = EXCLUDED.scope_generation_epoch,
              updated_at = now(),
              revoked_at = CASE WHEN EXCLUDED.status = 'revoked' THEN now() ELSE NULL END
        RETURNING version`,
-      [tenantId, userId, input.role, input.status]
+      [tenantId, userId, input.role, input.status, tenant.rows[0].generation_epoch]
     );
     await audit(client, actorUserId, tenantId, null, `tenant.membership.${input.status}`, "user", userId, {
       role: input.role,
@@ -293,6 +294,7 @@ export async function provisionTenantWorkspace(input: {
           AND tm.user_id = $2
           AND tm.role = 'tenant_admin'
           AND tm.status = 'active'
+          AND tm.scope_generation_epoch = t.generation_epoch
         WHERE t.id = $1
           AND t.status = 'active'
         FOR UPDATE OF t, tm`,

@@ -1,11 +1,21 @@
 name: CORE hosted end-to-end
 on:
+  push:
+    branches:
+      - main
+      - 'core/**'
+      - 'security/**'
+  pull_request:
+    branches:
+      - main
+      - 'core/**'
   workflow_dispatch: {}
+
 
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: core-gha-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   ast-audit:
@@ -44,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
@@ -96,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
@@ -148,7 +158,7 @@ jobs:
       - name: Apply TC-0101..TC-0108 to isolated cluster database
         shell: bash
         run: TX_MIGRATE_DSN="$TXCORE_TEST_ADMIN_URL" python infra/txcore/migrate.py
-      - name: Apply TC-W4-001 and TC-W4-002 in isolated cluster
+      - name: Apply TC-W4-001..TC-W4-004 in isolated cluster
         run: |
           python - <<'PY'
           import os, psycopg
@@ -157,6 +167,8 @@ jobs:
           for path in (
               "infra/txcore/w4/TC-W4-001-tenant-control-fence-read-policy.sql",
               "infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql",
+              "infra/txcore/w4/TC-W4-003-worker-principals.sql",
+              "infra/txcore/w4/TC-W4-004-w3-tc-workspace-identity-bridge.sql",
           ):
               with psycopg.connect(dsn) as conn:
                   conn.execute(Path(path).read_text())
@@ -250,10 +262,10 @@ jobs:
     # PRs use refs/pull/<n>/merge; inspect base_ref/head_ref, never compare github.ref to a branch name.
     if: >-
       (github.event_name == 'push' &&
-       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) ||
+       (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/core/') || startsWith(github.ref, 'refs/heads/security/')))) ||
       (github.event_name == 'pull_request' &&
        (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) &&
-       startsWith(github.head_ref, 'core/') &&
+       (startsWith(github.head_ref, 'core/') || startsWith(github.head_ref, 'security/')) &&
        github.event.pull_request.head.repo.full_name == github.repository)
     name: Real-HTTP Tenant acceptance PostgreSQL ${{ matrix.pg }}
     runs-on: ubuntu-latest
@@ -261,7 +273,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
@@ -338,7 +350,7 @@ jobs:
           TXCORE_RESULT: ${{ needs.txcore-cluster.result }}
           QUALITY_RESULT: ${{ needs.full-quality.result }}
           HTTP_TENANT_RESULT: ${{ needs.http-tenant-acceptance.result }}
-          HTTP_REQUIRED: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) || (github.event_name == 'pull_request' && (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) && startsWith(github.head_ref, 'core/') && github.event.pull_request.head.repo.full_name == github.repository) }}
+          HTTP_REQUIRED: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/core/') || startsWith(github.ref, 'refs/heads/security/')))) || (github.event_name == 'pull_request' && (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) && (startsWith(github.head_ref, 'core/') || startsWith(github.head_ref, 'security/')) && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'AST=%s\\nTenant PostgreSQL matrix=%s\\nQuality=%s\\nHTTP Tenant acceptance=%s\\n' "$AST_RESULT" "$TENANT_PG_RESULT" "$QUALITY_RESULT" "$HTTP_TENANT_RESULT"
           test "$AST_RESULT" = success
