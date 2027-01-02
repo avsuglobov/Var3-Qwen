@@ -13,3 +13,18 @@
 | R-MAIN-INTEGRATION | P1 | Открыт | Рабочие изменения CORE/DESIGN/SECURITY не находятся в main; main CI green не доказывает их интеграцию. |
 
 Сохраняются прежние риски R-STORAGE, R-SESSION, R-TENANT-MAP, R-TENANT-FENCE, R-AUTHZ, R-UI-ACCEPT, R-AI-BILLING и R-GITHUB-GOV. AUDIT-008/009 не закрывать без доказательств; customer-data admission и SaaS launch — NO-GO.
+
+
+## Риски на 2027-01-02 11:40 UTC+07
+
+| ID | Приоритет | Текущий статус | Доказательство |
+|---|---:|---|---|
+| R-CORE-HEAD | P1 | FAIL / remediation required | CORE `dcea957`, W-4 #53249023366 FAILURE на PG16 и PG17. |
+| R-DESIGN-A11Y | P1 | RUNNING | DESIGN `c17c9f5`, full UI audit #53248452116 ещё выполняется на двух PG версиях. |
+| R-OX0004 | P1 | PARTIAL PASS | SECURITY `d4e6dd8`: CI/W-4/W-3.1/static/drift PASS; UI audit #53248406581 running; AUDIT-008/009 open. |
+| R-OPS-DR | P1 | NOT STARTED | OPS branch на общем baseline, task CI отсутствует. |
+| R-AI-PLATFORM | P1 | NOT STARTED | AI PLATFORM branch на общем baseline, task CI отсутствует. |
+| R-COMMERCIAL | P1 | NOT STARTED | COMMERCIAL branch на общем baseline, task CI отсутствует. |
+| R-MAIN-CI | P2 | PASS | main `3ed1bcd`, CI #53248865414 SUCCESS; это не SaaS acceptance. |
+
+Риски storage/multi-instance, shared sessions, Tenant mapping, authorization, AI billing, legal/residency и GitHub governance остаются открытыми до отдельных доказательств/owner decisions. Customer-data admission и SaaS launch — NO-GO.
