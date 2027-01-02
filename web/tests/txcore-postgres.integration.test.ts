@@ -1656,7 +1656,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     };
     switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, WEBHOOK_KEY_ID, {
-      accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
+      accountId: "bot-support", chatId: "chat-webhook", messageId: "wh-1",
       fromUser: "Webhook Customer", username: "webhook_customer", chatType: "group" as const,
       text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z",
       legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Webhook Customer"}
@@ -1692,7 +1692,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       }
     })).rejects.toMatchObject({ classification: "security" });
     await expect(executeInboundTelegramCommand(app, webhookGrant, WEBHOOK_KEY_ID, {
-      accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-2",
+      accountId: "bot-support", chatId: "chat-webhook", messageId: "wh-2",
       updateId: 999, text: "Must not move polling cursor",
       occurredAt: "2027-01-01T10:07:00.000Z"
     })).rejects.toThrow("Webhook deliveries cannot advance the Telegram polling cursor");
@@ -1757,7 +1757,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       row.external_id === "bot-support:chat-900"
     );
     const webhookConversationRow = tcRead.conversations.find((row) =>
-      row.external_id === "telegram-bot-1:chat-webhook"
+      row.external_id === "bot-support:chat-webhook"
     );
     expect(parseTcLegacyConversationProjection(mailConversationRow?.data)).toMatchObject({
       agentId:"agent-sales",status:"Новое",messages:[
