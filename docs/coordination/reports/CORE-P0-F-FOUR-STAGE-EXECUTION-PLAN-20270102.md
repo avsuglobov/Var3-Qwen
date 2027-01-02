@@ -138,3 +138,12 @@
 - Source Lead IDs are serialized with a workspace-scoped PostgreSQL transaction advisory lock before duplicate detection, preventing concurrent requests with different idempotency keys from creating duplicate source IDs.
 - Lead events remain inside the validated versioned legacy projection for now. No generic `app.lead_events` INSERT policy is widened; normalized event-table writes require a separately reviewed user-scoped RLS function/policy.
 - Legacy agent IDs are preserved only in the projection; no string-to-UUID cast or guessed agent mapping is performed. Approved W-3/W5 agent mapping remains a prerequisite for normalized assignment.
+
+
+### CRM V1 surface and idempotency CI PASS
+
+- Public `/api/v1/leads` GET/POST now shares the same feature gate. It uses the trusted Tenant authorization retained by `withV1`, re-resolves the W-3 identity crosswalk, and enters the same TC reader/command boundary; it does not infer context from request fields.
+- V1 create requires `Idempotency-Key` and derives the source-facing Lead ID deterministically from that key; request defaults are deterministic so a retry does not change the command payload hash.
+- REST collection create/update/delete and batch import all send UUID idempotency keys; focused tests now cover those headers.
+- CI [run 53270467475](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270467475) — SUCCESS on exact SHA `5f7be3ff6a44c04216acf704c309b9ea79db9a15`: registry discovery, web typecheck, 5 CRM command tests, and 16 REST adapter tests PASS.
+- The TC CRM gate remains OFF. Runtime, TAC credentials/keyring, approved W-3 crosswalk, projection parity, PG16/17 staging, replay/conflict/busy and cross-tenant E2E acceptance are still required before enabling it.
