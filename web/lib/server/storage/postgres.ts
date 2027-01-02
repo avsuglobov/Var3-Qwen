@@ -4,8 +4,10 @@ import { queryTokens, type SearchBackend, type SearchDoc, type SearchHit } from 
 import { STORAGE_KEY } from "@/lib/api/local-adapter";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID, workspaceContext } from "@/lib/server/workspaces/context";
 import { migratePostgres, ensureWorkspaceRow } from "./pg-migrations";
+import { migrateAuthoritativeStorage } from "./authoritative-migrations";
 import { assertPgSafeHarness } from "./pg-safe-harness";
 import type { StorageDriver } from "./types";
+import { createAuthoritativeStorage, type AuthoritativeStorage } from "./authoritative";
 
 /**
  * PostgreSQL-драйвер (Промпт 1.1 — Этап 1, Шаг 1/3): включается парой переменных
@@ -35,6 +37,8 @@ import type { StorageDriver } from "./types";
 type KvMirror = Map<string, string>;
 
 interface PostgresDriverExtra {
+  /** DB-authoritative async boundary for multi-process mutations; legacy sync snapshot API remains compatibility-only. */
+  authoritative: AuthoritativeStorage;
   /** Дождаться завершения очереди персистентности (тесты и асинхронный поиск). */
   flush(): Promise<void>;
   /** Готовность драйвера: миграция выполнена, состояние загружено. */
@@ -94,6 +98,9 @@ export function isRetryableWriteError(e: unknown): boolean {
 }
 
 function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra {
+  if (process.env.AIWS_PG_MULTI_PROCESS === "1") {
+    throw new Error("CORE P0-E: multi-process PostgreSQL is blocked while legacy synchronous snapshot mutations remain active; migrate those domains to driver.authoritative first");
+  }
   const pool = new Pool({ connectionString: url, max: 10 });
   pool.on("error", (e) => console.warn("[storage:pg] ошибка пула:", e.message));
 
@@ -231,6 +238,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
             await assertPgSafeHarness(migrationPool, migrationUrl!, suite, "migrator");
           }
           await migratePostgres(migrationPool);
+          await migrateAuthoritativeStorage(migrationPool);
           if (safeHarness) {
             const runtimeUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? url;
             const runtimeRole = decodeURIComponent(new URL(runtimeUrl).username);
@@ -444,6 +452,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
 
   const driver: StorageDriver & PostgresDriverExtra = {
     name: "postgres",
+    authoritative: createAuthoritativeStorage(pool, init, assertWorkspaceScope),
     getItem: (k) => {
       const workspaceId = workspaceFromStorageKey(k);
       assertWorkspaceScope(workspaceId);

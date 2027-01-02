@@ -4,6 +4,7 @@ import { API_ERROR_HTTP_STATUS } from "@/lib/api/error-catalog";
 import { collectDocs, parseDbSnapshot, type BlobText } from "@/lib/server/search";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { createStorageDriver, type StorageDriver } from "@/lib/server/storage";
+import type { AuthoritativeStorage } from "@/lib/server/storage/authoritative";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId, runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 
 /**
@@ -197,6 +198,16 @@ export function getServerStore(): ServerStore {
   // Tenant-bound request/worker to reach them, including direct driver methods.
   assertTenantStorageBoundary(globalStore.__aiwsServerStore.driver.name, context);
   return globalStore.__aiwsServerStore;
+}
+
+/** Async PostgreSQL-only mutation boundary. New multi-process domains must use this API,
+ *  not the legacy synchronous StorageLike snapshot contract. */
+export function getAuthoritativeStorage(): AuthoritativeStorage {
+  const driver = getServerStore().driver;
+  if (!driver.authoritative) {
+    throw new ApiError("unavailable", "DB-authoritative storage requires the PostgreSQL driver");
+  }
+  return driver.authoritative;
 }
 
 export const STATUS_BY_CODE: Record<ApiErrorCode, number> = API_ERROR_HTTP_STATUS;
