@@ -81,3 +81,8 @@
 - Coordination HEAD `f188cb09ffff70db613ea347d9fcdbdc0b606978` отстаёт от CORE HEAD `dcea957`; требуется синхронизация отчёта.
 
 Проверка документов не означает приёмку кода. AUDIT-008/009 остаются open; customer-data admission, production cutover и SaaS launch — NO-GO. Исторические snapshots и согласованные продуктовые требования сохранены, но не должны выдаваться за актуальные refs или реализованные функции.
+
+
+## Сверка всех live branches — 2027-01-02 14:15 UTC+07
+
+Полный branch inventory (10 веток) и точные workflow evidence опубликованы в [Coordination branch status report](https://github.com/avsuglobov/Var3-Qwen/blob/Coordination/docs/coordination/reports/REPOSITORY-BRANCH-STATUS-20270102.md). Ключевые изменения: CORE теперь имеет отдельную P0-E durable-storage ветку; W-4 на основной CORE ветке прошёл на ancestor SHA, но не на текущем HEAD; P0-E имеет PG17 PITR/restore PASS и незавершённые PG16/прочие проверки; DESIGN exact-HEAD UI audit failed на browser regressions PG16/PG17; SECURITY перешёл на новую active branch и имеет частичный набор exact-HEAD PASS с остальными проверками pending; OPS/AI PLATFORM/COMMERCIAL не имеют task-specific commits/runs. Старый SECURITY branch stale. PR #180 open/unmerged. Main CI на HEAD `d731f1c` PASS. Этот срез не означает готовность SaaS: customer-data admission и launch остаются NO-GO.
