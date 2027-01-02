@@ -155,3 +155,19 @@ The second audit's report is tied to old PR head `7c65ea2bbf1602fd1f9ae231e8cc0f
 - The additional concurrent Workspace test is committed in PR branch commit `54d760488271a55e3afc5df4c1c4f13e084ac828`; its execution has not yet been evidenced on that SHA.
 - This triage did not execute PostgreSQL tests and did not complete review of all integration tests, webhook handler, Python administration scripts, or deployment workflows. The external report itself explicitly says those areas were not fully reviewed.
 - F-1 and F-2 are confirmed from the current source; F-3 is a credible RLS/trigger execution risk requiring role-level integration proof. PR #180 remains **NOT READY TO MERGE** pending remediation and exact-head PostgreSQL regression evidence. No merge or production action is authorized by this finding.
+
+## Security / cross-branch documentation refresh — 2027-01-02 19:59 +07
+
+Live PR check: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) remains OPEN, UNMERGED, and GitHub reports mergeable=true. Active head is `f8726fb56abd3e4b9f55116669ef14c81d1cc3be` (do not use earlier audit snapshots as current HEAD).
+
+Exact-head Actions evidence for `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`:
+- W-4 TC/TX PostgreSQL acceptance (PG16/PG17): SUCCESS — [#53300574854](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574854).
+- W-3.1 Tenant control-plane PostgreSQL integration: SUCCESS — [#53300574899](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574899).
+- Transactional Core security drift-check: SUCCESS — [#53300574878](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574878).
+- SECURITY staging bundle: SUCCESS — [#53300574891](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574891).
+- SECURITY deployment preflight: SUCCESS — [#53300574912](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574912).
+- CI [#53300574859](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574859): QUEUED; UI audit [#53300574862](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574862): IN PROGRESS; W-1 PG16/PG17 [#53300574951](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574951): IN PROGRESS; UI W-4 static [#53300574909](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574909): IN PROGRESS; CORE hosted E2E [#53300574860](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574860): IN PROGRESS.
+
+Latest commit `f8726fb56abd3e4b9f55116669ef14c81d1cc3be` changes the W-4 identity-audit migration so migration-owner UPDATE/DELETE attempts are routed through immutable-row triggers; it does not grant INSERT policy. This is source-level evidence, not a substitute for review of the complete migration and role model.
+
+F-1/F-2/F-3 remediation and PostgreSQL test coverage are described in the active SECURITY branch report. W-4 and W-3.1 exact-head suites now pass; the remaining exact-head workflows above are not yet complete. Therefore PR #180 remains **NOT READY TO MERGE** until all required checks finish, the latest migration change is reviewed, and formal security review is recorded. No merge, deployment, production migration, worker activation, or customer-data admission is authorized.
