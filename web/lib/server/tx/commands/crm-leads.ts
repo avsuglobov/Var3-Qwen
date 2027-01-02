@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { leadSchema, type Lead } from "@/lib/schemas";
 import type { CommandSpec, TxHandle } from "../tm";
 import type { TransactionContext } from "../context";
+import { createTcLegacyLeadProjection, parseTcLegacyLeadProjection } from "../legacy-inbound-projection";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -119,7 +120,7 @@ export function createCrmLeadCommand(
 
       const tcId = randomUUID();
       const { id: sourceId, name, channel, stageId, funnelId, agentId, value, events, ...rest } = payload;
-      const data = { ...rest, legacy_id: sourceId, source_channel: channel, stageId, funnelId, agentId, events };
+      const data = { ...rest, legacy_id: sourceId, source_channel: channel, stageId, funnelId, agentId, events, legacyProjection: createTcLegacyLeadProjection(payload) };
       await tx.client.query(
         `INSERT INTO app.leads
            (id, tenant_id, workspace_id, contact_id, name, channel, stage, stage_id, funnel_id, value, data)
@@ -175,7 +176,13 @@ export function updateCrmLeadCommand(
       );
       if (!selected.rows.length) throw new Error("CRM lead not found");
       const row = selected.rows[0];
-      const data = { ...(row.data as Record<string, unknown>), ...patch };
+      const currentDto = parseTcLegacyLeadProjection(row.data);
+      const updatedDto = leadSchema.parse({ ...currentDto, ...patch });
+      const data = {
+        ...(row.data as Record<string, unknown>),
+        ...patch,
+        legacyProjection: createTcLegacyLeadProjection(updatedDto)
+      };
       const name = typeof patch.name === "string" ? patch.name : String(row.name);
       const channel = patch.channel ? dbChannel(patch.channel) : String(row.channel);
       const stage = typeof patch.stageId === "string" ? patch.stageId : String(row.stage);
@@ -198,7 +205,7 @@ export function updateCrmLeadCommand(
       }
       await tx.audit({ action: "crm.lead.update", entityType: "lead", entityId: String(row.id), payload: { sourceId, fields: Object.keys(patch) } });
       await tx.outbox({ eventType: "crm.lead.updated", payload: { leadId: String(row.id), sourceId, fields: Object.keys(patch) } });
-      return { ...(data as unknown as Lead), id: sourceId, name, channel: (patch.channel ?? (data as Record<string, unknown>).source_channel ?? "site") as Lead["channel"], stageId: stage, funnelId, value: value as number | null };
+      return updatedDto;
     }
   };
 }
