@@ -121,3 +121,38 @@ acceptance matrix. Runs currently queued/in progress at update time:
 No PASS is claimed for `d222fb3` until these runs complete. PR #180 remains
 open/unmerged; no production/staging DDL, service-principal provisioning,
 external adapter activation, replay operation, or worker activation occurred.
+
+
+## 13. TX-2 contact producer coverage — 2027-01-02
+
+Added a PostgreSQL-backed integration case for the existing
+`createContactWithOutbox` producer. The test exercises the real command helper
+through the app login and verifies the atomic contact + audit + outbox + durable
+receipt write, receipt replay without duplicate rows/events, immutable event
+identity/scope, and idempotency-key conflict behavior.
+
+The first run exposed a test-query type mismatch (`text = uuid`) in the
+outbox evidence predicate, not a producer/runtime defect. The predicate now
+casts the UUID parameter to text for the JSONB text extraction comparison.
+The corrected test passed on PostgreSQL 17 in W-4 acceptance and on PostgreSQL
+16 and 17 in the CI TXCORE isolation jobs.
+
+Exact work HEAD: `81764b2181a38a5eccf2374477f65133c7338b90`.
+
+- CI [#53254971180](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971180) — SUCCESS; quality/unit/eval/build and isolated PostgreSQL suites, including TXCORE isolation PG16 and PG17.
+- W-4 TC/TX acceptance [#53254971181](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971181) — SUCCESS; PostgreSQL 17 PR acceptance.
+- W-3.1 [#53254971271](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971271) — SUCCESS.
+- TXCORE drift-check [#53254971379](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971379) — SUCCESS.
+- UI W-4 [#53254971205](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971205) — SUCCESS.
+- Full UI audit [#53254971182](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971182) — IN PROGRESS at report update time.
+
+**Scope boundary:** `createContactWithOutbox` remains a TX-2 command helper;
+it is not wired to an HTTP route. The existing public `/api/v1/leads` route
+still writes through the legacy store and intentionally does not trigger the
+event bus. Do not treat this helper test as producer-route migration or a
+production cutover. Wiring requires the approved runtime TX pool, W-3 identity
+mapping, TAC key provisioning and a separately reviewed route contract.
+
+PR #180 remains open/unmerged. Production worker remains disabled; no
+production/staging DDL, service-principal provisioning, external adapter
+activation, dead-letter replay or customer-data cutover occurred.
