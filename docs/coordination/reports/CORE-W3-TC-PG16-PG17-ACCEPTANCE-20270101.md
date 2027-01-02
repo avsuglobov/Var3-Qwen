@@ -159,3 +159,19 @@ W-4 run [#53233211621](https://github.com/avsuglobov/Var3-Qwen/actions/runs/5323
 CORE commit `5c2b217cfe5591d357f1ba7209462cccd0d91f04` passed W-4 run [#53233452286](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233452286): PG16 SUCCESS and PG17 SUCCESS. Both jobs passed TypeScript typecheck, strict inbound compatibility tests, and the new TC integration-secret resolver / Lead-Conversation projection contract test suites. The full existing Tenant lifecycle, SaaS foundation, AI/commercial runtime, TC-0101..0108, TC-W4-001..004, TAC/TX-1/TX-2, RLS and W-3 identity bridge acceptance also passed on both versions.
 
 Scope qualification: resolver tests are application policy/unit tests; no new DB control-plane SECURITY DEFINER function, child-binding migration, vault integration, or DB-backed secret-resolution RLS negative test was added. DTO tests validate strict versioned projections; no TC writer/read adapter yet materializes those complete projections. Thus this is a green contract/policy gate, not provider cutover acceptance. No poller/webhook/UI/API consumer was switched, no dual-write, no production provisioning/runtime enablement. Customer-data admission remains **NO-GO**.
+
+
+## W5 schema, RLS and complete inbound projections — exact-HEAD acceptance (2027-01-02)
+
+CORE HEAD `781d96ef8cdc6b543b64d7438bed7a5a54a79123` passed W-4 [#53239047291](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53239047291): **PG16 SUCCESS + PG17 SUCCESS**.
+
+Implemented in the CORE branch:
+- W5-001 Workspace account/bot bindings, per-binding secret references and cursors, TAC-bound DB resolver, atomic rotation and revocation. TC-0101..0108 remain unchanged.
+- W5-002 approved W-3 source-agent to TC-agent mapping, TC `leads.stage_id`, strict Lead/Conversation identity contract, and narrow helper-owned append for inbound Lead events without broadening app RLS.
+- Server DB repository and W-3-derived secret resolution facade returning opaque handles only.
+- TX2 inbound projection materialization for IMAP worker, Telegram poller and Telegram webhook paths. Integration tests assert full canonical Lead/Conversation DTOs, ordered multiple messages, stage/funnel/source-agent IDs, TC agent UUID mappings and authoritative next-step instructions.
+- Strict W-3-authenticated TC projection reader rejects missing/incomplete projection metadata.
+
+PG16 and PG17 acceptance includes account and secret-reference RLS, cross-Workspace and stale-epoch denial, rotation/key-version and generation fencing, per-account and parent revocation, sibling provider isolation, worker/webhook cursor rules, agent mapping approval/revocation, and inbound projection read/write tests.
+
+**Cutover is still blocked, intentionally:** the vault adapter is an injected interface, not yet a deployed concrete provider; no real secret references or approved customer account/agent mappings were provisioned; existing TC rows without complete projections still need authoritative backfill. Therefore IMAP poller, Telegram poller/webhook, and UI/API consumers have **not** been switched. No dual-write, legacy fallback, production provisioning or runtime activation. Customer-data admission remains **NO-GO**.
