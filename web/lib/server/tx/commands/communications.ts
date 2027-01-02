@@ -132,8 +132,25 @@ export function appendConversationMessageCommand(context:TransactionContext,keyI
         "SELECT id FROM app.conversations WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'legacy_id'=$3 FOR UPDATE",
         [context.tenantId,context.workspaceId,source]);
       if(!found.rows.length) throw new Error("Conversation not found");
-      const conversationId=String(found.rows[0].id),id=randomUUID();
-      const data={...(message.data??{}),...(message.sourceMessageId?{source_message_id:message.sourceMessageId}:{}),
+      const conversationId=String(found.rows[0].id);
+      if (message.sourceMessageId) {
+        const sourceMessageId=bounded(message.sourceMessageId,"provider message ID",300);
+        await tx.client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+          [context.tenantId+":"+context.workspaceId+":"+conversationId+":"+sourceMessageId]);
+        const duplicate=await tx.client.query(
+          "SELECT id,direction,text,data FROM app.messages WHERE tenant_id=$1 AND workspace_id=$2 AND conversation_id=$3 AND data->>'source_message_id'=$4 FOR UPDATE",
+          [context.tenantId,context.workspaceId,conversationId,sourceMessageId]);
+        if (duplicate.rows.length) {
+          const row=duplicate.rows[0];
+          const priorData=(row.data??{}) as Record<string,unknown>;
+          const same=String(row.direction)===message.direction && (row.text??null)===(message.text??null) &&
+            JSON.stringify(priorData.payload??null)===JSON.stringify(message.data??null);
+          if (!same) throw new Error("Provider message identity was reused with a different payload");
+          return {id:String(row.id),conversationId};
+        }
+      }
+      const id=randomUUID();
+      const data={...(message.data??{}),...(message.sourceMessageId?{source_message_id:message.sourceMessageId,payload:message.data??null}:{}),
         ...(message.occurredAt?{occurred_at:new Date(message.occurredAt).toISOString()}:{}),legacy_projection_version:1};
       await tx.client.query(
         `INSERT INTO app.messages(id,tenant_id,workspace_id,conversation_id,direction,author_user_id,text,data)
