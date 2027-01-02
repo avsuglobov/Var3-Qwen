@@ -1076,8 +1076,40 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
         return { ok: true };
       }
     };
+    const forgedRole = await app.query(
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3,'member','viewer')",
+      [sourceTenantId, sourceWorkspaceId, adminSourceUser]
+    );
+    expect(forgedRole.rows).toHaveLength(0);
     const commandResult = await executeCommand(app, adminCommand);
     expect(commandResult.kind).toBe("committed");
+    const boundedClient = await app.connect();
+    try {
+      await boundedClient.query("BEGIN");
+      const assertion = issueTacAssertion(tcAdmin, KEY_ID);
+      await boundedClient.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+         assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+      );
+      const foreignFence = await boundedClient.query(
+        "SELECT count(*)::int AS count FROM app.tenant_control WHERE tenant_id=$1",
+        [foreignTenantId]
+      );
+      expect(foreignFence.rows[0].count).toBe(0);
+      await boundedClient.query("SAVEPOINT control_plane_write_denied");
+      await expect(boundedClient.query(
+        "UPDATE app.tenant_control SET generation=generation+1 WHERE tenant_id=$1",
+        [tenantId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await boundedClient.query("ROLLBACK TO SAVEPOINT control_plane_write_denied");
+      await boundedClient.query("COMMIT");
+    } catch (error) {
+      await boundedClient.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(boundedClient);
+    }
     const noWorkspaceMembership = await admin.query(
       "SELECT count(*)::int AS count FROM app.workspace_memberships WHERE tenant_id=$1 AND user_id=$2",
       [tenantId, adminActor]
@@ -1239,6 +1271,12 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     );
     expect(atN1.rows).toHaveLength(1);
     expect(Number(atN1.rows[0].mapping_generation)).toBe(3);
+    const rotatedW3 = await resolveTenantRequestContext(
+      { query: (sql, values) => admin.query(sql, values) }, sourceUserId, sourceWorkspaceId
+    );
+    expect(rotatedW3).toMatchObject({ scopeGenerationEpoch: 2, tenantRole: "tenant_admin" });
+    expect(await resolveTransactionContextFromApprovedMapping(app, rotatedW3!))
+      .toMatchObject({ tenantId, workspaceId, actorId });
     await expect(admin.query(
       `UPDATE app.w3_tc_workspace_mappings
           SET mapping_state='approved', mapping_generation=mapping_generation+1
@@ -1298,6 +1336,12 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     );
     expect(atN3.rows).toHaveLength(1);
     expect(Number(atN3.rows[0].mapping_generation)).toBe(5);
+    const rotated3W3 = await resolveTenantRequestContext(
+      { query: (sql, values) => admin.query(sql, values) }, sourceUserId, sourceWorkspaceId
+    );
+    expect(rotated3W3).toMatchObject({ scopeGenerationEpoch: 3, tenantRole: "tenant_admin" });
+    expect(await resolveTransactionContextFromApprovedMapping(app, rotated3W3!))
+      .toMatchObject({ tenantId, workspaceId, actorId });
     const audit = await admin.query(
       "SELECT action FROM app.audit_events WHERE entity_type='w3_tc_workspace_mapping' AND entity_id IN (SELECT mapping_id FROM app.w3_tc_workspace_mappings WHERE source_tenant_id=$1 AND source_workspace_id=$2) ORDER BY occurred_at",
       [sourceTenantId, sourceWorkspaceId]
@@ -1339,6 +1383,18 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       app_can_insert: false,
       helper_can_insert: true
     });
+    const guardMetadata = await admin.query(
+      `SELECT p.prosecdef AS trigger_security_definer,
+              pg_get_userbyid(p.proowner) AS trigger_owner,
+              p.proconfig AS trigger_config
+         FROM pg_proc p
+        WHERE p.oid='app.fn_guard_w3_tc_user_mapping()'::regprocedure`
+    );
+    expect(guardMetadata.rows[0]).toMatchObject({
+      trigger_security_definer: true,
+      trigger_owner: "aiws_rls_helper"
+    });
+    expect(guardMetadata.rows[0].trigger_config).toContain("search_path=app, pg_temp");
     expect(metadata.rows[0].append_config).toContain("search_path=app, pg_temp");
 
     // A missing append privilege must abort the mapping state change atomically.
@@ -1450,6 +1506,14 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       await owner.query("BEGIN");
       await owner.query("SET LOCAL ROLE aiws_migrator");
       await expect(owner.query(
+        `INSERT INTO app.w3_tc_identity_audit(actor_type,action,entity_type,entity_id,payload)
+         VALUES ('system','forged','w3_tc_user_mapping',$1,'{}'::jsonb)`,
+        [randomUUID()]
+      )).rejects.toMatchObject({ code: "42501" });
+      await owner.query("ROLLBACK");
+      await owner.query("BEGIN");
+      await owner.query("SET LOCAL ROLE aiws_migrator");
+      await expect(owner.query(
         "UPDATE app.w3_tc_identity_audit SET action='forged' WHERE audit_id=$1",
         [auditId]
       )).rejects.toMatchObject({ code: "55000" });
@@ -1465,6 +1529,11 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       await owner.query("ROLLBACK").catch(() => undefined);
       owner.release();
     }
+    await expect(admin.query(
+      `INSERT INTO app.w3_tc_identity_audit(actor_type,action,entity_type,entity_id,payload)
+       VALUES ('system','forged','w3_tc_user_mapping',$1,'{}'::jsonb)`,
+      [randomUUID()]
+    )).rejects.toMatchObject({ code: "42501" });
     await expect(admin.query(
       "UPDATE app.w3_tc_identity_audit SET action='forged' WHERE audit_id=$1",
       [auditId]

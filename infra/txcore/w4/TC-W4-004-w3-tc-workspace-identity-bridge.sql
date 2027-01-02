@@ -170,10 +170,24 @@ $w3_identity_audit$;
 ALTER FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb)
   FROM PUBLIC, aiws_app, aiws_migrator, aiws_readonly, aiws_operator;
+CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_insert_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $
+BEGIN
+  IF current_user <> 'aiws_rls_helper' THEN
+    RAISE EXCEPTION 'identity audit inserts must use the audited append function' USING ERRCODE='42501';
+  END IF;
+  RETURN NEW;
+END;
+$;
+ALTER FUNCTION app.fn_w3_tc_identity_audit_insert_guard() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_insert_guard() FROM PUBLIC;
+CREATE TRIGGER w3_tc_identity_audit_insert_guard BEFORE INSERT ON app.w3_tc_identity_audit
+  FOR EACH ROW EXECUTE FUNCTION app.fn_w3_tc_identity_audit_insert_guard();
+
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_append_only()
-RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
+RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $
 BEGIN RAISE EXCEPTION 'W-3/TC identity audit is append-only' USING ERRCODE='55000'; END;
-$$;
+$;
 ALTER FUNCTION app.fn_w3_tc_identity_audit_append_only() OWNER TO aiws_migrator;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_append_only() FROM PUBLIC;
 CREATE TRIGGER w3_tc_identity_audit_append_only BEFORE UPDATE OR DELETE ON app.w3_tc_identity_audit
@@ -214,7 +228,8 @@ $$;
 CREATE TRIGGER w3_tc_user_mapping_immutable BEFORE UPDATE OR DELETE ON app.w3_tc_user_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_user_mapping();
 ALTER FUNCTION app.fn_guard_w3_tc_user_mapping() OWNER TO aiws_rls_helper;
-REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_user_mapping() FROM PUBLIC, aiws_app, aiws_migrator, aiws_readonly, aiws_operator;
+REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_user_mapping() FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
+GRANT EXECUTE ON FUNCTION app.fn_guard_w3_tc_user_mapping() TO aiws_migrator;
 ALTER TABLE app.w3_tc_workspace_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings OWNER TO aiws_migrator;
