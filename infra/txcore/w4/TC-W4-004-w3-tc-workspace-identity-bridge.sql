@@ -175,7 +175,7 @@ ALTER FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb) OWNER TO aiws_rls
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb)
   FROM PUBLIC, aiws_app, aiws_migrator, aiws_readonly, aiws_operator;
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_insert_guard()
-RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
 BEGIN
   IF current_user <> 'aiws_rls_helper' THEN
     RAISE EXCEPTION 'identity audit inserts must use the audited append function' USING ERRCODE='42501';
@@ -189,7 +189,7 @@ CREATE TRIGGER w3_tc_identity_audit_insert_guard BEFORE INSERT ON app.w3_tc_iden
   FOR EACH ROW EXECUTE FUNCTION app.fn_w3_tc_identity_audit_insert_guard();
 
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_append_only()
-RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
 BEGIN RAISE EXCEPTION 'W-3/TC identity audit is append-only' USING ERRCODE='55000'; END;
 $;
 ALTER FUNCTION app.fn_w3_tc_identity_audit_append_only() OWNER TO aiws_migrator;
