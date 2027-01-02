@@ -1,9 +1,28 @@
 import { createHash } from "node:crypto";
+import { createTcLegacyConversationProjection, createTcLegacyLeadProjection, parseTcLegacyConversationProjection, parseTcLegacyLeadProjection } from "../legacy-inbound-projection";
 import { workerTransactionContextFromTrustedGrant, type TrustedWorkerGrant, type WorkerTransactionContext } from "../context";
 import { executeCommand, type CommandResult, type TxHandle, type TxPool } from "../tm";
 
+export interface InboundLegacyProjectionSeed {
+  /** Exact source W-3 agent ID; mapped to a TC UUID through W5-002, never cast. */
+  sourceAgentId: string;
+  stageId: string;
+  funnelId: string;
+  contactName: string;
+}
+
+export interface InboundAttachmentMetadata {
+  name: string;
+  size: number;
+  mime?: string | null;
+  /** Only opaque blob references are accepted; raw base64 is never copied into TC JSONB. */
+  data?: string;
+}
+
 export interface InboundMailEvent {
   accountId: string;
+  legacyProjection?: InboundLegacyProjectionSeed;
+  attachments?: InboundAttachmentMetadata[];
   folder: string;
   uidValidity: string;
   uid: number;
@@ -18,6 +37,8 @@ export interface InboundMailEvent {
 
 export interface InboundTelegramEvent {
   accountId: string;
+  legacyProjection?: InboundLegacyProjectionSeed;
+  attachments?: InboundAttachmentMetadata[];
   chatId: string;
   messageId: string;
   updateId?: number;
@@ -151,6 +172,204 @@ async function advanceCursor(
     throw new Error("Provider cursor epoch changed; an explicit mailbox/bot cursor reset is required");
   }
   // An older delivery may be committed, but it can never move the cursor back.
+}
+
+function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): InboundAttachmentMetadata[] {
+  const attachments = input ?? [];
+  if (attachments.length > 3) throw new Error("Legacy projection supports at most three message attachments");
+  return attachments.map((attachment) => {
+    const name = required(attachment.name,"attachment name",300);
+    if (!Number.isSafeInteger(attachment.size) || attachment.size < 1 || attachment.size > 1_048_576) {
+      throw new Error("Invalid inbound attachment size");
+    }
+    const data = attachment.data;
+    if (data !== undefined && !/^blob:[a-f0-9]{64}$/i.test(data)) {
+      throw new Error("Inbound attachment data must be an opaque blob reference, not inline content");
+    }
+    return {
+      name,
+      size: attachment.size,
+      ...(attachment.mime ? { mime: attachment.mime.slice(0,200) } : {}),
+      ...(data ? { data } : {})
+    };
+  });
+}
+
+async function resolveLegacyProjectionAgent(
+  tx: TxHandle,
+  grant: TrustedWorkerGrant,
+  seed: InboundLegacyProjectionSeed
+): Promise<{ targetAgentId: string; instruction: string }> {
+  if (!grant.sourceTenantId || !grant.sourceWorkspaceId ||
+      !Number.isSafeInteger(grant.sourceGenerationEpoch) || (grant.sourceGenerationEpoch ?? 0) < 1) {
+    throw new Error("A W-3-derived service grant is required to materialize Lead/Conversation projections");
+  }
+  const sourceAgentId = required(seed.sourceAgentId,"source agent ID",128);
+  const result = await tx.client.query(
+    "SELECT target_agent_id,agent_instruction FROM app.fn_w3_tc_agent_resolve($1,$2,$3,$4)",
+    [grant.sourceTenantId,grant.sourceWorkspaceId,grant.sourceGenerationEpoch,sourceAgentId]
+  );
+  if (!result.rows[0]) throw new Error("Source agent has no active approved TC identity mapping");
+  return {
+    targetAgentId: String(result.rows[0].target_agent_id),
+    instruction: String(result.rows[0].agent_instruction)
+  };
+}
+
+async function persistInboundLegacyProjections(input: {
+  tx: TxHandle;
+  tenantId: string;
+  workspaceId: string;
+  channel: "email" | "telegram";
+  leadId: string;
+  leadCreated: boolean;
+  conversationId: string;
+  conversationCreated: boolean;
+  externalId: string;
+  seed: InboundLegacyProjectionSeed;
+  targetAgentId: string;
+  agentInstruction: string;
+  occurredAt: string;
+  messageText: string;
+  attachments: InboundAttachmentMetadata[];
+  email?: string;
+  telegramChatId?: string;
+  telegramUsername?: string;
+}): Promise<void> {
+  const {tx,tenantId,workspaceId,channel,leadId,conversationId,seed,targetAgentId,agentInstruction} = input;
+  const stageId = required(seed.stageId,"stage ID",128);
+  const funnelId = required(seed.funnelId,"funnel ID",128);
+  const contactName = required(seed.contactName,"contact name",300);
+  const occurredAt = validDate(input.occurredAt,"projection timestamp");
+  const messageText = required(input.messageText,"projection message text",10000);
+  const attachments = normalizeLegacyAttachments(input.attachments);
+  const timestamp = Date.parse(occurredAt);
+  const messageDto = {
+    from:"client",
+    text:messageText,
+    time:occurredAt,
+    date:occurredAt.slice(0,10),
+    ...(attachments.length ? { attachments } : {})
+  };
+  const leadEvent = {
+    t:"Новое сообщение",
+    ts:timestamp,
+    actor:"ai",
+    text:messageText
+  };
+
+  const leadRowResult = await tx.client.query(
+    "SELECT name,channel,value,data FROM app.leads WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3 FOR UPDATE",
+    [leadId,tenantId,workspaceId]
+  );
+  const leadRow = leadRowResult.rows[0];
+  if (!leadRow) throw new Error("TC Lead disappeared before compatibility projection commit");
+  const leadData = leadRow.data && typeof leadRow.data === "object" ? leadRow.data as Record<string,unknown> : {};
+  let leadDto: Record<string,unknown>;
+  if (leadData.legacyProjection) {
+    const current = parseTcLegacyLeadProjection(leadData);
+    leadDto = {
+      ...current,
+      stageId,
+      funnelId,
+      agentId:seed.sourceAgentId,
+      lastActivity:occurredAt,
+      events:[...current.events,leadEvent],
+      ...(input.email ? {email:input.email} : {}),
+      ...(input.telegramChatId ? {telegramChatId:input.telegramChatId} : {}),
+      ...(input.telegramUsername ? {telegramUsername:input.telegramUsername} : {})
+    };
+  } else {
+    if (!input.leadCreated) {
+      throw new Error("Existing TC Lead has no complete versioned projection; backfill is required before compatibility reads");
+    }
+    leadDto = {
+      id:leadId,
+      name:contactName,
+      channel,
+      stageId,
+      funnelId,
+      agentId:seed.sourceAgentId,
+      value:leadRow.value == null ? null : Number(leadRow.value),
+      lastActivity:occurredAt,
+      events:[leadEvent],
+      ...(input.email ? {email:input.email} : {}),
+      ...(input.telegramChatId ? {telegramChatId:input.telegramChatId} : {}),
+      ...(input.telegramUsername ? {telegramUsername:input.telegramUsername} : {})
+    };
+  }
+  const leadProjection = createTcLegacyLeadProjection(leadDto);
+
+  const conversationRowResult = await tx.client.query(
+    "SELECT mode,data FROM app.conversations WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3 FOR UPDATE",
+    [conversationId,tenantId,workspaceId]
+  );
+  const conversationRow = conversationRowResult.rows[0];
+  if (!conversationRow) throw new Error("TC Conversation disappeared before compatibility projection commit");
+  const conversationData = conversationRow.data && typeof conversationRow.data === "object"
+    ? conversationRow.data as Record<string,unknown> : {};
+  let conversationDto: Record<string,unknown>;
+  if (conversationData.legacyProjection) {
+    const current = parseTcLegacyConversationProjection(conversationData);
+    conversationDto = {
+      ...current,
+      agentId:seed.sourceAgentId,
+      lastPreview:messageText,
+      lastTime:occurredAt,
+      unread:(current.unread ?? 0)+1,
+      messages:[...current.messages,messageDto],
+      context:{
+        ...current.context,
+        history:current.context.history ? current.context.history+"\n"+messageText : messageText,
+        files:current.context.files+attachments.length
+      }
+    };
+  } else {
+    if (!input.conversationCreated) {
+      throw new Error("Existing TC Conversation has no complete versioned projection; backfill is required before compatibility reads");
+    }
+    conversationDto = {
+      id:conversationId,
+      contactName,
+      channel,
+      agentId:seed.sourceAgentId,
+      mode:String(conversationRow.mode),
+      status:"Новое",
+      unread:1,
+      lastPreview:messageText,
+      lastTime:occurredAt,
+      messages:[messageDto],
+      context:{
+        who:contactName,
+        channel:channel==="email" ? "Email" : "Telegram",
+        history:messageText,
+        nextStep:agentInstruction,
+        files:attachments.length
+      },
+      externalId:input.externalId,
+      leadId
+    };
+  }
+  const conversationProjection = createTcLegacyConversationProjection(conversationDto);
+
+  await tx.client.query(
+    `UPDATE app.leads
+        SET stage_id=$4,funnel_id=$5,agent_id=$6,
+            data=jsonb_set(data,'{legacyProjection}',$7::jsonb,true),updated_at=now()
+      WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3`,
+    [leadId,tenantId,workspaceId,stageId,funnelId,targetAgentId,JSON.stringify(leadProjection)]
+  );
+  await tx.client.query(
+    `UPDATE app.conversations
+        SET agent_id=$4,data=jsonb_set(data,'{legacyProjection}',$5::jsonb,true),updated_at=now()
+      WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3`,
+    [conversationId,tenantId,workspaceId,targetAgentId,JSON.stringify(conversationProjection)]
+  );
+  await tx.client.query(
+    `INSERT INTO app.lead_events(tenant_id,workspace_id,lead_id,event_code,payload)
+     VALUES($1,$2,$3,'inbound_message',$4::jsonb)`,
+    [tenantId,workspaceId,leadId,JSON.stringify({legacyEvent:leadEvent,conversationId})]
+  );
 }
 
 async function upsertLead(
