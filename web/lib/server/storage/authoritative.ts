@@ -237,8 +237,17 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       try {
         await client.query("BEGIN");
         const pending = await client.query<{ id: string; workspace_id: string; document_key: string; action: string; payload: SearchProjection | null }>(
-          `SELECT id,workspace_id,document_key,action,payload FROM storage_search_outbox
-           WHERE workspace_id=$1 AND processed_at IS NULL ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED`,
+          `SELECT current.id,current.workspace_id,current.document_key,current.action,current.payload
+           FROM storage_search_outbox current
+           WHERE current.workspace_id=$1 AND current.processed_at IS NULL
+             AND NOT EXISTS (
+               SELECT 1 FROM storage_search_outbox earlier
+               WHERE earlier.workspace_id=current.workspace_id
+                 AND earlier.document_key=current.document_key
+                 AND earlier.processed_at IS NULL
+                 AND earlier.id < current.id
+             )
+           ORDER BY current.id LIMIT $2 FOR UPDATE SKIP LOCKED`,
           [workspaceId, safeLimit(limit, 100, 1000)]
         );
         for (const row of pending.rows) {
