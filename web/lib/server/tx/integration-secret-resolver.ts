@@ -137,7 +137,8 @@ export async function resolveIntegrationSecretHandle(
       deny();
     }
     if (binding.tenantId !== input.scope.tenantId || binding.workspaceId !== input.scope.workspaceId ||
-        binding.provider !== input.provider || binding.accountKey !== input.accountKey) {
+        binding.provider !== input.provider || binding.accountKey !== input.accountKey ||
+        !UUID_RE.test(binding.integrationId) || !UUID_RE.test(binding.bindingId)) {
       decisionReason = "scope_or_account_mismatch";
       deny();
     }
@@ -146,7 +147,7 @@ export async function resolveIntegrationSecretHandle(
       decisionReason = "integration_or_binding_inactive";
       deny();
     }
-    if (!binding.secretReferenceId || !Number.isSafeInteger(binding.secretKeyVersion) ||
+    if (!binding.secretReferenceId || !UUID_RE.test(binding.secretReferenceId) || !Number.isSafeInteger(binding.secretKeyVersion) ||
         (binding.secretKeyVersion ?? 0) < 1 || !Number.isSafeInteger(binding.bindingGeneration) ||
         binding.bindingGeneration < 1) {
       decisionReason = "secret_reference_missing_or_invalid";
