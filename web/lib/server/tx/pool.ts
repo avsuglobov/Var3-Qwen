@@ -54,8 +54,8 @@ export async function getTransactionPool(): Promise<TxPool> {
       "to_regclass('app.worker_principals') AS worker_principals_table, " +
       "to_regclass('app.worker_source_cursors') AS worker_cursor_table, " +
       "to_regclass('app.contacts_telegram_chat_id_uk') AS telegram_contact_index, " +
-      "NOT has_function_privilege(session_user, 'app.fn_worker_principal_create(uuid,uuid,uuid,text,text,timestamptz)', 'EXECUTE') AS no_worker_provisioning, " +
-      "NOT has_function_privilege(session_user, 'app.fn_worker_principal_revoke(uuid)', 'EXECUTE') AS no_worker_revocation, " +
+      "NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='app' AND p.proname='fn_worker_principal_create' AND has_function_privilege(session_user,p.oid,'EXECUTE')) AS no_worker_provisioning, " +
+      "NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='app' AND p.proname='fn_worker_principal_revoke' AND has_function_privilege(session_user,p.oid,'EXECUTE')) AS no_worker_revocation, " +
       "to_regprocedure('app.fn_worker_assert_active(uuid,uuid,uuid)') AS worker_assert_fn, " +
       "to_regprocedure('app.fn_worker_poll_scope_allows(uuid,uuid)') AS worker_poll_scope_fn, " +
       "to_regprocedure('app.fn_session_actor_type()') AS actor_type_fn, " +
