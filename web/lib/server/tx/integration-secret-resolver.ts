@@ -94,7 +94,7 @@ function validateScope(scope: VerifiedIntegrationScope): void {
   }
 }
 
-function deny(reason: string): never {
+function deny(): never {
   // Deliberately generic to callers; detailed reason is recorded in the audit event.
   throw new Error("Integration secret resolution denied");
 }
@@ -119,15 +119,16 @@ export async function resolveIntegrationSecretHandle(
   const accountKeyHash = hashAccountKey(input.accountKey);
   let binding: IntegrationBindingDescriptor | null = null;
   let decisionReason = "binding_not_found";
+  let auditAttempted = false;
   try {
     binding = await repository.resolveBinding({
       scope: input.scope, provider: input.provider, accountKey: input.accountKey
     });
-    if (!binding) deny(decisionReason);
+    if (!binding) deny();
     if (binding.tenantId !== input.scope.tenantId || binding.workspaceId !== input.scope.workspaceId ||
         binding.provider !== input.provider || binding.accountKey !== input.accountKey) {
       decisionReason = "scope_or_account_mismatch";
-      deny(decisionReason);
+      deny();
     }
     if (binding.integrationStatus !== "enabled" || binding.bindingStatus !== "enabled" ||
         !binding.catalogActive || !binding.versionActive) {
@@ -151,6 +152,7 @@ export async function resolveIntegrationSecretHandle(
       decisionReason = "stale_or_invalid_handle";
       deny(decisionReason);
     }
+    auditAttempted = true;
     await repository.audit({
       scope: input.scope, provider: input.provider, accountKeyHash,
       bindingId: binding.bindingId, secretReferenceId: binding.secretReferenceId,
@@ -165,7 +167,8 @@ export async function resolveIntegrationSecretHandle(
       audience: handle.audience
     };
   } catch (error) {
-    if (error instanceof Error && error.message === "Integration secret resolution denied") {
+    if (!auditAttempted) {
+      auditAttempted = true;
       await repository.audit({
         scope: input.scope, provider: input.provider, accountKeyHash,
         bindingId: binding?.bindingId ?? null,
