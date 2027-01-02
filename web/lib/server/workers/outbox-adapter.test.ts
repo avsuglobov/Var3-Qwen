@@ -14,7 +14,10 @@ const event: OutboxAdapterEvent = {
 
 describe("Outbox adapter delivery contract", () => {
   it("passes the stable event idempotency key and resolves successful delivery", async () => {
-    const adapter = vi.fn(async (_event: OutboxAdapterEvent, _signal: AbortSignal) => undefined);
+    const adapter = vi.fn(async (receivedEvent: OutboxAdapterEvent, receivedSignal: AbortSignal) => {
+      expect(receivedEvent).toEqual(event);
+      expect(receivedSignal).toBeInstanceOf(AbortSignal);
+    });
     await expect(deliverWithTimeout(adapter, event, undefined, 1_000)).resolves.toBeUndefined();
     expect(adapter).toHaveBeenCalledOnce();
     expect(adapter.mock.calls[0][0].idempotencyKey).toBe(event.id);
@@ -23,7 +26,8 @@ describe("Outbox adapter delivery contract", () => {
 
   it("aborts a timed-out adapter and rejects with a typed timeout", async () => {
     let receivedSignal: AbortSignal | undefined;
-    const adapter = vi.fn((_event: OutboxAdapterEvent, signal: AbortSignal) => {
+    const adapter = vi.fn((receivedEvent: OutboxAdapterEvent, signal: AbortSignal) => {
+      void receivedEvent;
       receivedSignal = signal;
       return new Promise<void>(() => undefined);
     });
