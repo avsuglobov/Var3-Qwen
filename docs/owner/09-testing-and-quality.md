@@ -110,3 +110,13 @@ Global Actions feed целиком не инвентаризировался; п
 | UI-frontend | `5050e45eab03` | [Full UI audit #51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51763294988) | SUCCESS: P1a–P5 и keyboard/dialog/menu/mobile accessibility E2E. Это не закрывает отдельный Workspace unit-test, физическое устройство, screen reader и backend lifecycle contract. |
 
 На W-4 exact HEAD проверено 15 workflow runs: 13 success, 1 failure, 1 skipped. На UI-frontend просмотрено 11 branch runs; последний полный аудит успешен. Глобальный Actions feed: 100 из 19 859 runs — частичная выборка, поэтому он не называется полным реестром.
+
+
+## Exact-HEAD test evidence — 2027-01-02 11:29 UTC+07
+
+- Main parent application baseline `ef17be03`: CI #53157980508 SUCCESS. The subsequent owner-doc commits triggered new CI runs; the latest observed run on intermediate SHA `1a0498c` was pending/in progress and a later run on `4812ddc` was cancelled after another docs push. No PASS is claimed for the final owner-doc HEAD `985ee265` until its own CI result is available.
+- CORE current HEAD `204f1f8`: W-4 #53248390898 queued; previous `c63ece3` W-4 #53248280305 failed.
+- DESIGN current HEAD `c17c9f5`: no exact-HEAD UI audit; latest found audit #53238975163 failed on an older SHA.
+- SECURITY current HEAD `d4e6dd8`: latest workflow batch was on previous SHA `11c84b4` and remained in progress at last observation; exact-HEAD acceptance not confirmed.
+
+Test results must be tied to the exact commit SHA. A green run on a parent commit, an older branch head, a queued workflow or a workflow cancelled by a newer push is not a PASS for the current HEAD.
