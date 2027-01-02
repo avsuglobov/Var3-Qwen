@@ -123,7 +123,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     );
     await admin.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'Synthetic W-3 Tenant A', 'active')", [sourceTenantId]);
     await admin.query(
-      "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, scope_generation_epoch, approved_at, approved_by) VALUES ($1, $2, 'approved', 1, now(), $3)",
+      "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), $3)",
       [sourceWorkspaceId, sourceTenantId, sourceUserId]
     );
     await admin.query(

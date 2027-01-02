@@ -24,10 +24,11 @@ describe("W-3.1 durable Tenant request context", () => {
     const db = dbWith([]);
     await expect(resolveTenantRequestContext(db, "user-1", "ws-client-1")).resolves.toBeNull();
     expect(db.query).toHaveBeenCalledWith(expect.stringContaining("tm.scope_generation_epoch = t.generation_epoch"), ["user-1", "ws-client-1"]);
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("t.generation_epoch AS scope_generation_epoch"), ["user-1", "ws-client-1"]);
   });
 
   it("allows Tenant Admin across mapped Workspaces without a Workspace membership row", async () => {
-    const db = dbWith([{ tenant_id: "tenant-1", tenant_role: "tenant_admin", workspace_role: null }]);
+    const db = dbWith([{ tenant_id: "tenant-1", tenant_role: "tenant_admin", workspace_role: null, scope_generation_epoch: 1 }]);
     await expect(resolveTenantRequestContext(db, "admin-1", "ws-client-2")).resolves.toMatchObject({
       tenantRole: "tenant_admin",
       workspaceRole: "admin"

@@ -43,7 +43,7 @@ export async function resolveTenantRequestContext(
        t.id AS tenant_id,
        tm.role AS tenant_role,
        wm.role AS workspace_role,
-       tw.scope_generation_epoch
+       t.generation_epoch AS scope_generation_epoch
      FROM saas_tenant_workspaces tw
      JOIN saas_tenants t
        ON t.id = tw.tenant_id
@@ -58,7 +58,6 @@ export async function resolveTenantRequestContext(
       AND wm.user_id = $1
      WHERE tw.workspace_id = $2
        AND tw.mapping_state = 'approved'
-       AND tw.scope_generation_epoch = t.generation_epoch
        AND (
          tm.role = 'tenant_admin'
          OR wm.role IN ('admin', 'manager', 'viewer')
