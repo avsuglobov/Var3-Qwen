@@ -991,13 +991,19 @@ async function main() {
     const repAi0 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     check("этап 31: /api/ai/reply без провайдера — 503 «в разработке»", repAi0.status === 503 && (await repAi0.json()).message.includes("в разработке"));
     fs.mkdirSync(path.join(process.cwd(), ".data"), { recursive: true });
-    fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({ version: 1, credentials: {}, ai: { provider: "openai", baseUrl: "http://127.0.0.1:9/v1", apiKey: "test-key-1234567890", model: "test-model" } }), { mode: 0o600 });
+    const secretsPath = path.join(process.cwd(), ".data", "secrets.json");
+    const secretsBeforeAi = fs.readFileSync(secretsPath, "utf8");
+    const secretsWithAi = JSON.parse(secretsBeforeAi);
+    secretsWithAi.ai = { provider: "openai", baseUrl: "http://127.0.0.1:9/v1", apiKey: "test-key-1234567890", model: "test-model" };
+    fs.writeFileSync(secretsPath, JSON.stringify(secretsWithAi), { mode: 0o600 });
     const stAi1 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
     check("этап 16: статус с провайдером — configured true, ключ уходит только маской", stAi1.configured === true && stAi1.provider === "openai" && stAi1.apiKeyMask === "••••7890" && !JSON.stringify(stAi1).includes("test-key"));
     const repFail = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     const repFailBody = await repFail.json();
     check("этап 16: недоступный LLM — 503 unavailable с честной причиной, демо-подмены нет", repFail.status === 503 && repFailBody.code === "unavailable" && /недоступен/.test(repFailBody.message));
-    fs.rmSync(path.join(process.cwd(), ".data", "secrets.json"), { force: true }); // возврат к открытому режиму для остальных наборов
+    // Restore the exact pre-AI secrets fixture: the billing block was created above and
+    // must survive this provider test because the public payment page reads it server-side.
+    fs.writeFileSync(secretsPath, secretsBeforeAi, { mode: 0o600 }); // auth remains absent: open mode for remaining legacy scenarios
     const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
 
