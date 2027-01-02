@@ -256,3 +256,29 @@ No production/staging DDL, real crosswalk rows, TAC secrets, service-principal
 provisioning, external adapter activation, production worker enablement or
 replay operation occurred. Transaction Core runtime remains fail-closed.
 PR #180 remains open/unmerged.
+
+
+## 16. Exact-HEAD acceptance and staging bundle verification — 2027-01-02
+
+**Status: EXACT-HEAD ACCEPTANCE PASS.** SECURITY branch and PR #180 head were re-read from GitHub; both point to `d00b6f8b290ef5f79444260fc71179f85fdcd81c`. PR #180 remains open and unmerged.
+
+The following workflow runs are associated with that exact commit SHA, completed successfully, and their job logs contain the checked-out SHA:
+
+- CI [#53264523886](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523886) — SUCCESS. Includes quality/typecheck/lint/full Vitest/eval dry-run/production build, security E2E, isolated PostgreSQL suites, and F-001 TXCORE cluster isolation jobs on PG16 and PG17. Both PG jobs applied TC-W4-003/004 after OX extension and ran TXCORE integration.
+- W-4 TC/TX PostgreSQL acceptance [#53264523852](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523852) — SUCCESS (PG17 job); includes tenant lifecycle, W-4.11..W-4.17 schema, AI credit, commercial runtime, TXCORE migrations, TC-W4-003/004, TAC, TX-1/TX-2, RLS and W-3 bridge acceptance.
+- W-3.1 live PostgreSQL integration [#53264523909](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523909) — SUCCESS.
+- TXCORE security drift-check [#53264523864](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523864) — SUCCESS.
+- UI W-4 static acceptance [#53264523890](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523890) — SUCCESS.
+- Full UI audit [#53264523931](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523931) — SUCCESS; full phases P1a/P1b/P2/P3/P4/P5 and keyboard/accessibility regressions completed. Optional quick-mode steps were skipped by workflow design; full mode succeeded.
+- Staging bundle [#53264523914](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523914) — SUCCESS.
+- Deployment preflight [#53264523963](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523963) — SUCCESS.
+
+The CI PG16 and PG17 job logs, W-4 job log, quality job log and UI audit job log were independently inspected; each contains the exact SECURITY checkout SHA above. No stale ancestor result is used for this acceptance claim.
+
+### Staging readiness boundary
+
+The deployment bundle and static/preflight validation are ready. The disposable staging databases have **not** been started on a VPS; no VPS exists yet. No production/staging database DDL, real W-3/TC crosswalk rows, TAC secrets, worker/webhook principals, deployment grants, external adapters, production worker activation or dead-letter replay have been provisioned or executed. This report does not authorize or claim operational deployment.
+
+### Next step
+
+Proceed with a controlled staging-host bring-up only after the owner supplies/provisions the VPS and a secret-manager destination, then run the documented PG16/PG17 staging bundle using newly generated environment secrets. Keep PR #180 open/unmerged and all production activation gates disabled.
