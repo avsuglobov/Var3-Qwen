@@ -749,7 +749,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       pool: app, context: workerContext, keyId: KEY_ID,
       workerId: "worker-adapter-timeout", deliveryTimeoutMs: 100,
       deliver: async (event, signal) => {
-        void event;
+        expect(event.id).toBe(eventId);
         adapterSignal = signal;
         return new Promise<void>(() => undefined);
       }
