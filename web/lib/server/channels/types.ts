@@ -8,6 +8,8 @@
 export interface ChannelAttachment {
   filename: string;
   contentType: string | null;
+  /** Provider-declared size when bytes are intentionally not downloaded (e.g. over-limit Telegram media). */
+  size?: number;
   bytes: Buffer;
 }
 
