@@ -1370,9 +1370,11 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     const issuedVaultHandles: Array<Record<string,unknown>> = [];
     const syntheticVault = {
       async issueHandle(input: {
+        sourceWorkspaceId:string;assertCurrent:()=>Promise<void>;
         secretReferenceId:string;tenantId:string;workspaceId:string;bindingId:string;
         bindingGeneration:number;keyVersion:number;provider:"imap"|"telegram";audience:string;
       }) {
+        await input.assertCurrent();
         issuedVaultHandles.push(input);
         return {
           value:"opaque-synthetic-vault-handle",
@@ -1394,7 +1396,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       });
       expect(issuedVaultHandles).toHaveLength(1);
       expect(issuedVaultHandles[0]).toMatchObject({
-        secretReferenceId:refA2,tenantId,workspaceId,bindingId:bindingA,
+        sourceWorkspaceId:workspaceId,secretReferenceId:refA2,tenantId,workspaceId,bindingId:bindingA,
         bindingGeneration:2,keyVersion:2,provider:"imap",audience:"imap-worker"
       });
     } finally {
