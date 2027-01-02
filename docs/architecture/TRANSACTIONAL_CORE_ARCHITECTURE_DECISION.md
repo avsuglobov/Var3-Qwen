@@ -322,3 +322,12 @@ Consequently, neither the existing Telegram webhook nor the generic legacy outbo
 7. Complete legacy-to-TC projection/backfill parity and verify message ordering and attachment/blob handling before routing production traffic.
 
 **Release status:** Communications provider delivery remains incomplete. Keep all related feature flags OFF and the implementation PR in Draft until every applicable gate above is implemented, tested, and reviewed. No production enablement is implied by the presence of outbox commands.
+
+
+### 12.4 Existing integration schema is groundwork, not a delivery runtime
+
+A source inspection of `infra/txcore/migrations/TC-0106-schema-E-integrations.sql` confirms that the physical design already contains `app.integration_catalog`, `app.integration_versions`, `app.tenant_integrations`, and `app.secret_references`. The latter stores a provider plus an external secret reference and key version; the DDL explicitly keeps plaintext credentials out of business tables. `tenant_integrations` has enabled/disabled/revoked lifecycle states and an optional Workspace association.
+
+This means the release gate above is **not** a request to invent a parallel integration-account table or to start from an empty logical model. The existing TC-0106 schema is the canonical design starting point. However, the inspected artifact is a migration/design file, not proof that the `app.*` schema is deployed to the web runtime or that a runtime credential resolver, provider-specific authorization contract, integration lifecycle service, or communications delivery adapter exists. The schema's current uniqueness and ownership shape also needs an explicit decision for Workspace-scoped provider accounts before a worker can safely select an account for a conversation.
+
+The W-3.1 runtime findings document separately warns that the web runtime must not target `app.*` merely because reference migrations exist. Therefore the next implementation must first prove the operational migration/runtime boundary and implement the resolver against the approved deployed contract; it must not read legacy secrets or accept caller-supplied tenant/workspace/secret references as a substitute.
