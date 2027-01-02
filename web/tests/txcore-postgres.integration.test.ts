@@ -1751,6 +1751,41 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     );
     expect(webhookAudit.rows).toEqual([{ actor_type: "webhook" }]);
 
+    const blobPolicyClient = await app.connect();
+    try {
+      await blobPolicyClient.query("BEGIN");
+      const blobAssertion = issueWorkerTacAssertion(inboundWorkerContext,WORKER_KEY_ID);
+      await blobPolicyClient.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [blobAssertion.keyId,blobAssertion.nonce,blobAssertion.until,blobAssertion.actorId,
+         blobAssertion.tenantId,blobAssertion.workspaceId,blobAssertion.scope,blobAssertion.signature]
+      );
+      await blobPolicyClient.query(
+        "SELECT app.fn_worker_assert_active($1,$2,$3)",
+        [inboundWorkerContext.actorId,tenantId,workspaceId]
+      );
+      const visibleBlobs = await blobPolicyClient.query(
+        "SELECT count(*)::int AS count FROM app.blobs WHERE tenant_id=$1 AND workspace_id=$2",
+        [tenantId,workspaceId]
+      );
+      expect(visibleBlobs.rows[0].count).toBe(2);
+      const siblingBlobs = await blobPolicyClient.query(
+        "SELECT count(*)::int AS count FROM app.blobs WHERE tenant_id=$1 AND workspace_id=$2",
+        [tenantId,otherWorkspaceId]
+      );
+      expect(siblingBlobs.rows[0].count).toBe(0);
+      await expect(blobPolicyClient.query(
+        "INSERT INTO app.blobs (tenant_id,workspace_id,sha256,size_bytes,storage,content) VALUES ($1,$2,$3,1,'db_bytea',$4)",
+        [tenantId,otherWorkspaceId,Buffer.alloc(32,7),Buffer.from("x")]
+      )).rejects.toThrow(/row-level security/i);
+      await blobPolicyClient.query("ROLLBACK");
+    } catch (error) {
+      await blobPolicyClient.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      blobPolicyClient.release();
+    }
+
     const tcRead = await readInboundWorkspaceWithPool(app, inboundWorkerContext, WORKER_KEY_ID, 100);
     expect(tcRead.emails).toHaveLength(2);
     expect(tcRead.telegram).toHaveLength(3);
