@@ -123,6 +123,14 @@ describe("TC integration secret resolver fail-closed policy", () => {
     expect(repo.resolveBinding).not.toHaveBeenCalled();
   });
 
+  it("audits vault resolution failure and denies the request", async () => {
+    const repo = repository({ issueHandle: vi.fn(async () => { throw new Error("vault unavailable"); }) });
+    await expect(resolveIntegrationSecretHandle(repo, {
+      scope, provider: "imap", accountKey: "sales-primary", audience: "imap-worker"
+    })).rejects.toThrow("vault unavailable");
+    expect(repo.audit).toHaveBeenCalledWith(expect.objectContaining({ decision: "denied", reason: "binding_not_found" }));
+  });
+
   it("fails closed if the audit write fails", async () => {
     const repo = repository({ audit: vi.fn(async () => { throw new Error("audit unavailable"); }) });
     await expect(resolveIntegrationSecretHandle(repo, {
