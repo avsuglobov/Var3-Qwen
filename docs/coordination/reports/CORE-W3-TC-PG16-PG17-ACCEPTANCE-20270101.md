@@ -101,3 +101,10 @@ TC-0106 already defines `app.tenant_integrations`, `app.secret_references`, and 
 Also, `secret_references.external_ref` is an opaque pointer into the external secrets subsystem, not credential material; it must never be treated as an IMAP password or Telegram bot token. `integration_cursors` is keyed by integration and cursor kind, so account-specific cursor kinds need deterministic namespacing.
 
 The next safe implementation gate is therefore a documented provider-account-to-TC-integration binding contract and a read/authorization path under a dedicated worker/webhook TAC context, plus tests for disabled/revoked integrations, wrong Workspace, missing secret reference, duplicate account mapping, and account-specific cursor namespaces. No credentials, account IDs from public request authority, or customer data may be copied into TC config. No consumer cutover yet.
+
+
+## CI result — strict compatibility helpers (2027-01-02)
+
+Exact HEAD `11722f3a15c817a45a1d6e93860e8d324997efc1`: W-4 workflow [#53231090130](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231090130) completed **SUCCESS** on PG16 and PG17. The new strict TC inbound compatibility mapping test step passed on both versions, alongside the full existing W-4 matrix.
+
+A further exact-HEAD integration test change is now on CORE commit `0d9b77b782296a5dfc01ee1b02ff7d8c74944ce6`: the PostgreSQL integration fixture now sends actual Telegram `chatType` values for worker and webhook deliveries and asserts that the TC read adapter returns `private` and `group` respectively. Its W-4 workflow [#53231429051](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231429051) is **IN PROGRESS** at this update; no result is claimed yet.
