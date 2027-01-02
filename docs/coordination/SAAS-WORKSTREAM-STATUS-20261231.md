@@ -824,3 +824,14 @@ Scope remains test-only: no real crosswalk data, production DDL, key/secret
 provisioning, service-principal provisioning, API route cutover, external
 adapters, production worker or replay. Runtime stays disabled; PR #180 remains
 open/unmerged.
+
+
+---
+
+# Repository-wide live branch refresh — 2027-01-02 14:15 UTC+07
+
+The complete ten-branch inventory and evidence are recorded in [REPOSITORY-BRANCH-STATUS-20270102.md](reports/REPOSITORY-BRANCH-STATUS-20270102.md). That report supersedes earlier live status tables above where branch HEADs or workflow results differ.
+
+Key deltas: main `d731f1c` CI #53249467893 PASS; CORE regression branch HEAD `4ab931f` has W-4 PASS #53263059896 only on ancestor SHA `1afedb3`, so exact HEAD remains unverified; new CORE P0-E branch HEAD `04688b4` has PG17 PITR/restore PASS #53264560911 while PG16 and other safety checks remain queued, and older authoritative-storage run #53264555714 has PG17 Typecheck failure; DESIGN HEAD `335905d` UI audit #53260591517 failed browser regressions on PG16/PG17; active SECURITY HEAD `d00b6f8` has staging/preflight/drift/W-3.1 PG17 passes but CI/W-4/UI checks are still queued or running; OPS/AI PLATFORM/COMMERCIAL and stale SECURITY branch remain at shared baseline `bcc0b1d` without task-specific commits/runs. PR #180 remains open/unmerged. See report for every branch SHA and next action.
+
+SaaS launch and customer-data admission remain NO-GO. No merge or production action was taken.
