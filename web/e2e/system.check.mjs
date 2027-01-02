@@ -1115,19 +1115,22 @@ async function main() {
     // R4B: публичная ссылка/claim — по токену счёта (внутренний id на /pay больше не работает)
     const invPayToken = await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json()).then((d) => d.items[0].payToken));
     await page.locator("[data-testid=billing-qr-close]").click();
-    // В disposable UI-аудите используется default Workspace без одобренной Tenant→Workspace mapping.
-    // RLS/control-plane contract требует fail-closed: публичный токен не открывает счёт и не меняет статус.
+    // Счёт создаётся в workspace28, который выше получен через GET /api/saas/workspaces
+    // после проверки approved Tenant mapping. Поэтому публичная ссылка должна открывать
+    // реквизиты, а claim — менять sent → claimed; отдельные security-тесты проверяют fail-closed
+    // для токенов без одобренного mapping.
     const payRes = await fetch(BASE + `/pay/${invPayToken}`);
     const payHtml = await payRes.text();
-    check("этап 31: /pay/<token> без одобренной Tenant mapping — единое состояние «Счёт не найден», без суммы/назначения/реквизитов", payRes.status === 200 && payHtml.includes("Счёт не найден") && !payHtml.includes('data-testid="pay-amount"') && !payHtml.includes("Абонентская плата за ноябрь (e2e)") && !payHtml.includes("4242 4242 4242 4242"), JSON.stringify({ status: payRes.status, foundMessage: payHtml.includes("Счёт не найден"), amountLeaked: payHtml.includes('data-testid="pay-amount"'), purposeLeaked: payHtml.includes("Абонентская плата за ноябрь (e2e)"), cardLeaked: payHtml.includes("4242 4242 4242 4242") }));
+    check("этап 31: /pay/<token> в одобренном Tenant Workspace показывает сумму, назначение и реквизиты", payRes.status === 200 && payHtml.includes('data-testid="pay-amount"') && payHtml.includes("Абонентская плата за ноябрь (e2e)") && payHtml.includes("4242 4242 4242 4242") && !payHtml.includes("secrets.json"), JSON.stringify({ status: payRes.status, amountVisible: payHtml.includes('data-testid="pay-amount"'), purposeVisible: payHtml.includes("Абонентская плата за ноябрь (e2e)"), cardVisible: payHtml.includes("4242 4242 4242 4242"), secretsPathLeaked: payHtml.includes("secrets.json") }));
     const claimRes = await fetch(BASE + "/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invPayToken }) });
     const claimBody = await claimRes.json();
-    check("этап 31: публичный claim без одобренной Tenant mapping — 404, статус не раскрывается и не меняется", claimRes.status === 404 && claimBody.error === "not_found", JSON.stringify({ status: claimRes.status, body: claimBody }));
+    check("этап 31: публичный claim в одобренном Tenant Workspace переводит sent → claimed без входа", claimRes.status === 200 && claimBody.status === "claimed", JSON.stringify({ status: claimRes.status, body: claimBody }));
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-data]").click(); // после reload активная вкладка сбрасывается на «Профиль»
     await page.waitForSelector("[data-testid=billing-invoice]", { timeout: 8000 });
     const invStatus1 = await page.locator("[data-testid=billing-invoice-status]").first().innerText();
-    check("этап 31: без одобренной Tenant mapping счёт остаётся «Ожидает оплаты», кнопка подтверждения недоступна", /ожидает/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 0, JSON.stringify({ status: invStatus1, confirmButtons: await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count() }));
+    const confirmButtons = await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count();
+    check("этап 31: после публичного claim счёт имеет статус «Клиент отметил оплату», владельцу доступно подтверждение", invStatus1 === "Клиент отметил оплату" && confirmButtons === 1, JSON.stringify({ status: invStatus1, confirmButtons }));
 
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);
