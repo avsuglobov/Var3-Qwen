@@ -1369,7 +1369,11 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
          pg_get_userbyid(p.proowner) AS append_owner,
          p.proconfig AS append_config,
          has_table_privilege('aiws_app','app.w3_tc_identity_audit','INSERT') AS app_can_insert,
-         has_table_privilege('aiws_rls_helper','app.w3_tc_identity_audit','INSERT') AS helper_can_insert,
+         has_table_privilege('aiws_audit_writer','app.w3_tc_identity_audit','INSERT') AS writer_can_insert,
+         has_function_privilege('aiws_rls_helper','app.fn_w3_tc_identity_audit_append(uuid,jsonb)','EXECUTE') AS helper_can_execute,
+         has_function_privilege('aiws_app','app.fn_w3_tc_identity_audit_append(uuid,jsonb)','EXECUTE') AS app_can_execute,
+         (SELECT rolcanlogin FROM pg_roles WHERE rolname='aiws_audit_writer') AS writer_can_login,
+         (SELECT rolbypassrls FROM pg_roles WHERE rolname='aiws_audit_writer') AS writer_bypass_rls,
          (SELECT gp.prosecdef FROM pg_proc gp WHERE gp.oid='app.fn_guard_w3_tc_user_mapping()'::regprocedure) AS guard_security_definer,
          (SELECT pg_get_userbyid(gp.proowner) FROM pg_proc gp WHERE gp.oid='app.fn_guard_w3_tc_user_mapping()'::regprocedure) AS guard_owner
        FROM pg_class c
@@ -1381,9 +1385,13 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       rls_enabled: true,
       rls_forced: true,
       append_security_definer: true,
-      append_owner: "aiws_rls_helper",
+      append_owner: "aiws_audit_writer",
       app_can_insert: false,
-      helper_can_insert: true,
+      writer_can_insert: true,
+      helper_can_execute: true,
+      app_can_execute: false,
+      writer_can_login: false,
+      writer_bypass_rls: false,
       guard_security_definer: true,
       guard_owner: "aiws_rls_helper"
     });
@@ -1402,15 +1410,20 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(metadata.rows[0].append_config).toContain("search_path=app, pg_temp");
 
     // A missing append privilege must abort the mapping state change atomically.
-    await admin.query("REVOKE INSERT ON app.w3_tc_identity_audit FROM aiws_rls_helper");
+    await admin.query("REVOKE INSERT ON app.w3_tc_identity_audit FROM aiws_audit_writer");
     const revokedPrivilege = await admin.query(
-      "SELECT has_table_privilege('aiws_rls_helper','app.w3_tc_identity_audit','INSERT') AS helper_can_insert"
+      "SELECT has_table_privilege('aiws_audit_writer','app.w3_tc_identity_audit','INSERT') AS writer_can_insert"
     );
-    expect(revokedPrivilege.rows[0].helper_can_insert).toBe(false);
+    expect(revokedPrivilege.rows[0].writer_can_insert).toBe(false);
     const denied = await admin.connect();
     try {
       await denied.query("BEGIN");
       await denied.query("SET LOCAL ROLE aiws_migrator");
+      const visibleMapping = await denied.query(
+        "SELECT mapping_id FROM app.w3_tc_user_mappings WHERE mapping_id=$1",
+        [mappingId]
+      );
+      expect(visibleMapping.rows).toHaveLength(1);
       await expect(denied.query(
         `UPDATE app.w3_tc_user_mappings
             SET mapping_state='revoked', mapping_generation=mapping_generation+1,
@@ -1423,7 +1436,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     } finally {
       await denied.query("ROLLBACK").catch(() => undefined);
       denied.release();
-      await admin.query("GRANT INSERT ON app.w3_tc_identity_audit TO aiws_rls_helper");
+      await admin.query("GRANT INSERT ON app.w3_tc_identity_audit TO aiws_audit_writer");
     }
     const unchanged = await admin.query(
       "SELECT mapping_state,mapping_generation FROM app.w3_tc_user_mappings WHERE mapping_id=$1",

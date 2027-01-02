@@ -130,10 +130,8 @@ ALTER TABLE app.w3_tc_user_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_user_mappings FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_user_mappings OWNER TO aiws_migrator;
 REVOKE ALL ON app.w3_tc_user_mappings FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
-CREATE POLICY w3_tc_user_mappings_migrator_read ON app.w3_tc_user_mappings
-  FOR SELECT TO aiws_migrator USING (true);
-CREATE POLICY w3_tc_user_mappings_migrator_update ON app.w3_tc_user_mappings
-  FOR UPDATE TO aiws_migrator USING (true) WITH CHECK (true);
+CREATE POLICY w3_tc_user_mappings_migrator_lifecycle ON app.w3_tc_user_mappings
+  FOR ALL TO aiws_migrator USING (true) WITH CHECK (true);
 GRANT SELECT ON app.w3_tc_user_mappings TO aiws_rls_helper;
 
 -- User identity mappings are global, while app.audit_events requires a
@@ -152,10 +150,29 @@ CREATE TABLE app.w3_tc_identity_audit (
 ALTER TABLE app.w3_tc_identity_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit OWNER TO aiws_migrator;
-REVOKE ALL ON app.w3_tc_identity_audit FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper;
-GRANT INSERT ON app.w3_tc_identity_audit TO aiws_rls_helper;
+DO $w4_audit_role$
+BEGIN
+  CREATE ROLE aiws_audit_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+EXCEPTION WHEN duplicate_object THEN
+  NULL;
+END;
+$w4_audit_role$;
+ALTER ROLE aiws_audit_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+REVOKE aiws_audit_writer FROM aiws_app, aiws_operator, aiws_readonly, aiws_migrator, aiws_rls_helper;
+REVOKE ALL ON app.w3_tc_identity_audit FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper, aiws_audit_writer;
+GRANT USAGE ON SCHEMA app TO aiws_audit_writer;
+GRANT INSERT ON app.w3_tc_identity_audit TO aiws_audit_writer;
+CREATE POLICY w3_tc_identity_audit_append_writer
+  ON app.w3_tc_identity_audit FOR INSERT TO aiws_audit_writer
+  WITH CHECK (
+    actor_type = 'system' AND actor_id IS NULL
+    AND action = 'w3_tc_user_mapping.revoked'
+    AND entity_type = 'w3_tc_user_mapping'
+    AND entity_id IS NOT NULL
+    AND jsonb_typeof(payload) = 'object'
+  );
 REVOKE UPDATE, DELETE ON app.w3_tc_identity_audit
-  FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper;
+  FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper, aiws_audit_writer;
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_append(
   p_entity_id uuid, p_payload jsonb
 )
@@ -175,13 +192,14 @@ BEGIN
   VALUES ('system',NULL,'w3_tc_user_mapping.revoked','w3_tc_user_mapping',p_entity_id,p_payload);
 END;
 $w3_identity_audit$;
-ALTER FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb) OWNER TO aiws_rls_helper;
+ALTER FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb) OWNER TO aiws_audit_writer;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb)
-  FROM PUBLIC, aiws_app, aiws_migrator, aiws_readonly, aiws_operator;
+  FROM PUBLIC, aiws_app, aiws_migrator, aiws_readonly, aiws_operator, aiws_rls_helper;
+GRANT EXECUTE ON FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb) TO aiws_rls_helper;
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_insert_guard()
 RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
 BEGIN
-  IF current_user <> 'aiws_rls_helper' THEN
+  IF current_user <> 'aiws_audit_writer' THEN
     RAISE EXCEPTION 'identity audit inserts must use the audited append function' USING ERRCODE='42501';
   END IF;
   RETURN NEW;
@@ -223,7 +241,7 @@ BEGIN
     RAISE EXCEPTION 'approval evidence is required' USING ERRCODE = '23514';
   END IF;
   IF NEW.mapping_state='revoked' THEN
-    IF NOT has_table_privilege('aiws_rls_helper', 'app.w3_tc_identity_audit', 'INSERT') THEN
+    IF NOT has_table_privilege('aiws_audit_writer', 'app.w3_tc_identity_audit', 'INSERT') THEN
       RAISE EXCEPTION 'identity revocation requires the SECURITY DEFINER audit capability'
         USING ERRCODE = '42501';
     END IF;
