@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { claimCommunicationsOutboxCommand } from "@/lib/server/tx/commands/outbox";
+import { claimCommunicationsOutboxCommand, acknowledgeCommunicationsOutboxCommand, failCommunicationsOutboxCommand } from "@/lib/server/tx/commands/outbox";
 import type { WorkerTransactionContext } from "@/lib/server/tx/context";
 import type { TxHandle } from "@/lib/server/tx/tm";
 
@@ -48,5 +48,59 @@ describe("Transaction Core communications outbox claims", () => {
     expect(() => claimCommunicationsOutboxCommand(
       context,"tac-202701-test-2001","outbox-claim-test-3","worker node",10
     )).toThrow("Invalid outbox worker identity");
+  });
+});
+
+
+describe("Transaction Core communications outbox lease completion", () => {
+  const eventId = "55555555-5555-4555-8555-555555555555";
+  const token = "77777777-7777-4777-8777-777777777777";
+
+  function txReturning(rows: Array<Record<string, unknown>>) {
+    const query = vi.fn(async () => ({ rows, rowCount: rows.length }));
+    return { tx: {
+      client: { query, release: vi.fn() },
+      operationId: "88888888-8888-4888-8888-888888888888",
+      audit: vi.fn(), outbox: vi.fn()
+    } as unknown as TxHandle, query, audit: vi.fn() };
+  }
+
+  it("acknowledges only the currently owned claim token", async () => {
+    const {tx,query} = txReturning([{id:eventId}]);
+    const spec = acknowledgeCommunicationsOutboxCommand(
+      context,"tac-202701-test-2001","outbox-ack-1",eventId,token
+    );
+    await expect(spec.execute(tx)).resolves.toEqual({delivered:true});
+    expect(query.mock.calls[0][0]).toContain("status='delivering' AND claim_token=$4");
+    expect(query.mock.calls[0][0]).toContain("status='delivered'");
+  });
+
+  it("rejects stale acknowledgements when the lease token no longer matches", async () => {
+    const {tx} = txReturning([]);
+    const spec = acknowledgeCommunicationsOutboxCommand(
+      context,"tac-202701-test-2001","outbox-ack-stale",eventId,token
+    );
+    await expect(spec.execute(tx)).rejects.toThrow("lease was lost or superseded");
+  });
+
+  it("schedules bounded exponential retry and rejects stale failure reports", async () => {
+    const {tx,query} = txReturning([{status:"failed"}]);
+    const spec = failCommunicationsOutboxCommand(
+      context,"tac-202701-test-2001","outbox-fail-1",eventId,token,"PROVIDER_TIMEOUT"
+    );
+    await expect(spec.execute(tx)).resolves.toEqual({status:"failed"});
+    expect(query.mock.calls[0][0]).toContain("make_interval");
+    expect(query.mock.calls[0][0]).toContain("attempts >= max_attempts");
+    expect(query.mock.calls[0][4]).toEqual(expect.arrayContaining([eventId,context.tenantId,context.workspaceId,token,"PROVIDER_TIMEOUT"]));
+    const {tx:stale} = txReturning([]);
+    await expect(failCommunicationsOutboxCommand(
+      context,"tac-202701-test-2001","outbox-fail-stale",eventId,token,"PROVIDER_TIMEOUT"
+    ).execute(stale)).rejects.toThrow("lease was lost or superseded");
+  });
+
+  it("rejects raw or unbounded provider error text", () => {
+    expect(() => failCommunicationsOutboxCommand(
+      context,"tac-202701-test-2001","outbox-fail-invalid",eventId,token,"timeout: secret=abc"
+    )).toThrow("bounded non-secret identifier");
   });
 });
