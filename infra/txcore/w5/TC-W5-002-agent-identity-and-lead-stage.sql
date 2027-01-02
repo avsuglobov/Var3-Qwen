@@ -154,3 +154,50 @@ END $$;
 ALTER FUNCTION app.fn_w3_tc_agent_resolve(uuid,text,bigint,text) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_agent_resolve(uuid,text,bigint,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_w3_tc_agent_resolve(uuid,text,bigint,text) TO aiws_app;
+
+
+-- Worker/webhook inbound Lead events are appended through a narrow helper-owned
+-- function. Do not broaden the generic aiws_app lead_events INSERT RLS policy.
+GRANT SELECT ON app.leads TO aiws_rls_helper;
+GRANT INSERT ON app.lead_events TO aiws_rls_helper;
+
+CREATE OR REPLACE FUNCTION app.fn_append_inbound_lead_event(
+  p_lead_id uuid,
+  p_event_code text,
+  p_payload jsonb,
+  p_occurred_at timestamptz
+)
+RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=app,pg_temp
+AS $$
+DECLARE v_actor uuid; v_tenant uuid; v_workspace uuid; v_event_id uuid;
+BEGIN
+  IF NOT pg_has_role(session_user,'aiws_app','member') THEN
+    RAISE EXCEPTION 'inbound Lead event append requires runtime app role' USING ERRCODE='42501';
+  END IF;
+  SELECT s.actor_id,s.tenant_id,s.workspace_id
+    INTO v_actor,v_tenant,v_workspace
+    FROM app.fn_session_context() s
+   WHERE s.scope='workspace';
+  IF v_actor IS NULL OR v_tenant IS NULL OR v_workspace IS NULL
+     OR app.fn_session_actor_type() NOT IN ('worker','webhook') THEN
+    RAISE EXCEPTION 'inbound Lead event append requires a live service TAC' USING ERRCODE='42501';
+  END IF;
+  PERFORM app.fn_worker_assert_active(v_actor,v_tenant,v_workspace);
+  IF p_event_code<>'inbound_message' OR p_payload IS NULL
+     OR pg_column_size(p_payload)>16384 OR p_occurred_at IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM app.leads l
+        WHERE l.id=p_lead_id AND l.tenant_id=v_tenant AND l.workspace_id=v_workspace
+     ) THEN
+    RAISE EXCEPTION 'inbound Lead event scope or payload is invalid' USING ERRCODE='42501';
+  END IF;
+  INSERT INTO app.lead_events(tenant_id,workspace_id,lead_id,event_code,payload,occurred_at)
+  VALUES(v_tenant,v_workspace,p_lead_id,p_event_code,p_payload,p_occurred_at)
+  RETURNING id INTO v_event_id;
+  RETURN v_event_id;
+END $$;
+ALTER FUNCTION app.fn_append_inbound_lead_event(uuid,text,jsonb,timestamptz) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_append_inbound_lead_event(uuid,text,jsonb,timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_append_inbound_lead_event(uuid,text,jsonb,timestamptz) TO aiws_app;
