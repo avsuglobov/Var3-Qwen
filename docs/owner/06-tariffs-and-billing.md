@@ -420,3 +420,8 @@ AI-операция должна укладываться во все приме
 **Граница:** это не production migration/worker, не live billing и не AI usage reserve/settle integration. Синтетическая mapping fixture не заменяет утверждённую commercial Tenant → TC Tenant карту. Нет provider activation, route cutover, shared/staging/production DDL или real payment.
 
 Исторический run [#51797582920](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51797582920) на SHA `19a1ff0` завершился failure до запуска тестов: SQL syntax error near `OR` в `001_commercial_outbox.sql:307`, PG16 и PG17, 0 tests. После исправления SQL syntax текущий run [#51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673) на HEAD `a4c9abb` снова завершился failure: 7/7 tests ERROR в обеих версиях из-за неоднозначного `aggregate_sequence` внутри `transition_subscription` (PL/pgSQL variable конфликтует с колонкой). Нужна квалификация поля и повторная PG16/PG17 acceptance.
+
+
+## Commercial workstream status — 2027-01-02
+
+The assigned `commercial/SAAS-COMMERCIAL-20261231` branch remains at shared baseline `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab`; no branch-specific implementation commit or task CI is evidenced. Existing W-4 subscription/entitlement/AI-credit contracts in the repository must not be conflated with a completed SaaS commercial lifecycle or live billing. Tariff numerical limits, prices, grace/overage policy and payment activation remain owner decisions; real payments, receipts, refunds and marketplace remain disabled. SaaS platform billing must remain distinct from customer-to-customer YooKassa flows.
