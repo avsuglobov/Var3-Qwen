@@ -663,7 +663,7 @@ Implementation has not begun; dead rows remain terminal.
 ## SECURITY OX-0004 audited dead-letter replay — 2027-01-02
 
 Branch `security/ASYNC-TENANT-ISOLATION-20270101`, latest checked HEAD
-`6a29e4027b37214b789fc4f6384588670124935a`; PR #180 remains open/unmerged.
+`87e79a8508c61dd5aa9b8198609b6c3021694e62`; PR #180 remains open/unmerged.
 
 Implementation is committed: additive OX-0004 migration, bounded three-generation
 replay, immutable forced-RLS audit, dedicated replay-admin role and SECURITY
@@ -671,8 +671,11 @@ DEFINER API, session_user-based operator attribution, replay CLI, exact four-ent
 worker readiness manifests, and initial PG acceptance cases for idempotency,
 concurrency, ceiling, cross-Tenant/non-dead rejection and DML denial.
 
-**Status: ACCEPTANCE PENDING.** Intermediate Actions runs were cancelled by
-subsequent commits; no OX-0004 PG16/PG17 or full-CI PASS is claimed. Verify
+**Status: ACCEPTANCE PENDING.** Current exact-HEAD CI [#53237018038], W-4 TC/TX
+[#53237018089], W-3.1 [#53237018257], UI audit [#53237018051], UI W-4
+[#53237018083] and drift-check [#53237018081] are queued/pending; no OX-0004
+PG16/PG17 or full-CI PASS is claimed. The required CI syntax validation now
+includes the new replay CLI. Verify
 migration checksum, re-run/no-op, runtime readiness and live replay behavior on
 the exact latest HEAD before acceptance. No production/staging DDL, admin
 principal provisioning, event replay or worker activation. Detailed evidence:
