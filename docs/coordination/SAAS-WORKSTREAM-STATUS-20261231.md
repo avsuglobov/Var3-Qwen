@@ -835,3 +835,20 @@ The complete ten-branch inventory and evidence are recorded in [REPOSITORY-BRANC
 Key deltas: main `d731f1c` CI #53249467893 PASS; CORE regression branch HEAD `4ab931f` has W-4 PASS #53263059896 only on ancestor SHA `1afedb3`, so exact HEAD remains unverified; new CORE P0-E branch HEAD `04688b4` has PG17 PITR/restore PASS #53264560911 while PG16 and other safety checks remain queued, and older authoritative-storage run #53264555714 has PG17 Typecheck failure; DESIGN HEAD `335905d` UI audit #53260591517 failed browser regressions on PG16/PG17; active SECURITY HEAD `d00b6f8` has staging/preflight/drift/W-3.1 PG17 passes but CI/W-4/UI checks are still queued or running; OPS/AI PLATFORM/COMMERCIAL and stale SECURITY branch remain at shared baseline `bcc0b1d` without task-specific commits/runs. PR #180 remains open/unmerged. See report for every branch SHA and next action.
 
 SaaS launch and customer-data admission remain NO-GO. No merge or production action was taken.
+
+
+## SECURITY exact-HEAD acceptance refresh — 2027-01-02
+
+The earlier 14:15 snapshot above is superseded for SECURITY by the completed exact-HEAD verification below. Active branch `security/ASYNC-TENANT-ISOLATION-20270101` and PR #180 both point to `d00b6f8b290ef5f79444260fc71179f85fdcd81c`; PR #180 is open/unmerged.
+
+- CI [#53264523886](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523886): **SUCCESS**, with F-001 TXCORE cluster isolation on both PostgreSQL 16 and 17; both jobs applied OX-0001..0004 and TC-W4-003/004 before running integration suites. Quality, typecheck, lint, Vitest, eval dry-run, production build and security E2E succeeded.
+- W-4 TC/TX PostgreSQL acceptance [#53264523852](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523852): **SUCCESS** (PG17), including W-3 bridge, TAC, TX-1/TX-2 and W-4 schema/runtime acceptance.
+- W-3.1 [#53264523909](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523909): **SUCCESS**.
+- Drift-check [#53264523864](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523864): **SUCCESS**.
+- UI W-4 [#53264523890](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523890): **SUCCESS**.
+- Full UI audit [#53264523931](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523931): **SUCCESS**.
+- Staging bundle [#53264523914](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523914) and deployment preflight [#53264523963](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264523963): **SUCCESS**.
+
+Job logs were checked for the exact checkout SHA `d00b6f8b290ef5f79444260fc71179f85fdcd81c`; no ancestor-SHA results are used. Detailed evidence: [SECURITY OX-0004 implementation and exact-HEAD acceptance report](reports/SECURITY-OX-0004-DEAD-LETTER-REPLAY-IMPLEMENTATION-20270102.md).
+
+**Operational boundary:** staging bundle is prepared and validated but no VPS has been deployed and no staging DB was started. No real crosswalk rows, TAC secrets, principals, deployment grants, external adapters, production worker or replay operation were created. Production and customer-data admission remain **NO-GO**. Next: provision the owner-controlled VPS and secret-manager destination, then execute isolated staging PG16/PG17 bring-up; keep PR #180 open/unmerged.
