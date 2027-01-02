@@ -162,3 +162,14 @@ The CRM lead vertical has been hardened beyond the initial gated wiring:
 **Validation status:** typecheck has passed on an intermediate candidate; a CRM unit test failure was found and corrected. The current exact branch head is awaiting the complete P0-F and PG16/PG17 workflow results. No CRM ACCEPTED claim is made until those runs pass.
 
 **Remaining external acceptance gates:** owner-approved real W-3→TC Tenant/Workspace/user/agent mappings and target memberships; provisioned dedicated TC runtime DSN, TAC key ID/keyring and runtime flags in staging; real staging data parity and end-to-end route acceptance. AIWS_TXCORE_CRM_LEADS_ENABLED remains OFF. Synthetic CI fixtures prove the TAC/RLS protocol, not approval of any real customer identity mapping.
+
+## Stage 2 CRM — final technical acceptance (2027-01-02)
+
+**CRM command and database acceptance: ACCEPTED at code/CI scope.**
+
+- Exact tested code SHA: b556e467ed118d232ec61ea0cf19467480ac78a7.
+- P0-F registry/typecheck/focused suite: [run 53302074773](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53302074773) — SUCCESS; TypeScript check passed; 3 test files / 31 tests passed (CRM commands, REST adapter and public V1 route).
+- PostgreSQL/TAC acceptance: [run 53302074765](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53302074765) — SUCCESS on PostgreSQL 16 and PostgreSQL 17. Both jobs applied TC-W5-006 and ran the integration suite as app_login; 23/23 integration tests passed on each major.
+- CRM-specific PG assertions passed on both majors: approved agent crosswalk under user TAC; normalized contact update; versioned legacy projection; append-only event rows; replay of identical request; conflict on changed payload; concurrent source-ID creation serializes to one Lead; audit/outbox; stale crosswalk generation rejection; cross-Tenant RLS isolation.
+
+**Live staging/cutover status: BLOCKED, not ACCEPTED.** The CI used disposable synthetic Tenant/Workspace/user and synthetic explicitly approved agent mappings. It does not create owner approval for real mappings or prove production data parity. Real W-3→TC mappings/memberships, staging AIWS_TXCORE_DATABASE_URL, TAC key ID/keyring, runtime provisioning and end-to-end staging parity remain external gates. AIWS_TXCORE_CRM_LEADS_ENABLED remains OFF. No production deployment or merge was performed.
