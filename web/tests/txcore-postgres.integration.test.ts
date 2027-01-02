@@ -1731,12 +1731,14 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
          (SELECT count(*)::int FROM app.messages WHERE workspace_id=$2 AND data->>'provider'='telegram') AS message_count,
          (SELECT count(*)::int FROM app.leads WHERE workspace_id=$2 AND data->>'external_id'='telegram:chat-900') AS lead_count,
          (SELECT count(*)::int FROM app.audit_events WHERE workspace_id=$2 AND action='channel.telegram.ingested') AS audit_count,
-         (SELECT count(*)::int FROM app.transactional_outbox WHERE workspace_id=$2 AND event_type='channel.telegram.received') AS outbox_count`,
+         (SELECT count(*)::int FROM app.transactional_outbox WHERE workspace_id=$2 AND event_type='channel.telegram.received') AS outbox_count,
+         (SELECT count(*)::int FROM app.blobs WHERE workspace_id=$2) AS blob_count,
+         (SELECT count(*)::int FROM app.message_attachments WHERE workspace_id=$2) AS attachment_count`,
       [tenantId, workspaceId]
     );
     expect(telegramEvidence.rows[0]).toEqual({
       inbox_count: 3, channel_count: 3, message_count: 3,
-      lead_count: 1, audit_count: 3, outbox_count: 3
+      lead_count: 1, audit_count: 3, outbox_count: 3, blob_count: 2, attachment_count: 2
     });
     const telegramCursor = await admin.query(
       "SELECT cursor_epoch, cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind=$2",
