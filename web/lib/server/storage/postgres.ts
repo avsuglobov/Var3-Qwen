@@ -4,6 +4,7 @@ import { queryTokens, type SearchBackend, type SearchDoc, type SearchHit } from 
 import { STORAGE_KEY } from "@/lib/api/local-adapter";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID, workspaceContext } from "@/lib/server/workspaces/context";
 import { migratePostgres, ensureWorkspaceRow } from "./pg-migrations";
+import { migrateAuthoritativeStorage } from "./authoritative-migrations";
 import { assertPgSafeHarness } from "./pg-safe-harness";
 import type { StorageDriver } from "./types";
 import { createAuthoritativeStorage, type AuthoritativeStorage } from "./authoritative";
@@ -234,6 +235,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
             await assertPgSafeHarness(migrationPool, migrationUrl!, suite, "migrator");
           }
           await migratePostgres(migrationPool);
+          await migrateAuthoritativeStorage(migrationPool);
           if (safeHarness) {
             const runtimeUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? url;
             const runtimeRole = decodeURIComponent(new URL(runtimeUrl).username);
