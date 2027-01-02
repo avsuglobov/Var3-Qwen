@@ -366,9 +366,8 @@ async function persistInboundLegacyProjections(input: {
     [conversationId,tenantId,workspaceId,targetAgentId,JSON.stringify(conversationProjection)]
   );
   await tx.client.query(
-    `INSERT INTO app.lead_events(tenant_id,workspace_id,lead_id,event_code,payload)
-     VALUES($1,$2,$3,'inbound_message',$4::jsonb)`,
-    [tenantId,workspaceId,leadId,JSON.stringify({legacyEvent:leadEvent,conversationId})]
+    "SELECT app.fn_append_inbound_lead_event($1,'inbound_message',$2::jsonb,$3)",
+    [leadId,JSON.stringify({legacyEvent:leadEvent,conversationId}),occurredAt]
   );
 }
 
