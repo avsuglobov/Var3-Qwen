@@ -130,6 +130,9 @@ REVOKE ALL ON app.tenant_integration_accounts, app.integration_account_secret_re
   app.integration_account_cursors FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
 GRANT SELECT ON app.tenant_integration_accounts TO aiws_app;
 GRANT SELECT ON app.tenant_integrations, app.integration_catalog, app.integration_versions TO aiws_rls_helper;
+-- PostgreSQL row-locking SELECT requires UPDATE privilege on at least one column;
+-- expose only the inert updated_at column to the NOLOGIN helper role for FOR SHARE.
+GRANT UPDATE (updated_at) ON app.tenant_integrations TO aiws_rls_helper;
 GRANT SELECT ON app.tenant_integration_accounts, app.integration_account_secret_refs, app.secret_references TO aiws_rls_helper;
 GRANT UPDATE ON app.tenant_integration_accounts TO aiws_rls_helper;
 GRANT INSERT, UPDATE ON app.integration_account_secret_refs TO aiws_rls_helper;
@@ -236,7 +239,7 @@ BEGIN
    WHERE sr.binding_id=v_binding.id AND sr.tenant_id=v_tenant
      AND sr.workspace_id=v_workspace AND sr.tenant_integration_id=v_binding.tenant_integration_id
      AND sr.active AND sr.retired_at IS NULL
-   FOR SHARE OF sr,s;
+   FOR SHARE OF sr;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'integration account has no active secret reference' USING ERRCODE='42501';
   END IF;
