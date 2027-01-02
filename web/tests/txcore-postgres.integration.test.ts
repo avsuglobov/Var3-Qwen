@@ -1148,7 +1148,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
 
     const telegramEvent = {
       accountId: "telegram-bot-1", chatId: "chat-900", messageId: "1",
-      updateId: 100, fromUser: "Telegram Customer", username: "tg_customer", chatType: "private",
+      updateId: 100, fromUser: "Telegram Customer", username: "tg_customer", chatType: "private" as const,
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z"
     };
     const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, WORKER_KEY_ID, telegramEvent);
@@ -1169,7 +1169,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     switchTestKeyring([KEY_ID, WEBHOOK_KEY_ID]);
     const webhookTelegram = await executeInboundTelegramCommand(app, webhookGrant, WEBHOOK_KEY_ID, {
       accountId: "telegram-bot-1", chatId: "chat-webhook", messageId: "wh-1",
-      fromUser: "Webhook Customer", username: "webhook_customer", chatType: "group",
+      fromUser: "Webhook Customer", username: "webhook_customer", chatType: "group" as const,
       text: "Webhook delivery", occurredAt: "2027-01-01T10:06:00.000Z"
     });
     expect(webhookTelegram.kind).toBe("committed");
