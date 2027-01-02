@@ -39,7 +39,8 @@ describe("Outbox adapter delivery contract", () => {
   it("forwards worker shutdown to an active adapter and rejects promptly", async () => {
     const parent = new AbortController();
     let receivedSignal: AbortSignal | undefined;
-    const adapter = vi.fn((_event: OutboxAdapterEvent, signal: AbortSignal) => {
+    const adapter = vi.fn((receivedEvent: OutboxAdapterEvent, signal: AbortSignal) => {
+      void receivedEvent;
       receivedSignal = signal;
       return new Promise<void>(() => undefined);
     });
