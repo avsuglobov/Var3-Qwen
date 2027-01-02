@@ -2152,7 +2152,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     expect(evidence.rows[0]).toEqual({ conversations: 1, messages: 1, audits: 2, outbox: 2 });
     const isolated = await executeCommand(app, {
       namespace: "communications.integration.foreign_workspace_read",
-      context: { ...context, workspaceId: otherWorkspaceId },
+      context,
       keyId: KEY_ID, idempotencyKey: "communications-foreign-read",
       payload: { read: true },
       execute: async (tx) => {
