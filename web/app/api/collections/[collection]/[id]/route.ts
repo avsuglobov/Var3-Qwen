@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api/types";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
 import { withTenantWorkspace } from "@/lib/server/auth";
