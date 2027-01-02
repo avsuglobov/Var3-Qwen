@@ -46,3 +46,23 @@
 ## Финальная контрольная точка после синхронизации owner-документов — 2027-01-02 11:29 UTC+07
 
 Последний зафиксированный срез до этой записи: `f4ca733ea420b32eaa7875705d5dcf17eeafb6c4`; на нём обновлены 21 существующий owner-документ. Следующий коммит в `main` — эта финальная статусная запись; exact-HEAD CI будет проверяться после commit. Последний наблюдавшийся workflow на предыдущем SHA `f4ca733e`: [#53248824034](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248824034), QUEUED. До завершения CI на новом HEAD не заявлять PASS.
+
+
+## Проверка актуальности — 2027-01-02 11:40 UTC+07
+
+Этот раздел supersedes все предыдущие строки статуса выше, если SHA или workflow расходятся.
+
+| Направление | Текущий HEAD | Проверки на точном HEAD | Вывод |
+|---|---|---|---|
+| main | `3ed1bcd36d3619601c1dc8b5a90883aa2021eff7` | CI [#53248865414](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248865414) SUCCESS | Документационная актуализация прошла CI; это не доказывает SaaS production readiness. |
+| CORE | `dcea9577ec2d49d3982f1b6910582364ce10efc0` | W-4 [#53249023366](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53249023366) FAILURE, PG16 и PG17 | Последний commit не принят; исправить оба одинаковых провала и повторить точный HEAD. |
+| DESIGN | `c17c9f59a91aff2d704e9498b5766a220b5f4adc` | UI audit [#53248452116](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248452116) IN_PROGRESS, PG16/PG17 | Приёмка ещё не завершена. |
+| SECURITY | `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb` | CI [#53248406625](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406625), W-4 [#53248406571](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406571), W-3.1 [#53248406621](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406621), UI W-4 [#53248406578](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406578), drift [#53248406565](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406565) SUCCESS; UI audit [#53248406581](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248406581) IN_PROGRESS | Основные технические gates зелёные; полный UI audit ещё не завершён; AUDIT-008/009 не закрыты автоматически. |
+| OPS | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | Task-specific CI отсутствует | NOT STARTED / NOT EVIDENCED. |
+| AI PLATFORM | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | Task-specific CI отсутствует | NOT STARTED / NOT EVIDENCED. |
+| COMMERCIAL | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | Task-specific CI отсутствует | NOT STARTED / NOT EVIDENCED. |
+| Coordination | `f188cb09ffff70db613ea347d9fcdbdc0b606978` | Documentation branch | Не содержит ещё последнего CORE HEAD `dcea957`; требуется синхронизировать handoff/status. |
+
+**PR snapshot:** 174 PR всего: 131 merged, 42 closed-unmerged, 1 open. Единственный открытый — [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), SECURITY → main, HEAD совпадает с `d4e6dd8`; не слит.
+
+**Решение по готовности:** main CI PASS означает только проверку текущего main commit. CORE exact-HEAD W-4 FAIL, DESIGN/SECURITY UI audits ещё выполняются, три новых потока не стартовали доказуемо. AUDIT-008/009 остаются open; customer-data admission и SaaS launch — NO-GO.
