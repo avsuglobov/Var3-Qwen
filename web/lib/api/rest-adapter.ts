@@ -87,7 +87,7 @@ export function createRestApi(options: RestApiOptions = {}): Api {
       ...repo<'LEADS'>(base, "leads"),
       /** Пакетное создание (импорт базы): один запрос вместо сотен. */
       async createMany(batch) {
-        const r = await json<{ items: Lead[] }>(`${base}/api/collections/leads/batch`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ items: batch }) });
+        const r = await json<{ items: Lead[] }>(`${base}/api/collections/leads/batch`, { method: "POST", headers: mutationHeaders(), body: JSON.stringify({ items: batch }) });
         return r.items;
       }
     },
