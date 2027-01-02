@@ -1378,7 +1378,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
         "SELECT account_key FROM app.tenant_integration_accounts ORDER BY account_key"
       );
       expect(visible.rows).toEqual([
-        { account_key: "mailbox-sales" }, { account_key: "mailbox-support" }, { account_key: "bot-support" }
+        { account_key: "bot-support" }, { account_key: "mailbox-sales" }, { account_key: "mailbox-support" }
       ]);
       const resolved = await client.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
@@ -1415,17 +1415,9 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     const clientAfterRotation = await app.connect();
     try {
       await clientAfterRotation.query("BEGIN");
-      await clientAfterRotation.query(
-        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
-        [assertion.keyId,randomUUID(),assertion.until,assertion.actorId,
-         assertion.tenantId,assertion.workspaceId,assertion.scope,
-         issueWorkerTacAssertion(workerContext,WORKER_KEY_ID).signature]
-      ).catch(async () => {
-        // The fresh assertion must be internally consistent (nonce and signature).
-        const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
-        await clientAfterRotation.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
-          [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
-      });
+      const fresh = issueWorkerTacAssertion(workerContext,WORKER_KEY_ID);
+      await clientAfterRotation.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [fresh.keyId,fresh.nonce,fresh.until,fresh.actorId,fresh.tenantId,fresh.workspaceId,fresh.scope,fresh.signature]);
       const rotated = await clientAfterRotation.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
         [tenantId,workspaceId]
