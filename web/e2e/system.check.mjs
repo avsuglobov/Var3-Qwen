@@ -991,19 +991,25 @@ async function main() {
     const repAi0 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     const repAi0Body = await repAi0.json();
     check("этап 31: /api/ai/reply без провайдера — 503 unavailable/ai_not_configured + «Требует человека»", repAi0.status === 503 && repAi0Body.code === "unavailable" && repAi0Body.detail === "ai_not_configured" && repAi0Body.message.includes("Требует человека"));
-    fs.mkdirSync(path.join(process.cwd(), ".data"), { recursive: true });
-    const secretsPath = path.join(process.cwd(), ".data", "secrets.json");
-    const secretsBeforeAi = fs.readFileSync(secretsPath, "utf8");
-    const secretsWithAi = JSON.parse(secretsBeforeAi);
+    // The audit is running inside the approved named Workspace: AI credentials are
+    // workspace-scoped and must be written to secrets-ws/<workspaceId>.json, not the
+    // global secrets.json (which intentionally contains auth only in this context).
+    const aiSecretsDir = path.join(process.cwd(), ".data", "secrets-ws");
+    fs.mkdirSync(aiSecretsDir, { recursive: true });
+    const aiSecretsPath = path.join(aiSecretsDir, `${workspace28.id}.json`);
+    const hadAiSecretsFile = fs.existsSync(aiSecretsPath);
+    const secretsBeforeAi = hadAiSecretsFile ? fs.readFileSync(aiSecretsPath, "utf8") : null;
+    const secretsWithAi = secretsBeforeAi ? JSON.parse(secretsBeforeAi) : { version: 1, credentials: {} };
     secretsWithAi.ai = { provider: "openai", baseUrl: "http://127.0.0.1:9/v1", apiKey: "test-key-1234567890", model: "test-model" };
-    fs.writeFileSync(secretsPath, JSON.stringify(secretsWithAi), { mode: 0o600 });
+    fs.writeFileSync(aiSecretsPath, JSON.stringify(secretsWithAi), { mode: 0o600 });
     const stAi1 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
     check("этап 16: статус с провайдером — configured true, ключ уходит только маской", stAi1.configured === true && stAi1.provider === "openai" && stAi1.apiKeyMask === "••••7890" && !JSON.stringify(stAi1).includes("test-key"));
     const repFail = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     const repFailBody = await repFail.json();
     check("этап 16: недоступный LLM — 503 unavailable с честной причиной, демо-подмены нет", repFail.status === 503 && repFailBody.code === "unavailable" && /недоступен/.test(repFailBody.message));
-    // Restore the exact pre-AI secrets fixture: the billing block must survive this provider test.
-    fs.writeFileSync(secretsPath, secretsBeforeAi, { mode: 0o600 }); // auth remains absent: open mode for remaining legacy scenarios
+    // Restore the exact workspace-scoped fixture without touching global auth/secrets.
+    if (hadAiSecretsFile) fs.writeFileSync(aiSecretsPath, secretsBeforeAi, { mode: 0o600 });
+    else fs.rmSync(aiSecretsPath, { force: true });
     const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
 
