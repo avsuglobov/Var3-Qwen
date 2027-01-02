@@ -129,6 +129,8 @@ REVOKE ALL ON app.tenant_integration_accounts, app.integration_account_secret_re
   app.integration_account_cursors FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
 GRANT SELECT ON app.tenant_integration_accounts TO aiws_app;
 GRANT SELECT ON app.tenant_integration_accounts, app.integration_account_secret_refs, app.secret_references TO aiws_rls_helper;
+GRANT UPDATE ON app.tenant_integration_accounts TO aiws_rls_helper;
+GRANT INSERT, UPDATE ON app.integration_account_secret_refs TO aiws_rls_helper;
 GRANT SELECT, INSERT, UPDATE ON app.integration_account_cursors TO aiws_app;
 GRANT INSERT ON app.audit_events TO aiws_rls_helper;
 
