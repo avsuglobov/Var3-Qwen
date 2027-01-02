@@ -9,8 +9,11 @@ import type { StorageLike } from "@/lib/api/types";
  * вместо base64 остаётся ссылка `blob:<sha256>`, а наружу (getItem → API) — снова честный base64.
  */
 import type { SearchBackend } from "@/lib/server/search";
+import type { AuthoritativeStorage } from "./authoritative";
 
 export interface StorageDriver extends StorageLike {
+  /** Present only for PostgreSQL; async DB-authoritative mutation API (legacy sync StorageLike remains compatibility mode). */
+  readonly authoritative?: AuthoritativeStorage;
   readonly name: "file" | "sqlite" | "postgres";
   /**
    * Бэкенд полнотекстового поиска (этап 26): SQLite-драйвер — FTS5-таблица в той же базе,
