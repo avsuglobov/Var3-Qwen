@@ -84,4 +84,63 @@ REVOKE ALL ON FUNCTION app.fn_w3_tc_agent_identity_resolve(uuid,text,bigint,text
 GRANT EXECUTE ON FUNCTION app.fn_w3_tc_agent_identity_resolve(uuid,text,bigint,text)
   TO aiws_app;
 
+-- User-TAC event appender: append-only, Workspace-fenced and intentionally
+-- narrower than a generic INSERT policy on app.lead_events.
+GRANT SELECT ON app.leads TO aiws_rls_helper;
+GRANT INSERT ON app.lead_events TO aiws_rls_helper;
+CREATE OR REPLACE FUNCTION app.fn_append_user_lead_events(
+  p_lead_id uuid,
+  p_events jsonb
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=app,pg_temp
+AS $
+DECLARE
+  v_actor uuid;
+  v_tenant uuid;
+  v_workspace uuid;
+  v_scope text;
+  v_count integer := 0;
+  v_event jsonb;
+BEGIN
+  IF NOT pg_has_role(session_user,'aiws_app','member') THEN
+    RAISE EXCEPTION 'Lead event append requires runtime app role'
+      USING ERRCODE='42501';
+  END IF;
+  SELECT s.actor_id,s.tenant_id,s.workspace_id,s.scope
+    INTO v_actor,v_tenant,v_workspace,v_scope
+    FROM app.fn_session_context() s;
+  IF v_actor IS NULL OR v_tenant IS NULL OR v_workspace IS NULL
+     OR v_scope<>'workspace' OR app.fn_session_actor_type()<>'user' THEN
+    RAISE EXCEPTION 'Lead event append requires a live user Workspace TAC'
+      USING ERRCODE='42501';
+  END IF;
+  IF p_events IS NULL OR jsonb_typeof(p_events)<>'array'
+     OR jsonb_array_length(p_events)>500
+     OR NOT EXISTS (
+       SELECT 1 FROM app.leads l
+        WHERE l.id=p_lead_id AND l.tenant_id=v_tenant AND l.workspace_id=v_workspace
+     ) THEN
+    RAISE EXCEPTION 'Lead event append scope or event list is invalid'
+      USING ERRCODE='42501';
+  END IF;
+  FOR v_event IN SELECT value FROM jsonb_array_elements(p_events)
+  LOOP
+    IF jsonb_typeof(v_event)<>'object' OR pg_column_size(v_event)>16384 THEN
+      RAISE EXCEPTION 'Lead event payload must be a bounded JSON object'
+        USING ERRCODE='22023';
+    END IF;
+    INSERT INTO app.lead_events(tenant_id,workspace_id,lead_id,event_code,payload,occurred_at)
+    VALUES(v_tenant,v_workspace,p_lead_id,'legacy_event',v_event,now());
+    v_count := v_count + 1;
+  END LOOP;
+  RETURN v_count;
+END
+$;
+ALTER FUNCTION app.fn_append_user_lead_events(uuid,jsonb) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_append_user_lead_events(uuid,jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_append_user_lead_events(uuid,jsonb) TO aiws_app;
+
 COMMIT;
