@@ -380,7 +380,7 @@ async function upsertLead(
   contactId: string,
   name: string,
   externalId: string
-): Promise<string> {
+): Promise<{id:string;created:boolean}> {
   const linked = await tx.client.query(
     `SELECT id FROM app.leads
       WHERE tenant_id=$1 AND workspace_id=$2 AND contact_id=$3
@@ -388,18 +388,18 @@ async function upsertLead(
       FOR UPDATE`,
     [tenantId, workspaceId, contactId]
   );
-  if (linked.rows[0]) return String(linked.rows[0].id);
+  if (linked.rows[0]) return {id:String(linked.rows[0].id),created:false};
   const result = await tx.client.query(
     `INSERT INTO app.leads (tenant_id, workspace_id, contact_id, name, channel, data)
      VALUES ($1, $2, $3, $4, $5, jsonb_build_object('external_id', $6::text))
      ON CONFLICT (workspace_id, channel, (data->>'external_id'))
        WHERE data->>'external_id' IS NOT NULL
      DO UPDATE SET updated_at = now()
-     RETURNING id`,
+     RETURNING id,(xmax=0) AS created`,
     [tenantId, workspaceId, contactId, name.slice(0, 300), channel, externalId]
   );
   if (!result.rows[0]) throw new Error("Could not resolve inbound Lead");
-  return String(result.rows[0].id);
+  return {id:String(result.rows[0].id),created:result.rows[0].created===true};
 }
 
 async function upsertConversation(
@@ -410,7 +410,7 @@ async function upsertConversation(
   contactId: string,
   leadId: string,
   externalId: string
-): Promise<string> {
+): Promise<{id:string;created:boolean}> {
   const result = await tx.client.query(
     `INSERT INTO app.conversations
        (tenant_id, workspace_id, contact_id, lead_id, channel, external_id)
@@ -419,11 +419,11 @@ async function upsertConversation(
      DO UPDATE SET updated_at = now(),
                    contact_id = COALESCE(app.conversations.contact_id, EXCLUDED.contact_id),
                    lead_id = COALESCE(app.conversations.lead_id, EXCLUDED.lead_id)
-     RETURNING id`,
+     RETURNING id,(xmax=0) AS created`,
     [tenantId, workspaceId, contactId, leadId, channel, externalId]
   );
   if (!result.rows[0]) throw new Error("Could not resolve inbound Conversation");
-  return String(result.rows[0].id);
+  return {id:String(result.rows[0].id),created:result.rows[0].created===true};
 }
 
 export async function executeInboundMailCommand(
