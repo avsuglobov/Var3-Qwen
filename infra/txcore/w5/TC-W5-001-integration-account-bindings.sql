@@ -128,6 +128,7 @@ ALTER TABLE app.integration_account_cursors OWNER TO aiws_migrator;
 REVOKE ALL ON app.tenant_integration_accounts, app.integration_account_secret_refs,
   app.integration_account_cursors FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
 GRANT SELECT ON app.tenant_integration_accounts TO aiws_app;
+GRANT SELECT ON app.tenant_integrations, app.integration_catalog, app.integration_versions TO aiws_rls_helper;
 GRANT SELECT ON app.tenant_integration_accounts, app.integration_account_secret_refs, app.secret_references TO aiws_rls_helper;
 GRANT UPDATE ON app.tenant_integration_accounts TO aiws_rls_helper;
 GRANT INSERT, UPDATE ON app.integration_account_secret_refs TO aiws_rls_helper;
