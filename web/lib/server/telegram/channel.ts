@@ -31,7 +31,7 @@ function senderName(msg: TgMessage): { name: string; username: string | null } {
 
 /** Загрузка одного медиа-файла: ≤10 МБ — байты, крупнее или без file_path — только метаданные. */
 async function attachmentOf(bot: TelegramBot, fileId: string, filename: string, contentType: string | null, declaredSize: number | undefined, fetchImpl?: TgFetch): Promise<ChannelAttachment> {
-  const meta: ChannelAttachment = { filename, contentType, bytes: Buffer.alloc(0) };
+  const meta: ChannelAttachment = { filename, contentType, ...(declaredSize !== undefined ? { size: declaredSize } : {}), bytes: Buffer.alloc(0) };
   if (declaredSize !== undefined && declaredSize > MAX_TG_ATTACHMENT_BYTES) return meta;
   try {
     const file = await tgGetFile(bot.token, fileId, { fetchImpl });
@@ -39,7 +39,7 @@ async function attachmentOf(bot: TelegramBot, fileId: string, filename: string, 
     if (file.file_size !== undefined && file.file_size > MAX_TG_ATTACHMENT_BYTES) return meta;
     const bytes = await tgDownloadFile(bot.token, file.file_path, { fetchImpl });
     if (bytes.length > MAX_TG_ATTACHMENT_BYTES) return meta;
-    return { ...meta, bytes };
+    return { ...meta, size: bytes.length, bytes };
   } catch {
     return meta; // недоступный файл не роняет сообщение: придёт без содержимого, честно
   }
