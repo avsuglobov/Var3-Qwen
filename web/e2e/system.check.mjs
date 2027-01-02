@@ -1017,9 +1017,19 @@ async function main() {
     server = await startServer();
     await waitReady("/integrations");
 
+    // page.request — APIRequestContext текущего BrowserContext: его cookie storage общий с браузером.
+    // После рестарта очищаем старые cookies до входа; затем проверяем, что Set-Cookie
+    // действительно попал в тот же BrowserContext, которым будет отправлен workspace switch.
+    await page.context().clearCookies();
     const aiLogin = await page.request.post(BASE + "/api/auth/login", { data: { login: "admin", password: "Password123" } });
     check("этап 16: после восстановления secrets.json и рестарта сервера создана новая admin-сессия (200)", aiLogin.status() === 200, JSON.stringify({ status: aiLogin.status() }));
     if (!aiLogin.ok()) throw new Error("этап 16: не удалось восстановить admin-сессию — " + aiLogin.status() + " " + (await aiLogin.text()).slice(0, 180));
+    const aiSessionCookies = await page.context().cookies(BASE);
+    const aiSessionCookie = aiSessionCookies.find((cookie) => cookie.name === "aiws_session");
+    check("этап 16: новая HttpOnly session-cookie синхронизирована с BrowserContext", !!aiSessionCookie && aiSessionCookie.httpOnly === true, JSON.stringify({ cookieNames: aiSessionCookies.map((cookie) => cookie.name), sessionCookieHttpOnly: aiSessionCookie?.httpOnly ?? false }));
+    if (!aiSessionCookie || aiSessionCookie.httpOnly !== true) {
+      throw new Error("этап 16: после успешного login session-cookie отсутствует в BrowserContext");
+    }
 
     // После нового login явно выбираем Tenant Workspace с сохранённым workspace-scoped AI fixture.
     const aiWorkspaceRestore = await page.request.post(BASE + "/api/workspaces/switch", { data: { workspaceId: workspace28.id } });
