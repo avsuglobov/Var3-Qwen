@@ -1,0 +1,173 @@
+import { randomUUID } from "node:crypto";
+import { issueWorkerTacAssertion } from "../tac/issuer";
+import { releaseTacClient } from "../tac/pool-hygiene";
+import { workerTransactionContextFromTrustedGrant } from "./context";
+import { getTransactionPool } from "./pool";
+import { executeCommand } from "./tm";
+import type {
+  IntegrationBindingDescriptor,
+  IntegrationSecretResolverRepository,
+  ProviderKind,
+  SecretHandle,
+  VerifiedIntegrationScope
+} from "./integration-secret-resolver";
+
+export interface IntegrationVaultHandleProvider {
+  /**
+   * Resolve a reference UUID inside the trusted vault and issue an opaque,
+   * short-lived handle bound to Workspace, provider, audience and generation.
+   * The adapter must reject retired references/generations and must never
+   * return credential plaintext to this process.
+   */
+  issueHandle(input: {
+    secretReferenceId: string;
+    tenantId: string;
+    workspaceId: string;
+    bindingId: string;
+    bindingGeneration: number;
+    keyVersion: number;
+    provider: ProviderKind;
+    audience: string;
+  }): Promise<SecretHandle>;
+}
+
+function trustedContext(scope: VerifiedIntegrationScope) {
+  return workerTransactionContextFromTrustedGrant({
+    principalId: scope.actorId,
+    tenantId: scope.tenantId,
+    workspaceId: scope.workspaceId,
+    principalType: scope.principal,
+    tacKeyId: scope.tacKeyId
+  });
+}
+
+async function resolveDbBinding(
+  scope: VerifiedIntegrationScope,
+  provider: ProviderKind,
+  accountKey: string
+): Promise<IntegrationBindingDescriptor | null> {
+  const pool = await getTransactionPool();
+  const client = await pool.connect();
+  const context = trustedContext(scope);
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL statement_timeout = '2s'");
+    const assertion = issueWorkerTacAssertion(context, scope.tacKeyId);
+    await client.query(
+      "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+      [assertion.keyId,assertion.nonce,assertion.until,assertion.actorId,
+       assertion.tenantId,assertion.workspaceId,assertion.scope,assertion.signature]
+    );
+    const result = await client.query(
+      "SELECT binding_id,tenant_integration_id,provider,account_key,binding_generation,secret_reference_id,key_version " +
+      "FROM app.fn_resolve_integration_account($1,$2,$3,$4,$5)",
+      [scope.sourceTenantId,scope.sourceWorkspaceId,scope.generationEpoch,provider,accountKey]
+    );
+    await client.query("COMMIT");
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
+      provider: String(row.provider) as ProviderKind,
+      accountKey: String(row.account_key),
+      integrationId: String(row.tenant_integration_id),
+      bindingId: String(row.binding_id),
+      bindingGeneration: Number(row.binding_generation),
+      integrationStatus: "enabled",
+      bindingStatus: "enabled",
+      catalogActive: true,
+      versionActive: true,
+      secretReferenceId: String(row.secret_reference_id),
+      secretKeyVersion: Number(row.key_version)
+    };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    const code = (error as { code?: string })?.code;
+    // The database deliberately collapses missing, cross-scope, stale and
+    // revoked bindings to a permission denial; do not reveal which condition.
+    if (code === "42501") return null;
+    throw error;
+  } finally {
+    await releaseTacClient(client);
+  }
+}
+
+/**
+ * Production-facing repository adapter. DB resolution is performed only by
+ * app.fn_resolve_integration_account under a freshly established service TAC.
+ * No SELECT of secret_references or external_ref occurs under aiws_app.
+ */
+export function createPostgresIntegrationSecretResolverRepository(
+  scope: VerifiedIntegrationScope,
+  vault: IntegrationVaultHandleProvider
+): IntegrationSecretResolverRepository {
+  const context = trustedContext(scope);
+  return {
+    resolveBinding: ({ provider, accountKey }) =>
+      resolveDbBinding(scope,provider,accountKey),
+
+    async issueHandle({ binding, audience }) {
+      // Re-resolve immediately before vault exchange. The vault must additionally
+      // fence handles by bindingGeneration and invalidate old generations on rotation.
+      const current = await resolveDbBinding(scope,binding.provider,binding.accountKey);
+      if (!current || current.bindingId !== binding.bindingId ||
+          current.bindingGeneration !== binding.bindingGeneration ||
+          current.secretReferenceId !== binding.secretReferenceId ||
+          current.secretKeyVersion !== binding.secretKeyVersion) {
+        throw new Error("Integration binding changed during secret resolution");
+      }
+      return vault.issueHandle({
+        secretReferenceId: binding.secretReferenceId!,
+        tenantId: binding.tenantId,
+        workspaceId: binding.workspaceId,
+        bindingId: binding.bindingId,
+        bindingGeneration: binding.bindingGeneration,
+        keyVersion: binding.secretKeyVersion!,
+        provider: binding.provider,
+        audience
+      });
+    },
+
+    async audit(event) {
+      const pool = await getTransactionPool();
+      const action = event.decision === "issued"
+        ? "integration_account.secret_handle.issued"
+        : "integration_account.secret_handle.denied";
+      const result = await executeCommand(pool,{
+        namespace:"integration.secret.resolve.audit",
+        context,
+        keyId:scope.tacKeyId,
+        idempotencyKey:randomUUID(),
+        payload:{
+          provider:event.provider,
+          accountKeyHash:event.accountKeyHash,
+          bindingId:event.bindingId,
+          secretReferenceId:event.secretReferenceId,
+          keyVersion:event.keyVersion,
+          decision:event.decision,
+          reason:event.reason
+        },
+        execute:async(tx)=>{
+          await tx.audit({
+            action,
+            entityType:"tenant_integration_account",
+            ...(event.bindingId ? { entityId:event.bindingId } : {}),
+            payload:{
+              provider:event.provider,
+              accountKeyHash:event.accountKeyHash,
+              secretReferenceId:event.secretReferenceId,
+              keyVersion:event.keyVersion,
+              decision:event.decision,
+              reason:event.reason
+            }
+          });
+          return { audited:true };
+        }
+      });
+      if (result.kind !== "committed" && result.kind !== "replay") {
+        throw new Error("Integration secret resolution audit did not commit");
+      }
+    }
+  };
+}
