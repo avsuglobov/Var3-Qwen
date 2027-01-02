@@ -1,0 +1,58 @@
+name: P0-F Transaction Core registry
+
+on:
+  push:
+    branches:
+      - core/P0-F-LEGACY-CUTOVER-20270102
+    paths:
+      - "scripts/txcore-route-registry*"
+      - "web/**"
+      - "package.json"
+      - ".github/workflows/p0f-txcore-registry.yml"
+  pull_request:
+    branches:
+      - core/CORE-TENANT-ISOLATION-REGRESSION-20261230
+    paths:
+      - "scripts/txcore-route-registry*"
+      - "web/**"
+      - "package.json"
+      - ".github/workflows/p0f-txcore-registry.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Registry fixture tests
+        run: npm run txcore:registry:test
+      - name: Generate full route/action/worker inventory
+        run: |
+          mkdir -p artifacts
+          node scripts/txcore-route-registry.mjs --json > artifacts/txcore-route-registry.json
+          node scripts/txcore-route-registry.mjs > artifacts/txcore-route-registry.md
+          node -e "const r=require(\"./artifacts/txcore-route-registry.json\"); const expected=r.counts.apiRoutes+r.counts.serverActionFiles+r.counts.workerCandidates; if (!r.counts.apiRoutes || r.counts.routeDiscoveryCoverage!==100 || r.records.length!==expected) process.exit(1); console.log(JSON.stringify({counts:r.counts,domains:r.domains,statuses:r.statuses},null,2))"
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Typecheck Transaction Core CRM command module
+        working-directory: web
+        run: npm run typecheck
+      - name: CRM lead command tests
+        if: always()
+        working-directory: web
+        run: npx vitest run tests/txcore-crm-leads.test.ts tests/rest-adapter.test.ts tests/api-v1.test.ts
+      - name: Upload inventory artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: txcore-route-registry
+          path: artifacts/txcore-route-registry.*
+          if-no-files-found: error

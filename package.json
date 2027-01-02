@@ -22,7 +22,10 @@
     "pdf:check": "node scripts/pdf_check.js",
     "v2:check": "node scripts/v2_check.js",
     "check:browser": "npm run render:check && npm run dom:check && npm run mobile:check && npm run io:check && npm run pdf:check && npm run v2:check && npm run ics:check && npm run contrast:check",
-    "regress:learn": "node scripts/regress_learn.js"
+    "regress:learn": "node scripts/regress_learn.js",
+    "txcore:registry": "node scripts/txcore-route-registry.mjs",
+    "txcore:registry:json": "node scripts/txcore-route-registry.mjs --json",
+    "txcore:registry:test": "node --test scripts/txcore-route-registry.test.mjs"
   },
   "devDependencies": {
     "playwright": "^1.57.0",

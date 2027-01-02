@@ -18,6 +18,8 @@ import { resolveWorkspaceIntegrationSecret } from "@/lib/server/tx/workspace-exe
 import { workerTransactionContextFromTrustedGrant } from "@/lib/server/tx/context";
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
+import { createCrmLeadCommand, updateCrmLeadCommand } from "@/lib/server/tx/commands/crm-leads";
+import type { Lead } from "@/lib/schemas";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 const enabled = Boolean(adminUrl);
@@ -47,6 +49,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
   let otherWorkspaceId = "";
   let workerActorId = "";
   let webhookActorId = "";
+  let crmAgentId = "";
   let context: ReturnType<typeof transactionContextFromTenantAuthorization>;
 
   function switchTestKeyring(keyIds: string[]): void {
@@ -145,6 +148,25 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
                'synthetic-owner', 'synthetic-approval:w4-bridge', now())`,
       [tenantId, workspaceId, workspaceId]
     );
+    const crmAgent = await admin.query(
+      `INSERT INTO app.agents (tenant_id,workspace_id,name,role,instruction,config)
+       VALUES ($1,$2,'Synthetic Sales Agent','sales','Synthetic approved CRM agent instruction','{}'::jsonb)
+       RETURNING id`,
+      [tenantId, workspaceId]
+    );
+    crmAgentId = String(crmAgent.rows[0].id);
+    await admin.query(
+      `INSERT INTO app.w3_tc_agent_mappings
+         (workspace_mapping_id,tenant_id,workspace_id,source_agent_id,target_agent_id,
+          mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       SELECT mapping_id,target_tenant_id,target_workspace_id,'ag-sales',$3,
+              'approved',1,'synthetic-evidence:crm-agent','synthetic-owner',
+              'synthetic-approval:crm-agent',now()
+         FROM app.w3_tc_workspace_mappings
+        WHERE source_tenant_id=$1 AND source_workspace_id=$2
+          AND source_generation_epoch=1 AND mapping_state='approved'`,
+      [tenantId, workspaceId, crmAgentId]
+    );
     await admin.query(
       `INSERT INTO app.w3_tc_user_mappings
          (source_user_id, target_user_id, mapping_state, mapping_generation,
@@ -199,6 +221,9 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     );
     expect(w3).not.toBeNull();
     context = transactionContextFromTenantAuthorization(w3!);
+    context.sourceTenantId = tenantId;
+    context.sourceWorkspaceId = workspaceId;
+    context.sourceGenerationEpoch = 1;
   }, 30000);
 
   afterAll(async () => {
@@ -372,6 +397,114 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     expect(first.kind).toBe("committed");
     const second = await executeCommand(app, spec(key, { value: 2 }, async () => ({ ok: true })));
     expect(second.kind).toBe("conflict");
+  });
+
+  it("executes CRM lead create/update with approved agent crosswalk, normalized contacts, projection, events, replay and RLS", async () => {
+    const sourceId = "LD-" + randomUUID().slice(0, 12);
+    const email = "crm-" + randomUUID().slice(0, 8) + "@example.test";
+    const phone = "+1555" + Math.floor(Math.random() * 1_000_000_000).toString().padStart(9, "0");
+    const lead: Lead = {
+      id: sourceId, name: "Synthetic CRM Lead", channel: "site", stageId: "new",
+      funnelId: "fn-sales", agentId: "ag-sales", value: 42, lastActivity: "now",
+      note: "integration fixture", email, phone,
+      events: [{ t: "now", actor: "human", text: "created" }]
+    };
+    const key = "crm-create-" + randomUUID();
+    const create = createCrmLeadCommand(context, KEY_ID, key, lead);
+    const first = await executeCommand(app, create);
+    expect(first.kind).toBe("committed");
+    const replay = await executeCommand(app, create);
+    expect(replay.kind).toBe("replay");
+    const conflict = await executeCommand(app, createCrmLeadCommand(
+      context, KEY_ID, key, { ...lead, name: "Different payload" }
+    ));
+    expect(conflict.kind).toBe("conflict");
+
+    const nextEmail = "updated-" + randomUUID().slice(0, 8) + "@example.test";
+    const nextPhone = "+1666" + Math.floor(Math.random() * 1_000_000_000).toString().padStart(9, "0");
+    const nextEvents = [...lead.events, { t: "later", actor: "human" as const, text: "updated" }];
+    const updated = await executeCommand(app, updateCrmLeadCommand(
+      context, KEY_ID, "crm-update-" + randomUUID(), sourceId,
+      { email: nextEmail, phone: nextPhone, events: nextEvents }
+    ));
+    expect(updated.kind).toBe("committed");
+
+    const stored = await admin.query(
+      `SELECT l.id AS lead_id,l.agent_id,l.contact_id,l.data,c.email,c.phone
+         FROM app.leads l
+         LEFT JOIN app.contacts c
+           ON c.tenant_id=l.tenant_id AND c.workspace_id=l.workspace_id AND c.id=l.contact_id
+        WHERE l.tenant_id=$1 AND l.workspace_id=$2 AND l.data->>'legacy_id'=$3`,
+      [tenantId, workspaceId, sourceId]
+    );
+    expect(stored.rows).toHaveLength(1);
+    expect(stored.rows[0]).toMatchObject({ agent_id: crmAgentId, email: nextEmail, phone: nextPhone });
+    expect(parseTcLegacyLeadProjection(stored.rows[0].data)).toMatchObject({
+      id: sourceId, agentId: "ag-sales", email: nextEmail, phone: nextPhone,
+      events: nextEvents
+    });
+
+    const evidence = await admin.query(
+      `SELECT
+         (SELECT count(*)::int FROM app.audit_events WHERE entity_id=$1 AND action IN ('crm.lead.create','crm.lead.update')) AS audits,
+         (SELECT count(*)::int FROM app.transactional_outbox WHERE payload->>'sourceId'=$2 AND event_type IN ('crm.lead.created','crm.lead.updated')) AS outbox`,
+      [stored.rows[0].lead_id, sourceId]
+    );
+    expect(evidence.rows[0]).toEqual({ audits: 2, outbox: 2 });
+    const eventRows = await admin.query(
+      "SELECT count(*)::int AS count FROM app.lead_events WHERE tenant_id=$1 AND workspace_id=$2 AND lead_id=$3",
+      [tenantId, workspaceId, stored.rows[0].lead_id]
+    );
+    expect(eventRows.rows[0].count).toBe(2);
+
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      const assertion = issueTacAssertion(context, KEY_ID);
+      await client.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+         assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+      );
+      await client.query("SAVEPOINT agent_crosswalk_denied");
+      await expect(client.query(
+        "SELECT * FROM app.fn_w3_tc_agent_identity_resolve($1,$2,$3,$4)",
+        [tenantId, workspaceId, 2, "ag-sales"]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT agent_crosswalk_denied");
+      const foreign = await client.query(
+        "SELECT count(*)::int AS count FROM app.leads WHERE tenant_id=$1",
+        [foreignTenantId]
+      );
+      expect(foreign.rows[0].count).toBe(0);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
+  });
+
+  it("serializes concurrent CRM creates for the same source ID under distinct idempotency keys", async () => {
+    const sourceId = "LD-" + randomUUID().slice(0, 12);
+    const lead: Lead = {
+      id: sourceId, name: "Concurrent CRM Lead", channel: "site", stageId: "new",
+      funnelId: "fn-sales", agentId: "ag-sales", value: 7, lastActivity: "now",
+      note: "concurrency fixture", email: "race-" + randomUUID().slice(0, 8) + "@example.test",
+      phone: null, events: []
+    };
+    const results = await Promise.allSettled([
+      executeCommand(app, createCrmLeadCommand(context, KEY_ID, "crm-race-a-" + randomUUID(), lead)),
+      executeCommand(app, createCrmLeadCommand(context, KEY_ID, "crm-race-b-" + randomUUID(), lead))
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled" && result.value.kind === "committed")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    const rows = await admin.query(
+      "SELECT count(*)::int AS count FROM app.leads WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'legacy_id'=$3",
+      [tenantId, workspaceId, sourceId]
+    );
+    expect(rows.rows[0].count).toBe(1);
   });
 
   it("rolls back business mutation, audit and outbox while retaining TX-1 registration", async () => {

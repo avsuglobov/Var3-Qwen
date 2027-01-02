@@ -7,7 +7,7 @@ concurrency:
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, core/CORE-TENANT-ISOLATION-REGRESSION-20261230]
     paths:
       - "infra/txcore/migrations/**"
       - "infra/txcore/migrate.py"
@@ -51,7 +51,10 @@ on:
       - "web/lib/server/storage/pg-migrations.ts"
       - "web/lib/server/storage/pg-safe-harness.ts"
       - "web/tests/txcore-postgres.integration.test.ts"
+      - "web/tests/txcore-crm-leads.test.ts"
       - "web/tests/api-v1.test.ts"
+      - "web/app/api/v1/leads/route.ts"
+      - "web/app/api/collections/**"
       - "web/tests/auth.test.ts"
       - "web/tests/tenant-context.test.ts"
       - "web/tests/tx-context.test.ts"
@@ -77,7 +80,7 @@ on:
       - "infra/saas/w4/W4-004-ai-settlement-idempotency.sql"
       - ".github/workflows/w4-txcore-postgres.yml"
   push:
-    branches: [main, core/CORE-TENANT-ISOLATION-REGRESSION-20261230, core/P0-E-DURABLE-STORAGE-20270102]
+    branches: [main, core/CORE-TENANT-ISOLATION-REGRESSION-20261230, core/P0-E-DURABLE-STORAGE-20270102, core/P0-F-LEGACY-CUTOVER-20270102]
     paths:
       - "infra/txcore/migrations/**"
       - "infra/txcore/migrate.py"
@@ -143,7 +146,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ github.event_name == 'pull_request' && fromJSON('[17]') || fromJSON('[16, 17]') }}
+        pg: [16, 17]
     services:
       postgres:
         image: postgres:${{ matrix.pg }}
@@ -315,6 +318,15 @@ jobs:
           with psycopg.connect(os.environ["TXCORE_TEST_ADMIN_URL"]) as conn:
               conn.execute(Path("infra/txcore/w5/TC-W5-005-csat-request-response.sql").read_text())
           print("applied W5 CSAT request/response extension to isolated job-local PostgreSQL")
+          PY
+      - name: Apply W-5 user-TAC CRM agent crosswalk and append-only Lead events
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          with psycopg.connect(os.environ["TXCORE_TEST_ADMIN_URL"]) as conn:
+              conn.execute(Path("infra/txcore/w5/TC-W5-006-user-agent-identity-resolver.sql").read_text())
+          print("applied W5-006 user-TAC CRM identity and Lead event helpers to isolated job-local PostgreSQL")
           PY
       - name: Execute TAC, TX-1/TX-2, RLS, W-3 bridge and W-5 integration binding tests as app_login
         working-directory: web

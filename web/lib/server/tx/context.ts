@@ -8,6 +8,10 @@ import { releaseTacClient } from "../tac/pool-hygiene";
 
 export interface TransactionContext extends VerifiedTacContext {
   principal: "user";
+  /** Source identity is carried only from the re-resolved W-3 authorization, never request data. */
+  sourceTenantId?: string;
+  sourceWorkspaceId?: string;
+  sourceGenerationEpoch?: number;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -57,6 +61,39 @@ export function assertTransactionContext(context: TransactionContext): void {
   }
 }
 
+/** Re-resolve a previously authorized W-3 Tenant context and resolve its explicit TC identity crosswalk. */
+export async function resolveTransactionContextFromTenantAuthorization(authorized: TenantRequestContext): Promise<TransactionContext> {
+  if (!authorized || !authorized.userId || !authorized.workspaceId || !authorized.tenantId) {
+    throw new Error("A trusted W-3.1 Tenant authorization result is required");
+  }
+  const resolved = await resolveRuntimeTenantRequestContext(authorized.userId, authorized.workspaceId);
+  if (!resolved || resolved.userId !== authorized.userId || resolved.workspaceId !== authorized.workspaceId ||
+      resolved.tenantId !== authorized.tenantId || resolved.scopeGenerationEpoch !== authorized.scopeGenerationEpoch) {
+    throw new Error("W-3.1 Tenant authorization changed or its scope generation is stale");
+  }
+  const pool = await getTransactionPool();
+  const client = await pool.connect();
+  try {
+    const mapped = await client.query(
+      "SELECT actor_id, tenant_id, workspace_id FROM app.fn_w3_tc_identity_resolve($1,$2,$3,$4)",
+      [resolved.tenantId, resolved.workspaceId, resolved.scopeGenerationEpoch, resolved.userId]
+    );
+    const row = mapped.rows[0];
+    if (!row) throw new Error("W-3 identity has no owner-approved active TC user/Tenant/Workspace mapping and memberships");
+    const context: TransactionContext = {
+      actorId: String(row.actor_id), tenantId: String(row.tenant_id), workspaceId: String(row.workspace_id),
+      scope: "workspace", principal: "user",
+      sourceTenantId: resolved.tenantId,
+      sourceWorkspaceId: resolved.workspaceId,
+      sourceGenerationEpoch: resolved.scopeGenerationEpoch
+    };
+    assertTransactionContext(context);
+    return context;
+  } finally {
+    await releaseTacClient(client);
+  }
+}
+
 /**
  * Resolve TC identity only after the existing W-3 guard has established the
  * AsyncLocalStorage context. Re-resolve durable membership to close the gap
@@ -75,29 +112,7 @@ export async function resolveTransactionContextFromRequest(req: Request): Promis
   if (!resolved || resolved.tenantId !== active.tenantId || resolved.userId !== session.user.id) {
     throw new Error("W-3.1 Tenant authorization changed or is no longer valid");
   }
-  const pool = await getTransactionPool();
-  const client = await pool.connect();
-  try {
-    const mapped = await client.query(
-      "SELECT actor_id, tenant_id, workspace_id FROM app.fn_w3_tc_identity_resolve($1,$2,$3,$4)",
-      [resolved.tenantId, resolved.workspaceId, resolved.scopeGenerationEpoch, resolved.userId]
-    );
-    const row = mapped.rows[0];
-    if (!row) {
-      throw new Error("W-3 identity has no owner-approved active TC user/Tenant/Workspace mapping and memberships");
-    }
-    const context: TransactionContext = {
-      actorId: String(row.actor_id),
-      tenantId: String(row.tenant_id),
-      workspaceId: String(row.workspace_id),
-      scope: "workspace",
-      principal: "user"
-    };
-    assertTransactionContext(context);
-    return context;
-  } finally {
-    await releaseTacClient(client);
-  }
+  return resolveTransactionContextFromTenantAuthorization(resolved);
 }
 
 
