@@ -748,7 +748,8 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     const result = await deliverOutboxBatch({
       pool: app, context: workerContext, keyId: KEY_ID,
       workerId: "worker-adapter-timeout", deliveryTimeoutMs: 100,
-      deliver: async (_event, signal) => {
+      deliver: async (event, signal) => {
+        void event;
         adapterSignal = signal;
         return new Promise<void>(() => undefined);
       }
