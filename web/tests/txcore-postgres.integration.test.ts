@@ -10,8 +10,8 @@ import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
 import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
 import { issueTacAssertion, issueWorkerTacAssertion } from "@/lib/server/tac/issuer";
-import { executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
-import { imapAccountCursorKind, TELEGRAM_ACCOUNT_CURSOR_KIND } from "@/lib/server/tx/integration-account-cursor";
+import { executeAdvanceIntegrationAccountCursorCommand, executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
+import { imapAccountCursorKind, TELEGRAM_ACCOUNT_CURSOR_EPOCH, TELEGRAM_ACCOUNT_CURSOR_KIND } from "@/lib/server/tx/integration-account-cursor";
 import { readInboundWorkspaceWithPool } from "@/lib/server/tx/read-inbound";
 import { parseTcLegacyConversationProjection, parseTcLegacyLeadProjection } from "@/lib/server/tx/legacy-inbound-projection";
 import { resolveWorkspaceIntegrationSecret } from "@/lib/server/tx/workspace-execution";
@@ -1568,6 +1568,23 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     } finally {
       await releaseTacClient(agentProbe);
     }
+    const mailCursorInit = await executeAdvanceIntegrationAccountCursorCommand(app,inboundWorkerGrant,WORKER_KEY_ID,{
+      provider:"imap",accountId:"mailbox-support",cursorKind:imapAccountCursorKind("INBOX"),
+      cursorEpoch:"77",cursorOrder:9,cursorValue:{folder:"INBOX",uidValidity:"77",uid:9}
+    });
+    expect(mailCursorInit.kind).toBe("committed");
+
+    const archiveCursorSeed = await executeAdvanceIntegrationAccountCursorCommand(app,inboundWorkerGrant,WORKER_KEY_ID,{
+      provider:"imap",accountId:"mailbox-support",cursorKind:imapAccountCursorKind("Archive"),
+      cursorEpoch:"77",cursorOrder:5,cursorValue:{folder:"Archive",uidValidity:"77",uid:5}
+    });
+    expect(archiveCursorSeed.kind).toBe("committed");
+    const archiveEpochReset = await executeAdvanceIntegrationAccountCursorCommand(app,inboundWorkerGrant,WORKER_KEY_ID,{
+      provider:"imap",accountId:"mailbox-support",cursorKind:imapAccountCursorKind("Archive"),
+      cursorEpoch:"78",cursorOrder:1,cursorValue:{folder:"Archive",uidValidity:"78",uid:1},resetEpoch:true
+    });
+    expect(archiveEpochReset.kind).toBe("committed");
+
     const mailEvent = {
       accountId: "mailbox-support", folder: "INBOX", uidValidity: "77", uid: 10,
       messageId: "<mail-10@example.test>", fromAddress: "customer@example.test",
@@ -1630,6 +1647,12 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       [inboundImapBinding.rows[0].id, imapAccountCursorKind("INBOX")]
     );
     expect(mailCursor.rows).toEqual([{ cursor_epoch: "77", cursor_order: "10" }]);
+
+    const telegramCursorInit = await executeAdvanceIntegrationAccountCursorCommand(app,inboundWorkerGrant,WORKER_KEY_ID,{
+      provider:"telegram",accountId:"bot-support",cursorKind:TELEGRAM_ACCOUNT_CURSOR_KIND,
+      cursorEpoch:TELEGRAM_ACCOUNT_CURSOR_EPOCH,cursorOrder:99,cursorValue:{updateId:99}
+    });
+    expect(telegramCursorInit.kind).toBe("committed");
 
     const telegramEvent = {
       accountId: "bot-support", chatId: "chat-900", messageId: "1",
