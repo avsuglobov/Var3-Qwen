@@ -7,7 +7,9 @@ vi.mock("@/lib/server/store", () => ({
     driver: {
       name: "postgres",
       whenReady: async () => undefined,
-      query: async (_sql: string, values: unknown[] = []) => {
+      query: async (sql: string, values: unknown[] = []) => {
+        const placeholders = [...sql.matchAll(/\$(\d+)/g)].map((match) => Number(match[1]));
+        if (Math.max(...placeholders) !== values.length) throw new Error("SQL parameter count does not match values");
         const idempotencyKey = String(values[13]);
         if (state.rows.some((row) => row.tenantId === values[1] && row.idempotencyKey === idempotencyKey)) {
           return { rowCount: 0 };
@@ -15,7 +17,7 @@ vi.mock("@/lib/server/store", () => ({
         state.rows.push({
           tenantId: String(values[1]), userId: String(values[2]), operationId: String(values[3]),
           category: String(values[4]), provider: String(values[5]), usageUnit: String(values[10]),
-          usageAmount: Number(values[11]), outcome: String(values[12]), idempotencyKey
+          usageAmount: Number(values[11]), outcome: String(values[12]), idempotencyKey, metadata: String(values[14])
         });
         return { rowCount: 1 };
       }
@@ -43,7 +45,8 @@ describe("W-4.16 tenant AI provider usage runtime", () => {
       tenantId: "tenant-a", userId: "user-a", operationId: "stable-operation-1",
       category: "llm", usageUnit: "tokens", usageAmount: 20, outcome: "confirmed"
     });
-    expect(state.rows[0]?.idempotencyKey).toMatch(/^usage:[a-f0-9]{64}$/);\n    expect(JSON.parse(state.rows[0]!.metadata)).toMatchObject({ fallbackUsed: false, creditConversion: "not_configured" });
+    expect(state.rows[0]?.idempotencyKey).toMatch(/^usage:[a-f0-9]{64}$/);
+    expect(JSON.parse(state.rows[0]!.metadata)).toMatchObject({ fallbackUsed: false, creditConversion: "not_configured" });\n    expect(JSON.parse(state.rows[0]!.metadata)).toMatchObject({ fallbackUsed: false, creditConversion: "not_configured" });
   });
 
   it("keeps categories and fallback providers distinct within one parent operation", async () => {
