@@ -212,6 +212,12 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     try {
       await client.query("BEGIN");
       await establish(client, workerContext);
+      const actorType = await client.query("SELECT app.fn_session_actor_type() AS actor_type");
+      expect(actorType.rows[0].actor_type).toBe("user");
+      await client.query("SAVEPOINT outbox_actor_is_not_workspace_worker");
+      await expect(client.query("SELECT app.fn_worker_assert_active($1,$2,NULL)", [serviceActorId, tenantId]))
+        .rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT outbox_actor_is_not_workspace_worker");
       const ready = await client.query(
         "SELECT app.fn_outbox_worker_readiness($1,$2,$3::jsonb) AS ready",
         [tenantId, serviceActorId, JSON.stringify(manifest)]
