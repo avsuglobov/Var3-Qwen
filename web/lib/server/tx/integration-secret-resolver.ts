@@ -5,6 +5,7 @@
  * operation described in docs/txcore/TC-INTEGRATION-SECRET-RESOLVER-AND-MULTI-ACCOUNT-CONTRACT.md.
  * It must not SELECT secret_references under aiws_app RLS. Vault handles are opaque,
  * short-lived, Workspace/audience-bound and never contain credential plaintext.
+ * Vault errors are audited as denials; audit write failure always fails the resolve.
  */
 export type ProviderKind = "imap" | "telegram";
 
