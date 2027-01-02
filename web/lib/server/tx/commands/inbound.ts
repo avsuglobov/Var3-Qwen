@@ -530,7 +530,7 @@ export async function executeInboundMailCommand(
         }
         await markInboxApplied(tx, inbox.id);
         await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,cursorKind,uidValidity,event.uid,
-          {folder,uidValidity,uid:event.uid,messageId});
+          {folder,uidValidity,uid:event.uid,messageId},event.resetCursorEpoch === true);
         return { duplicate: true, inboxId: inbox.id, providerMessageId: String(old.id) };
       }
 
@@ -589,7 +589,7 @@ export async function executeInboundMailCommand(
         payload: { emailMessageId: String(stored.rows[0].id), messageId: String(message.rows[0].id), leadId:lead.id, conversationId:conversation.id }
       });
       await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,cursorKind,uidValidity,event.uid,
-        {folder,uidValidity,uid:event.uid,messageId});
+        {folder,uidValidity,uid:event.uid,messageId},event.resetCursorEpoch === true);
       await markInboxApplied(tx, inbox.id);
       return {
         duplicate: false, inboxId: inbox.id, leadId:lead.id, conversationId:conversation.id,
