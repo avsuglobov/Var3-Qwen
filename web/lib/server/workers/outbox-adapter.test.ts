@@ -27,7 +27,7 @@ describe("Outbox adapter delivery contract", () => {
   it("aborts a timed-out adapter and rejects with a typed timeout", async () => {
     let receivedSignal: AbortSignal | undefined;
     const adapter = vi.fn((receivedEvent: OutboxAdapterEvent, signal: AbortSignal) => {
-      void receivedEvent;
+      expect(receivedEvent).toEqual(event);
       receivedSignal = signal;
       return new Promise<void>(() => undefined);
     });
