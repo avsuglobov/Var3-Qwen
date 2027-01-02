@@ -99,3 +99,97 @@ export function claimCommunicationsOutboxCommand(
     }
   };
 }
+
+
+/** Acknowledge a provider delivery only while the worker still owns its lease token. */
+export function acknowledgeCommunicationsOutboxCommand(
+  context: WorkerTransactionContext,
+  keyId: string,
+  idempotencyKey: string,
+  eventId: string,
+  claimToken: string
+): CommandSpec<{ eventId: string; claimToken: string }, { delivered: true }> {
+  validate(context, "ack-worker", 1);
+  if (!UUID_RE.test(eventId) || !UUID_RE.test(claimToken)) {
+    throw new Error("Outbox event and claim token must be UUIDs");
+  }
+  const payload = { eventId, claimToken };
+  return {
+    namespace: "communications.outbox.ack",
+    context,
+    keyId,
+    idempotencyKey,
+    payload,
+    execute: async (tx: TxHandle) => {
+      const result = await tx.client.query(
+        `UPDATE app.transactional_outbox
+            SET status='delivered', delivered_at=now(), claim_token=NULL,
+                lease_until=NULL, locked_by=NULL, last_error=NULL
+          WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3
+            AND event_type='communications.message.delivery.requested'
+            AND status='delivering' AND claim_token=$4
+          RETURNING id`,
+        [eventId, context.tenantId, context.workspaceId, claimToken]
+      );
+      if (!result.rows.length) throw new Error("Outbox lease was lost or superseded; stale acknowledgement rejected");
+      await tx.audit({
+        action: "communications.outbox.delivered",
+        entityType: "outbox_event",
+        entityId: eventId,
+        payload: {}
+      });
+      return { delivered: true };
+    }
+  };
+}
+
+/** Persist a bounded failure code and schedule exponential retry or dead-letter. */
+export function failCommunicationsOutboxCommand(
+  context: WorkerTransactionContext,
+  keyId: string,
+  idempotencyKey: string,
+  eventId: string,
+  claimToken: string,
+  errorCode: string
+): CommandSpec<{ eventId: string; claimToken: string; errorCode: string }, { status: "failed" | "dead" }> {
+  validate(context, "ack-worker", 1);
+  if (!UUID_RE.test(eventId) || !UUID_RE.test(claimToken)) {
+    throw new Error("Outbox event and claim token must be UUIDs");
+  }
+  if (!/^[A-Z0-9_]{1,64}$/.test(errorCode)) {
+    throw new Error("Outbox error code must be a bounded non-secret identifier");
+  }
+  const payload = { eventId, claimToken, errorCode };
+  return {
+    namespace: "communications.outbox.fail",
+    context,
+    keyId,
+    idempotencyKey,
+    payload,
+    execute: async (tx: TxHandle) => {
+      const result = await tx.client.query(
+        `UPDATE app.transactional_outbox
+            SET status=CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'failed' END,
+                next_attempt_at=CASE
+                  WHEN attempts >= max_attempts THEN next_attempt_at
+                  ELSE now() + make_interval(secs => LEAST(900, 5 * power(2, LEAST(attempts - 1, 8)))::integer)
+                END,
+                claim_token=NULL, lease_until=NULL, locked_by=NULL, last_error=$5
+          WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3
+            AND event_type='communications.message.delivery.requested'
+            AND status='delivering' AND claim_token=$4
+          RETURNING status`,
+        [eventId, context.tenantId, context.workspaceId, claimToken, errorCode]
+      );
+      if (!result.rows.length) throw new Error("Outbox lease was lost or superseded; stale failure rejected");
+      const status = String(result.rows[0].status) as "failed" | "dead";
+      await tx.audit({
+        action: status === "dead" ? "communications.outbox.dead" : "communications.outbox.retry",
+        entityType: "outbox_event",
+        entityId: eventId,
+        payload: { errorCode, status }
+      });
+      return { status };
+    }
+  };
+}
