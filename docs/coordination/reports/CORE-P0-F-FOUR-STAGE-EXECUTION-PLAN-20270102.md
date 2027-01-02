@@ -1,0 +1,88 @@
+# CORE P0-F — план завершения миграции legacy persistence (этапы 1–4)
+
+**Дата:** 2027-01-02  
+**Интеграционная ветка:** `core/CORE-TENANT-ISOLATION-REGRESSION-20261230`  
+**Рабочая ветка:** `core/P0-F-LEGACY-CUTOVER-20270102`  
+**Связанный execution baseline:** [CORE-P0-F-LEGACY-CUTOVER-EXECUTION-20270102](../audits/CORE-P0-F-LEGACY-CUTOVER-EXECUTION-20270102.md)
+
+## Цель и неизменяемые ограничения
+
+Полностью перевести application persistence с legacy snapshot/write-behind путей на Transactional Core. Все мутации проходят через `executeCommand()`, выделенный `AIWS_TXCORE_DATABASE_URL`, серверный Tenant/Workspace context, TAC, RLS, idempotency, transactional audit/outbox и durable receipt. P0-E storage primitives сами по себе не являются разрешением обходить этот boundary.
+
+Не допускаются: переключение без route-level acceptance, доверие Tenant/Workspace из request body, отключение RLS/TAC, ослабление fail-closed guard, destructive backfill без сверки/rollback, удаление legacy до подтверждённого нулевого write traffic, staging/prod операции без доступной и явно настроенной среды.
+
+## Этап 1 — Migration framework и executable inventory
+
+**Результат:** воспроизводимый реестр всех API routes, server actions и workers; классификация read/mutation/mixed/direct SQL-or-file mutation; привязка к домену, владельцу и целевому CommandSpec; машинно проверяемые blockers и acceptance status.
+
+Работы:
+1. Просканировать весь `web/app/api/**/route.ts`, server actions и scheduled/webhook/queue workers.
+2. Найти прямые обращения к snapshot store, StorageLike, SQL, файловой системе, legacy search/blob и write-behind.
+3. Для каждого handler зафиксировать HTTP methods, operation class, persistence evidence и требуемый TX command namespace.
+4. Создать CI-проверку drift: новый route/worker не может остаться вне реестра.
+5. Добавить route-level acceptance contract: payload validation, server-derived identity, permission, idempotency/hash conflict, audit/outbox, receipt, replay/conflict/busy, cross-tenant negative tests, REST/e2e regression.
+6. Не маркировать endpoint migrated без ссылок на тесты и evidence.
+
+**Gate 1:** реестр генерируется детерминированно; coverage=100% для обнаруживаемых routes/workers; неизвестные/неразмеченные записи приводят к non-zero exit; проверки подтверждены CI.
+
+## Этап 2 — Domain-by-domain command cutover
+
+**Результат:** все бизнес-мутации переведены на CommandSpec + `executeCommand()`, reads — на tenant-fenced read adapters.
+
+Порядок вертикалей:
+1. CRM: leads, contacts, companies, deals и связанные активности.
+2. Conversations/messages/channels: inbox/outbox, delivery workers, webhook boundaries.
+3. Calendar/bookings/tasks/workflows: конкурентные изменения, leases и worker idempotency.
+4. Documents/approvals/courses/knowledge: ownership, versions, ACL и blob references.
+5. Preferences/company settings/data administration: import/export/reset строго tenant-scoped.
+6. Integrations/billing: provider callbacks, idempotent ledger entries, projections; никаких фиктивных финансовых записей.
+
+Для каждой вертикали: inventory → CommandSpec → schema/queries → server context → tests → data parity → staged reader/writer switch → evidence. Сохранять внешние REST contracts.
+
+**Gate 2:** ни одна мутация вертикали не обходит Transaction Core; replay/conflict/busy и cross-tenant/RLS отрицательные тесты PASS; старый путь остаётся только как контролируемый rollback/read fallback.
+
+## Этап 3 — Data backfill, parity и reader cutover
+
+**Результат:** attachments и search authoritative, все readers согласованы, legacy write traffic равен нулю.
+
+Работы:
+1. TC-0409 attachments: инвентаризация всех blob refs; идемпотентный backfill; SHA-256; byte length/content-type; owner-reference parity; orphan report; dual-read comparison; grace-period GC.
+2. TC-0701 search: полный source event backfill; deterministic projection; checkpoint + canonical checksum; replay-safe outbox consumer; lag/dead-letter мониторинг; reader shadow compare; переключение readers.
+3. Проверить counts, canonical hashes, ownership, tenant/workspace fences и referential integrity; расхождения блокируют cutover.
+4. Наблюдать rollback window, фиксировать zero legacy writes и возможность возврата readers без потери committed writes.
+5. Архивировать snapshots как read-only evidence согласно TC-0410.
+
+**Gate 3:** 100% ожидаемых ссылок/документов учтено; checksum и ownership parity PASS; search checkpoint завершён и checksum совпадает; все readers переключены; legacy writes=0 в течение утверждённого observation window; rollback drill PASS.
+
+## Этап 4 — Legacy retirement и full acceptance
+
+**Результат:** legacy snapshot engine, process-local mirrors, write-behind queues и устаревшие blob/search paths удалены; multi-process режим разрешён только после полного доказательства.
+
+Работы:
+1. TC-0801/0802 retirement по утверждённым migration gates; удалить legacy только после Gate 3.
+2. Удалить/закрыть `createLocalApi`, `StorageLike`, snapshot mutation/import paths, process-local search rebuilds и KV/blob mirrors, не оставляя скрытых fallback writes.
+3. Полная tenant isolation/W-4/TX-Core регрессия, все API/e2e и worker/webhook тесты.
+4. PostgreSQL 16 и 17 acceptance, multi-process concurrency/idempotency/restart tests.
+5. Backup/WAL/PITR, offsite retention и restore drill; измерить RPO/RTO.
+6. Только после всех PASS снять fail-closed запрет для multi-process; deployment остаётся отдельным согласованным действием.
+
+**Gate 4:** CI PASS на точном merge candidate SHA; PG16/17 PASS; multi-process PASS; restore drill PASS; zero legacy references/writes; security review PASS. До этого `AIWS_PG_MULTI_PROCESS=1` остаётся запрещённым.
+
+## Управление исполнением
+
+- Этапы выполняются строго по порядку 1 → 2 → 3 → 4, без перескакивания gates.
+- Внутри этапа вертикали идут последовательно; параллелить можно только независимые read-only исследования и тесты.
+- Каждая единица работы фиксируется отдельным commit/PR в рабочей ветке; интеграция — только в каноническую CORE ветку после проверки.
+- PR #184 остаётся Draft до появления проверяемых результатов; этот план не является подтверждением завершения этапов.
+- Отсутствие staging DB/credentials не блокирует framework и локальные тесты, но блокирует реальные backfill, PG16/17 runtime acceptance и restore drill.
+- Не создавать реальные principals, secrets, tenant identities или финансовые ledger entries без provisioned environment и approved crosswalk.
+
+## Текущий статус
+
+| Этап | Статус на момент фиксации |
+|---|---|
+| 1. Migration framework/inventory | В работе; исходный F1 baseline есть, executable coverage ещё не подтверждён |
+| 2. Domain command cutover | Не начат / не принят |
+| 3. Backfill and reader cutover | Заблокирован отсутствием завершённых domain commands и staging data |
+| 4. Retirement/full acceptance | Заблокирован Gate 2/3 и отсутствием staging runtime |
+
