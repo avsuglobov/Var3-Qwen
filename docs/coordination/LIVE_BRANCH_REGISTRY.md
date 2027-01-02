@@ -315,3 +315,8 @@ External review also flags unaccepted coverage for workers/schedulers, AI knowle
 - **Required evidence:** deterministic tests against production code and PostgreSQL/HTTP boundaries; run relevant unit/type/lint checks and PG16/PG17 acceptance; record exact commit SHA, CI run URLs, test results, and remaining gaps. No mock may bypass the authorization boundary.
 - **Guardrails:** work only in the named branch; no additional branch/PR, no force-push, no merge, and no changes to `main`. Do not mark AUDIT-008/009 resolved and do not lift customer-data admission NO-GO until fixes and independent evidence are reviewed.
 - **Execution status:** task published in Issue #174 and GitHub Copilot was explicitly pinged; implementation/CI completion is **not yet verified**. Branch was still at its base SHA when last checked.
+
+
+## Live SECURITY branch checkpoint — 2027-01-02 19:59 +07
+
+This entry supersedes earlier SECURITY PR #180 snapshots in this copy of the registry/matrix. Active branch: `security/ASYNC-TENANT-ISOLATION-20270101`; exact HEAD `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`; PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) OPEN / UNMERGED (mergeable=true). Exact-HEAD W-4 PG16/PG17, W-3.1, security drift, staging bundle and deployment preflight are SUCCESS. CI is QUEUED; UI audit, W-1 PG16/PG17, UI W-4 static and CORE hosted E2E are IN PROGRESS. See [SECURITY-BRANCH-RECONCILIATION-20270102.md](reports/SECURITY-BRANCH-RECONCILIATION-20270102.md) and PR #180 for live evidence. Do not mark the branch fully accepted or merge-ready while required runs are incomplete. No merge or production action is authorized.
