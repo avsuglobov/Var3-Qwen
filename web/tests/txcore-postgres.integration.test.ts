@@ -1369,7 +1369,9 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
          pg_get_userbyid(p.proowner) AS append_owner,
          p.proconfig AS append_config,
          has_table_privilege('aiws_app','app.w3_tc_identity_audit','INSERT') AS app_can_insert,
-         has_table_privilege('aiws_rls_helper','app.w3_tc_identity_audit','INSERT') AS helper_can_insert
+         has_table_privilege('aiws_rls_helper','app.w3_tc_identity_audit','INSERT') AS helper_can_insert,
+         (SELECT gp.prosecdef FROM pg_proc gp WHERE gp.oid='app.fn_guard_w3_tc_user_mapping()'::regprocedure) AS guard_security_definer,
+         (SELECT pg_get_userbyid(gp.proowner) FROM pg_proc gp WHERE gp.oid='app.fn_guard_w3_tc_user_mapping()'::regprocedure) AS guard_owner
        FROM pg_class c
        CROSS JOIN pg_proc p
        WHERE c.oid='app.w3_tc_identity_audit'::regclass
@@ -1381,7 +1383,9 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       append_security_definer: true,
       append_owner: "aiws_rls_helper",
       app_can_insert: false,
-      helper_can_insert: true
+      helper_can_insert: true,
+      guard_security_definer: true,
+      guard_owner: "aiws_rls_helper"
     });
     const guardMetadata = await admin.query(
       `SELECT p.prosecdef AS trigger_security_definer,
