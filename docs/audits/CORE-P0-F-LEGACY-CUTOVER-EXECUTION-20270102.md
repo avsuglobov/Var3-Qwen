@@ -136,3 +136,13 @@ The four-stage execution plan is recorded in `docs/coordination/reports/CORE-P0-
 - V1 create requires `Idempotency-Key` and uses a deterministic source ID/payload for retry stability. Collection REST writes and batch import attach UUID idempotency headers.
 - CI [run 53270467475](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53270467475) SUCCESS on exact SHA `5f7be3ff6a44c04216acf704c309b9ea79db9a15`: registry discovery, web typecheck, 5 CRM command tests and 16 REST adapter tests PASS.
 - The feature gate remains OFF. Runtime/keyring, approved identity crosswalk, staging data parity, PostgreSQL runtime acceptance and end-to-end negative tenant tests remain outstanding.
+
+## CRM vertical hardening — implementation and pending acceptance (2027-01-02)
+
+The CRM lead command path now synchronizes normalized contacts, resolves source agents through the owner-approved W-3→TC agent mapping table under a user TAC, preserves the versioned legacy DTO and appends event history through a narrow SECURITY DEFINER helper. The new additive migration is infra/txcore/w5/TC-W5-006-user-agent-identity-resolver.sql; it does not widen generic aiws_app RLS policies or expose mapping tables to the runtime role.
+
+V1 create requires a caller-supplied Idempotency-Key; its deterministic source ID makes retries stable. TX-1 request hashes enforce replay for identical requests and conflict for changed payloads. The command serializes the source Lead ID with a transaction advisory lock, preventing two different idempotency keys from creating duplicate source IDs. REST collection writes retain UUID idempotency headers.
+
+PG16/PG17 integration coverage has been added for the actual app_login/TAC/TX-1/TX-2 path using disposable synthetic Tenant/Workspace/user fixtures and an explicitly approved synthetic agent crosswalk. It checks normalized contact updates, Lead projection/events, audit/outbox, replay, conflict, concurrent creation and cross-Tenant RLS. The workflow applies W5-006 before the integration suite and now runs both PostgreSQL majors on the CORE PR target.
+
+**Do not confuse synthetic acceptance with live staging acceptance.** Real owner-approved mappings, provisioned staging DSN/TAC secrets and real tenant data parity remain external prerequisites. Feature flag stays OFF and no production cutover is authorized. Current CI status is pending final confirmation; this audit will record the exact PG16/17 and CRM run IDs/SHA after they complete.
