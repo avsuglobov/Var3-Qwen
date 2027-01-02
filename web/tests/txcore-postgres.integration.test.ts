@@ -1510,6 +1510,23 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       [tenantId,workspaceId]
     );
     expect(inboundW3Mapping.rows).toHaveLength(1);
+    const inboundImapBinding = await admin.query(
+      `SELECT a.id,a.tenant_integration_id FROM app.tenant_integration_accounts a
+        WHERE a.tenant_id=$1 AND a.workspace_id=$2 AND a.provider='imap' AND a.account_key='mailbox-support'`,
+      [tenantId,workspaceId]
+    );
+    const inboundTelegramBinding = await admin.query(
+      `SELECT a.id,a.tenant_integration_id FROM app.tenant_integration_accounts a
+        WHERE a.tenant_id=$1 AND a.workspace_id=$2 AND a.provider='telegram' AND a.account_key='bot-support'`,
+      [tenantId,workspaceId]
+    );
+    expect(inboundImapBinding.rows).toHaveLength(1);
+    expect(inboundTelegramBinding.rows).toHaveLength(1);
+    await admin.query(
+      `UPDATE app.tenant_integrations SET status='enabled',enabled_at=now(),disabled_at=NULL
+        WHERE id=ANY($1::uuid[])`,
+      [[inboundImapBinding.rows[0].tenant_integration_id,inboundTelegramBinding.rows[0].tenant_integration_id]]
+    );
     const inboundTargetAgentId = randomUUID();
     await admin.query(
       `INSERT INTO app.agents(id,tenant_id,workspace_id,name,role,status,instruction)
@@ -1551,7 +1568,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       await releaseTacClient(agentProbe);
     }
     const mailEvent = {
-      accountId: "imap-account-1", folder: "INBOX", uidValidity: "77", uid: 10,
+      accountId: "mailbox-support", folder: "INBOX", uidValidity: "77", uid: 10,
       messageId: "<mail-10@example.test>", fromAddress: "customer@example.test",
       fromName: "Mail Customer", toAddress: "sales@example.test",
       subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z",
@@ -1614,7 +1631,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     expect(mailCursor.rows).toEqual([{ cursor_epoch: "77", cursor_order: "10" }]);
 
     const telegramEvent = {
-      accountId: "telegram-bot-1", chatId: "chat-900", messageId: "1",
+      accountId: "bot-support", chatId: "chat-900", messageId: "1",
       updateId: 100, fromUser: "Telegram Customer", username: "tg_customer", chatType: "private" as const,
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z",
       legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Telegram Customer"}
@@ -1651,7 +1668,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       idempotencyKey: "webhook-cursor-read",
       payload: { read: true },
       execute: async (tx) => {
-        const rows = await tx.client.query("SELECT count(*)::int AS count FROM app.worker_source_cursors");
+        const rows = await tx.client.query("SELECT count(*)::int AS count FROM app.integration_account_cursors");
         return { count: rows.rows[0].count };
       }
     });
@@ -1665,10 +1682,10 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       payload: { write: true },
       execute: async (tx) => {
         await tx.client.query(
-          `INSERT INTO app.worker_source_cursors
-             (tenant_id, workspace_id, provider, account_key, cursor_epoch, cursor_order, cursor_value)
-           VALUES ($1,$2,'telegram','webhook-must-not-write','telegram',999,'{"updateId":999}'::jsonb)`,
-          [tenantId, workspaceId]
+          `INSERT INTO app.integration_account_cursors
+             (tenant_id,workspace_id,binding_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
+           VALUES ($1,$2,$3,'telegram:updates','telegram-update-v1',999,'{"updateId":999}'::jsonb)`,
+          [tenantId,workspaceId,inboundTelegramBinding.rows[0].id]
         );
         return { written: true };
       }
