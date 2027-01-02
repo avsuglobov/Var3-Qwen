@@ -132,7 +132,7 @@ describe("Workspace encrypted-file vault handles", () => {
     const vault = new WorkspaceFileIntegrationVaultHandleProvider();
     const assertCurrent = vi.fn(async () => undefined);
     const handle = await vault.issueHandle({
-      sourceWorkspaceId:workspaceId,assertCurrent,
+      sourceWorkspaceId:workspaceId,accountKey:"mail-sales",assertCurrent,
       secretReferenceId:mailRef,tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:3,keyVersion:1,provider:"imap",audience:"imap-worker"
     });
@@ -141,7 +141,7 @@ describe("Workspace encrypted-file vault handles", () => {
       .rejects.toThrow(/absent, expired, mismatched or already consumed/);
 
     const revokedHandle = await vault.issueHandle({
-      sourceWorkspaceId:workspaceId,assertCurrent:async () => undefined,
+      sourceWorkspaceId:workspaceId,accountKey:"mail-sales",assertCurrent:async () => undefined,
       secretReferenceId:mailRef,tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:3,keyVersion:1,provider:"imap",audience:"imap-worker"
     });
@@ -151,7 +151,7 @@ describe("Workspace encrypted-file vault handles", () => {
       .rejects.toThrow(/absent, expired, mismatched or already consumed/);
 
     const useTimeRevocation = await vault.issueHandle({
-      sourceWorkspaceId:workspaceId,assertCurrent:async () => { throw new Error("binding revoked"); },
+      sourceWorkspaceId:workspaceId,accountKey:"mail-sales",assertCurrent:async () => { throw new Error("binding revoked"); },
       secretReferenceId:mailRef,tenantId,workspaceId:tcWorkspaceId,
       bindingId,bindingGeneration:3,keyVersion:1,provider:"imap",audience:"imap-worker"
     });
