@@ -213,7 +213,7 @@ export async function readIntegrationAccountCursor(
   cursorKind: string
 ): Promise<IntegrationAccountCursor | null> {
   const validKind = provider === "imap"
-    ? /^imap:[A-Za-z0-9._/-]{1,100}$/.test(cursorKind)
+    ? /^imap:[0-9a-f]{64}$/.test(cursorKind)
     : cursorKind === "telegram:updates";
   if (!validKind) throw new Error("Invalid integration account cursor kind");
   const binding = await resolveDbBinding(scope,provider,accountKey);
