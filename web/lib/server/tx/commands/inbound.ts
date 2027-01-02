@@ -27,6 +27,8 @@ export interface InboundMailEvent {
   folder: string;
   uidValidity: string;
   uid: number;
+  /** Set only after the poller explicitly observes a provider UIDVALIDITY change. */
+  resetCursorEpoch?: boolean;
   messageId: string;
   fromAddress: string;
   fromName?: string | null;
@@ -162,7 +164,8 @@ async function advanceAccountCursor(
   cursorKind: string,
   epoch: string,
   order: number,
-  value: Record<string, unknown>
+  value: Record<string, unknown>,
+  allowEpochReset = false
 ): Promise<void> {
   if (!/^(imap:[0-9a-f]{64}|telegram:updates)$/.test(cursorKind) ||
       !epoch || epoch.length > 200 || !Number.isSafeInteger(order) || order < 0) {
@@ -170,25 +173,33 @@ async function advanceAccountCursor(
   }
   const json = JSON.stringify(value);
   if (json === undefined) throw new Error("Integration account cursor must be JSON serializable");
-  await tx.client.query(
-    `INSERT INTO app.integration_account_cursors(tenant_id,workspace_id,binding_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
-     VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)
-     ON CONFLICT(binding_id,cursor_kind) DO UPDATE
-       SET cursor_epoch=EXCLUDED.cursor_epoch,
-           cursor_order=CASE WHEN app.integration_account_cursors.cursor_epoch=EXCLUDED.cursor_epoch
-                             THEN GREATEST(app.integration_account_cursors.cursor_order,EXCLUDED.cursor_order)
-                             ELSE EXCLUDED.cursor_order END,
-           cursor_value=CASE WHEN app.integration_account_cursors.cursor_epoch<>EXCLUDED.cursor_epoch
-                                  OR EXCLUDED.cursor_order>=app.integration_account_cursors.cursor_order
-                             THEN EXCLUDED.cursor_value
-                             ELSE app.integration_account_cursors.cursor_value END,
-           updated_at=now()
-     WHERE app.integration_account_cursors.cursor_epoch<>EXCLUDED.cursor_epoch
-        OR EXCLUDED.cursor_order>=app.integration_account_cursors.cursor_order`,
-    [tenantId,workspaceId,bindingId,cursorKind,epoch,order,json]
+  const existing = await tx.client.query(
+    `SELECT cursor_epoch,cursor_order FROM app.integration_account_cursors
+      WHERE binding_id=$1 AND cursor_kind=$2 FOR UPDATE`,
+    [bindingId,cursorKind]
   );
-}
-function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): InboundAttachmentMetadata[] {
+  if (!existing.rows[0]) {
+    await tx.client.query(
+      `INSERT INTO app.integration_account_cursors
+         (tenant_id,workspace_id,binding_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
+       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+      [tenantId,workspaceId,bindingId,cursorKind,epoch,order,json]
+    );
+    return;
+  }
+  const currentEpoch = String(existing.rows[0].cursor_epoch);
+  const currentOrder = Number(existing.rows[0].cursor_order);
+  if (currentEpoch !== epoch && !allowEpochReset) {
+    throw new Error("IMAP UIDVALIDITY changed; explicit cursor epoch reset is required");
+  }
+  if (currentEpoch === epoch && order < currentOrder) return;
+  await tx.client.query(
+    `UPDATE app.integration_account_cursors
+        SET cursor_epoch=$3,cursor_order=$4,cursor_value=$5::jsonb,updated_at=now()
+      WHERE binding_id=$1 AND cursor_kind=$2`,
+    [bindingId,cursorKind,epoch,order,json]
+  );
+}function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): InboundAttachmentMetadata[] {
   const attachments = input ?? [];
   if (attachments.length > 3) throw new Error("Legacy projection supports at most three message attachments");
   return attachments.map((attachment) => {
@@ -483,7 +494,7 @@ export async function executeInboundMailCommand(
       const cursorKind = imapAccountCursorKind(folder);
       const inbox = await claimInbox(tx, context.tenantId, context.workspaceId!, "imap", externalId, normalized);
       if (inbox.duplicate) {
-        await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,cursorKind,uidValidity,event.uid,{folder,uidValidity,uid:event.uid,messageId});
+        await advanceAccountCursor(tx,context.tenantId,context.workspaceId!,bindingId,cursorKind,uidValidity,event.uid,{folder,uidValidity,uid:event.uid,messageId},event.resetCursorEpoch === true);
         return { duplicate: true, inboxId: inbox.id };
       }
       const projectionAgent = normalized.legacyProjection
