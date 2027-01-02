@@ -73,7 +73,7 @@ describe("Transaction Core CRM lead command specs", () => {
   it("updates only the requested scoped source lead and emits audit/outbox", async () => {
     const fake = fakeTx((sql) => sql.includes("SELECT id, name") ? [{
       id:"55555555-5555-4555-8555-555555555555", name:"Иван", channel:"web_widget",
-      stage:"new", funnel_id:"fn-sales", value:1200, data:{legacy_id:"LD-9001",stageId:"new",funnelId:"fn-sales",agentId:"ag-sales",events:[]}
+      stage:"new", funnel_id:"fn-sales", value:1200, data:{legacy_id:"LD-9001",stageId:"new",funnelId:"fn-sales",agentId:"ag-sales",events:[],legacyProjection:{version:1,dto:lead}}
     }] : []);
     const spec = updateCrmLeadCommand(context, "tac-202701-test-1", "request-update-1", "LD-9001", {name:"Иван Петрович",stageId:"qualified"});
     const result = await spec.execute(fake.tx);
