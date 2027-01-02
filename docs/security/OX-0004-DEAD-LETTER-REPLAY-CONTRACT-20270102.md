@@ -1,7 +1,7 @@
-# OX-0004 — Dead-letter replay contract (design; not applied)
+# OX-0004 — Dead-letter replay contract and implementation acceptance
 
 Date: 2027-01-02  
-Status: **IMPLEMENTATION COMMITTED / PG16-PG17 ACCEPTANCE PENDING**  
+Status: **IMPLEMENTATION ACCEPTED / PG16-PG17 CI ACCEPTANCE PASS**  
 Target branch: `security/ASYNC-TENANT-ISOLATION-20270101`  
 Implementation HEAD at initial OX-0004 code: `e14e5858b8dc9a06defcf300f310f2e919a5a195` (subsequent checksum-pin commits follow)
 
@@ -193,9 +193,17 @@ Initial implementation is now present on the target branch:
 - The migration registry and PostgreSQL integration suite now include initial
   OX-0004 positive/idempotency and negative cross-Tenant/non-dead cases.
 
-This is implementation-in-progress, not accepted. The CI run on the latest
-checksum-pinned branch head must pass, including the live disposable PostgreSQL
-16/17 migration and replay integration matrix. Any SQL, permission, test, or
-checksum failures must be corrected and rerun against the resulting exact HEAD.
-No production/staging migration, replay-role provisioning, event replay, or
-worker activation is authorized.
+This was the implementation status at the time of the initial commit. It is superseded by the exact-head acceptance record in section 11 below. No production/staging migration, replay-role provisioning, event replay, or worker activation is authorized.
+
+
+## 11. Final implementation and PostgreSQL acceptance — 2027-01-02
+
+**Accepted in disposable CI on implementation SHA `655625191a3823f18291eb2c9f09c721fa9985a7`.**
+
+- The main CI run completed successfully: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406412.
+- Its TXCORE cluster isolation jobs completed successfully on PostgreSQL 16 and PostgreSQL 17. Logs show OX service-actor authorization, direct DML denial, cross-Tenant denial, replay-admin role separation, replay audit privacy, and bounded replay negative controls being exercised.
+- W-4 TC/TX acceptance completed successfully: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269406402.
+- The extension remains forward-only and independently checksummed. The worker's exact OX-0001..0004 manifest is pinned in runtime readiness.
+- Receiver-side semantics remain at-least-once. Stable event UUID is the receiver idempotency key; exactly-once external side effects are not claimed.
+
+No staging/production database was migrated; no replay admin LOGIN, service actor, TAC secret, worker, or external adapter was provisioned or activated.
