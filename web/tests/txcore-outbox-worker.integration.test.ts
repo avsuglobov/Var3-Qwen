@@ -944,7 +944,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     // Earlier tests deliberately leave retryable events behind; isolate this
     // loop test so its two events are the only eligible rows in the Tenant.
     await admin.query(
-      "UPDATE app.transactional_outbox SET status='delivered',claim_token=NULL,lease_until=NULL,claimed_by=NULL WHERE tenant_id=$1 AND status IN ('pending','failed')",
+      "UPDATE app.transactional_outbox SET status='delivered',claim_token=NULL,lease_until=NULL,locked_by=NULL WHERE tenant_id=$1 AND status IN ('pending','failed')",
       [tenantId]
     );
     const first = await insertOutbox("test.loop.shutdown.first");
