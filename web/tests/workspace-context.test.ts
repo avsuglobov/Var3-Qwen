@@ -4,6 +4,21 @@ import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/cont
 describe("runWithWorkspace authorization context inheritance", () => {
   const tenant = "00000000-0000-4000-8000-000000000123";
 
+
+  it("preserves the verified W-3 generation for the same worker Workspace and clears it on a scope switch", () => {
+    runWithWorkspace("ws-a", () => {
+      expect(workspaceContext()).toMatchObject({
+        tenantId: tenant, scopeGenerationEpoch: 9, actorType: "system_worker"
+      });
+      runWithWorkspace("ws-b", () => {
+        expect(workspaceContext()).toEqual({ workspaceId: "ws-b", userId: null, role: null });
+      });
+    }, {
+      userId: null, role: null, tenantId: tenant,
+      scopeGenerationEpoch: 9, actorType: "system_worker"
+    });
+  });
+
   it("inherits Tenant identity and role for the same Workspace and principal", () => {
     runWithWorkspace("ws-a", () => {
       runWithWorkspace("ws-a", () => {
