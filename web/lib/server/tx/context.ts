@@ -8,6 +8,10 @@ import { releaseTacClient } from "../tac/pool-hygiene";
 
 export interface TransactionContext extends VerifiedTacContext {
   principal: "user";
+  /** Source identity is carried only from the re-resolved W-3 authorization, never request data. */
+  sourceTenantId?: string;
+  sourceWorkspaceId?: string;
+  sourceGenerationEpoch?: number;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -78,7 +82,10 @@ export async function resolveTransactionContextFromTenantAuthorization(authorize
     if (!row) throw new Error("W-3 identity has no owner-approved active TC user/Tenant/Workspace mapping and memberships");
     const context: TransactionContext = {
       actorId: String(row.actor_id), tenantId: String(row.tenant_id), workspaceId: String(row.workspace_id),
-      scope: "workspace", principal: "user"
+      scope: "workspace", principal: "user",
+      sourceTenantId: resolved.tenantId,
+      sourceWorkspaceId: resolved.workspaceId,
+      sourceGenerationEpoch: resolved.scopeGenerationEpoch
     };
     assertTransactionContext(context);
     return context;
