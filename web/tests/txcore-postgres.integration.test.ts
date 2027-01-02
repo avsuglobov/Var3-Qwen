@@ -1107,7 +1107,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     );
     const imapParent = await admin.query(
       `INSERT INTO app.tenant_integrations(tenant_id,workspace_id,integration_id,integration_version_id,status,enabled_at)
-       VALUES ($1,NULL,$3,$4,'enabled',now())
+       VALUES ($1,NULL,$2,$3,'enabled',now())
        ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=NULL,
          integration_version_id=EXCLUDED.integration_version_id,status='enabled',enabled_at=now(),disabled_at=NULL
        RETURNING id`,
