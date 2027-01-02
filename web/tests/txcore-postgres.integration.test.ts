@@ -77,8 +77,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     const keyFile = join(keyFileDir, "keyring.json");
     writeFileSync(keyFile, JSON.stringify([
       { key_id: KEY_ID, max_ttl_seconds: 120, secret: secret.toString("hex") },
-      { key_id: WORKER_KEY_ID, max_ttl_seconds: 120, secret: workerSecret.toString("hex") },
-      { key_id: WEBHOOK_KEY_ID, max_ttl_seconds: 120, secret: webhookSecret.toString("hex") }
+      { key_id: WORKER_KEY_ID, max_ttl_seconds: 120, secret: workerSecret.toString("hex") }
     ]), { mode: 0o600 });
     loadTacKeyring(keyFile, "test");
 
