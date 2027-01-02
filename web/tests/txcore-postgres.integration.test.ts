@@ -1535,6 +1535,11 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       await owner.query("ROLLBACK");
       await owner.query("BEGIN");
       await owner.query("SET LOCAL ROLE aiws_migrator");
+      const ownerVisibleAudit = await owner.query(
+        "SELECT audit_id FROM app.w3_tc_identity_audit WHERE audit_id=$1",
+        [auditId]
+      );
+      expect(ownerVisibleAudit.rows).toHaveLength(1);
       await expect(owner.query(
         "UPDATE app.w3_tc_identity_audit SET action='forged' WHERE audit_id=$1",
         [auditId]
