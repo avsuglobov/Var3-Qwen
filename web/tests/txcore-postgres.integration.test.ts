@@ -1089,7 +1089,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
   it("resolves account bindings under TAC, isolates sibling Workspaces, rotates refs and enforces revocation", async () => {
     const workerGrant = {
       principalId: workerActorId, tenantId, workspaceId,
-      principalType: "worker" as const, tacKeyId: WORKER_KEY_ID
+      principalType: "worker" as const, tacKeyId: WORKER_KEY_ID,
+      sourceTenantId:tenantId,sourceWorkspaceId:workspaceId,sourceGenerationEpoch:1
     };
     const workerContext = workerTransactionContextFromTrustedGrant(workerGrant);
     const assertion = issueWorkerTacAssertion(workerContext, WORKER_KEY_ID);
@@ -1471,7 +1472,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     switchTestKeyring([WEBHOOK_KEY_ID]);
     const webhookGrant = workerTransactionContextFromTrustedGrant({
       principalId:webhookActorId,tenantId,workspaceId,
-      principalType:"webhook",tacKeyId:WEBHOOK_KEY_ID
+      principalType:"webhook",tacKeyId:WEBHOOK_KEY_ID,
+      sourceTenantId:tenantId,sourceWorkspaceId:workspaceId,sourceGenerationEpoch:1
     });
     const webhookAssertion = issueWorkerTacAssertion(webhookGrant,WEBHOOK_KEY_ID);
     const webhookClient = await app.connect();
@@ -1809,7 +1811,10 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       tenantId,
       workspaceId,
       principalType: "webhook",
-      tacKeyId: WEBHOOK_KEY_ID
+      tacKeyId: WEBHOOK_KEY_ID,
+      sourceTenantId:tenantId,
+      sourceWorkspaceId:workspaceId,
+      sourceGenerationEpoch:1
     });
     const assertion = issueWorkerTacAssertion(grant, WEBHOOK_KEY_ID);
     await admin.query(
