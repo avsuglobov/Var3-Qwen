@@ -33,7 +33,7 @@ files; aiws_app, aiws_rls_helper, and aiws_migrator; PostgreSQL 16 or 17.
 Run as the isolated cluster administrator:
 
     python -m pip install "psycopg[binary]>=3.2,<4"
-    python -m py_compile infra/txcore/extensions/outbox_worker/migrate.py
+    python -m py_compile infra/txcore/extensions/outbox_worker/migrate.py infra/txcore/extensions/outbox_worker/service_actor_admin.py infra/txcore/extensions/outbox_worker/outbox_replay_admin.py
     python -m unittest discover -s infra/txcore/extensions/outbox_worker -p 'test_*.py' -v
     TXCORE_TEST_ADMIN_URL="$DISPOSABLE_PG_DSN" python infra/txcore/extensions/outbox_worker/migrate.py
     TXCORE_TEST_ADMIN_URL="$DISPOSABLE_PG_DSN" python infra/txcore/extensions/outbox_worker/migrate.py
