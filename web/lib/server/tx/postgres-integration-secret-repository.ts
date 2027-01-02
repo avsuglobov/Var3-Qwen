@@ -213,7 +213,7 @@ export async function withCurrentWorkerIntegrationAccount<T>(
   provider: ProviderKind,
   accountKey: string,
   audience: string,
-  action: (credential: MailAccount | TelegramBot) => Promise<T>
+  action: (credential: MailAccount | TelegramBot, scope: VerifiedIntegrationScope, grant: ReturnType<typeof workerTransactionContextFromTrustedGrant> extends never ? never : import("./context").TrustedWorkerGrant) => Promise<T>
 ): Promise<T> {
   const active = workspaceContext();
   if (!active || active.actorType !== "system_worker" || !active.tenantId ||
@@ -240,8 +240,8 @@ export async function withCurrentWorkerIntegrationAccount<T>(
     scope,provider,accountKey,audience
   });
   return provider === "imap"
-    ? vault.withImapAccount(resolved,action as (account: MailAccount) => Promise<T>)
-    : vault.withTelegramBot(resolved,action as (bot: TelegramBot) => Promise<T>);
+    ? vault.withImapAccount(resolved,(account) => action(account,scope,grant))
+    : vault.withTelegramBot(resolved,(bot) => action(bot,scope,grant));
 }
 
 export interface IntegrationAccountCursor {
