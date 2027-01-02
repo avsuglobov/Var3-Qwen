@@ -54,6 +54,7 @@ describe("Transaction Core CRM lead command specs", () => {
     const spec = createCrmLeadCommand(context, "tac-202701-test-1", "request-create-1", lead);
     const result = await spec.execute(fake.tx);
     expect(result.id).toBe("LD-9001");
+    expect(fake.calls.some(c => c.sql.includes("pg_advisory_xact_lock"))).toBe(true);
     expect(fake.calls.some(c => c.sql.includes("INSERT INTO app.contacts"))).toBe(true);
     expect(fake.calls.some(c => c.sql.includes("INSERT INTO app.leads"))).toBe(true);
     expect(fake.audits).toHaveLength(1);
