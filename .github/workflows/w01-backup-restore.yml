@@ -20,6 +20,12 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  push:
+    branches:
+      - core/P0-E-DURABLE-STORAGE-20270102
+    paths:
+      - "infra/backup/**"
+      - ".github/workflows/w01-backup-restore.yml"
   workflow_dispatch: {}
 
 permissions:
