@@ -1,4 +1,5 @@
 import { mailPollTick } from "@/lib/server/mail/ingest";
+import { mailPollTickTc } from "@/lib/server/mail/tc-poller";
 import { readMailBlock } from "@/lib/server/secrets";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
@@ -36,7 +37,14 @@ export async function mailPollTickSafe(): Promise<void> {
       if (minute % Math.max(1, Math.round((block.pollIntervalSec ?? 120) / 60)) !== 0) return;
     }
     await assertTenantSideEffectAllowed();
-    await mailPollTick();
+    if (process.env.AIWS_TXCORE_MAIL_POLLER_ENABLED === "true") {
+      if (process.env.AIWS_TXCORE_RUNTIME_ENABLED !== "true") {
+        throw new Error("TC mail poller requires the explicit Transaction Core runtime gate");
+      }
+      await mailPollTickTc();
+    } else {
+      await mailPollTick();
+    }
   } catch (e) {
     console.warn(`[mail] тик опроса не выполнен: ${e instanceof Error ? e.message.slice(0, 200) : "неизвестная ошибка"}`);
   }
