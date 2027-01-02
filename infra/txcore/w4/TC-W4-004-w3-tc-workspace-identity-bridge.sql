@@ -53,7 +53,7 @@ CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $w4_fn$
 DECLARE v_generation bigint; v_epoch bigint;
 BEGIN
   PERFORM pg_advisory_xact_lock(
@@ -85,7 +85,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$w4_fn$;
 ALTER FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert() FROM PUBLIC;
 GRANT SELECT (id, status, generation_epoch) ON public.saas_tenants TO aiws_rls_helper;
@@ -165,6 +165,26 @@ ALTER TABLE app.w3_tc_identity_audit FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit OWNER TO aiws_migrator;
 REVOKE ALL ON app.w3_tc_identity_audit FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper;
 GRANT INSERT ON app.w3_tc_identity_audit TO aiws_rls_helper;
+REVOKE UPDATE, DELETE ON app.w3_tc_identity_audit
+  FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator, aiws_rls_helper;
+CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_append(
+  p_entity_id uuid, p_payload jsonb
+)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $w3_identity_audit$
+BEGIN
+  IF p_entity_id IS NULL OR p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object' THEN
+    RAISE EXCEPTION 'invalid identity revocation audit payload' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO app.w3_tc_identity_audit(actor_type,actor_id,action,entity_type,entity_id,payload)
+  VALUES ('system',NULL,'w3_tc_user_mapping.revoked','w3_tc_user_mapping',p_entity_id,p_payload);
+END;
+$w3_identity_audit$;
+ALTER FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb) OWNER TO aiws_rls_helper;
+REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_audit_append(uuid, jsonb)
+  FROM PUBLIC, aiws_app, aiws_migrator, aiws_readonly, aiws_operator;
 CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_audit_append_only()
 RETURNS trigger LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
 BEGIN RAISE EXCEPTION 'W-3/TC identity audit is append-only' USING ERRCODE='55000'; END;
@@ -176,7 +196,7 @@ CREATE TRIGGER w3_tc_identity_audit_append_only BEFORE UPDATE OR DELETE ON app.w
 
 CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_user_mapping()
 RETURNS trigger
-LANGUAGE plpgsql
+LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
 AS $$
 BEGIN
@@ -196,10 +216,12 @@ BEGIN
     RAISE EXCEPTION 'approval evidence is required' USING ERRCODE = '23514';
   END IF;
   IF NEW.mapping_state='revoked' THEN
-    INSERT INTO app.w3_tc_identity_audit(actor_type,actor_id,action,entity_type,entity_id,payload)
-    VALUES ('system',NULL,'w3_tc_user_mapping.revoked','w3_tc_user_mapping',NEW.mapping_id,
+    PERFORM app.fn_w3_tc_identity_audit_append(
+      NEW.mapping_id,
       jsonb_build_object('source_user_id',NEW.source_user_id,'target_user_id',NEW.target_user_id,
-                         'evidence_ref',NEW.evidence_ref,'approved_by',NEW.approved_by,'approval_ref',NEW.approval_ref));
+                         'mapping_generation',NEW.mapping_generation,
+                         'evidence_ref',NEW.evidence_ref,'approved_by',NEW.approved_by,'approval_ref',NEW.approval_ref)
+    );
   END IF;
   RETURN NEW;
 END;
@@ -207,7 +229,7 @@ $$;
 CREATE TRIGGER w3_tc_user_mapping_immutable BEFORE UPDATE OR DELETE ON app.w3_tc_user_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_user_mapping();
 ALTER FUNCTION app.fn_guard_w3_tc_user_mapping() OWNER TO aiws_rls_helper;
-REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_user_mapping() FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_user_mapping() FROM PUBLIC, aiws_app, aiws_migrator, aiws_readonly, aiws_operator;
 ALTER TABLE app.w3_tc_workspace_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings OWNER TO aiws_migrator;
@@ -275,7 +297,7 @@ CREATE OR REPLACE FUNCTION app.fn_w3_tc_workspace_mapping_reapprove(
 RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $w4_fn$
 DECLARE
   v_previous_generation bigint;
   v_previous_epoch bigint;
@@ -340,7 +362,7 @@ BEGIN
    WHERE mapping_id = v_mapping_id;
   RETURN v_mapping_id;
 END;
-$;
+$w4_fn$;
 ALTER FUNCTION app.fn_w3_tc_workspace_mapping_reapprove(uuid, text, bigint, text, text, text)
   OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_workspace_mapping_reapprove(uuid, text, bigint, text, text, text)
@@ -354,7 +376,7 @@ CREATE OR REPLACE FUNCTION app.fn_w3_tc_workspace_resolve(
 RETURNS TABLE(tenant_id uuid, workspace_id uuid, mapping_generation bigint)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $w4_fn$
 BEGIN
   PERFORM pg_advisory_xact_lock_shared(
     hashtextextended(p_source_tenant::text || ':' || p_source_workspace, 3));
@@ -369,7 +391,7 @@ BEGIN
      AND m.source_generation_epoch = p_source_generation
      AND m.mapping_state = 'approved';
 END;
-$;
+$w4_fn$;
 ALTER FUNCTION app.fn_w3_tc_workspace_resolve(uuid, text, bigint) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_workspace_resolve(uuid, text, bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_w3_tc_workspace_resolve(uuid, text, bigint) TO aiws_app;
@@ -489,7 +511,7 @@ CREATE OR REPLACE FUNCTION app.fn_w3_tc_identity_resolve(
 RETURNS TABLE(actor_id uuid, tenant_id uuid, workspace_id uuid)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = app, pg_temp
-AS $
+AS $w4_fn$
 BEGIN
   IF p_source_tenant_role IS NULL OR p_source_workspace_role IS NULL
      OR p_source_tenant_role NOT IN ('tenant_admin','member')
@@ -525,7 +547,7 @@ BEGIN
           AND wsm.status = 'active' AND wsm.role = p_source_workspace_role)
      );
 END;
-$;
+$w4_fn$;
 ALTER FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text, text, text) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.fn_w3_tc_identity_resolve(uuid, text, bigint, text, text, text) FROM aiws_readonly, aiws_operator;

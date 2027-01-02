@@ -1303,12 +1303,176 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [sourceTenantId, sourceWorkspaceId]
     );
     expect(audit.rows.map((row) => row.action)).toEqual([
-      "w3_tc_workspace_mapping.approved",
       "w3_tc_workspace_mapping.revoked",
       "w3_tc_workspace_mapping.approved",
       "w3_tc_workspace_mapping.revoked",
       "w3_tc_workspace_mapping.approved"
     ]);
+  });
+
+  it("writes identity revocation audit through the narrow SECURITY DEFINER path atomically under real roles", async () => {
+    const mapping = await admin.query(
+      "SELECT mapping_id FROM app.w3_tc_user_mappings WHERE source_user_id=$1 AND mapping_state='approved'",
+      [sourceUserId]
+    );
+    expect(mapping.rows).toHaveLength(1);
+    const mappingId = mapping.rows[0].mapping_id;
+    const metadata = await admin.query(
+      `SELECT
+         c.relrowsecurity AS rls_enabled,
+         c.relforcerowsecurity AS rls_forced,
+         p.prosecdef AS append_security_definer,
+         pg_get_userbyid(p.proowner) AS append_owner,
+         p.proconfig AS append_config,
+         has_table_privilege('aiws_app','app.w3_tc_identity_audit','INSERT') AS app_can_insert,
+         has_table_privilege('aiws_rls_helper','app.w3_tc_identity_audit','INSERT') AS helper_can_insert
+       FROM pg_class c
+       CROSS JOIN pg_proc p
+       WHERE c.oid='app.w3_tc_identity_audit'::regclass
+         AND p.oid='app.fn_w3_tc_identity_audit_append(uuid,jsonb)'::regprocedure`
+    );
+    expect(metadata.rows[0]).toMatchObject({
+      rls_enabled: true,
+      rls_forced: true,
+      append_security_definer: true,
+      append_owner: "aiws_rls_helper",
+      app_can_insert: false,
+      helper_can_insert: true
+    });
+    expect(metadata.rows[0].append_config).toContain("search_path=app, pg_temp");
+
+    // A missing append privilege must abort the mapping state change atomically.
+    await admin.query("REVOKE INSERT ON app.w3_tc_identity_audit FROM aiws_rls_helper");
+    const denied = await admin.connect();
+    try {
+      await denied.query("BEGIN");
+      await denied.query("SET LOCAL ROLE aiws_migrator");
+      await expect(denied.query(
+        `UPDATE app.w3_tc_user_mappings
+            SET mapping_state='revoked', mapping_generation=mapping_generation+1,
+                evidence_ref='synthetic-evidence:audit-failure', approved_by='synthetic-owner',
+                approval_ref='synthetic-approval:audit-failure', approved_at=now(), revoked_at=now()
+          WHERE mapping_id=$1`,
+        [mappingId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await denied.query("ROLLBACK");
+    } finally {
+      await denied.query("ROLLBACK").catch(() => undefined);
+      denied.release();
+      await admin.query("GRANT INSERT ON app.w3_tc_identity_audit TO aiws_rls_helper");
+    }
+    const unchanged = await admin.query(
+      "SELECT mapping_state,mapping_generation FROM app.w3_tc_user_mappings WHERE mapping_id=$1",
+      [mappingId]
+    );
+    expect(unchanged.rows[0]).toEqual({ mapping_state: "approved", mapping_generation: 1 });
+    expect((await admin.query(
+      "SELECT count(*)::int AS count FROM app.w3_tc_identity_audit WHERE entity_id=$1",
+      [mappingId]
+    )).rows[0].count).toBe(0);
+
+    // Revoke under the database migration owner role; the trigger executes as
+    // aiws_rls_helper and appends exactly one immutable audit record.
+    const migrator = await admin.connect();
+    try {
+      await migrator.query("BEGIN");
+      await migrator.query("SET LOCAL ROLE aiws_migrator");
+      await migrator.query(
+        `UPDATE app.w3_tc_user_mappings
+            SET mapping_state='revoked', mapping_generation=mapping_generation+1,
+                evidence_ref='synthetic-evidence:migrator-revoke', approved_by='synthetic-owner',
+                approval_ref='synthetic-approval:migrator-revoke', approved_at=now(), revoked_at=now()
+          WHERE mapping_id=$1`,
+        [mappingId]
+      );
+      await migrator.query("COMMIT");
+    } finally {
+      await migrator.query("ROLLBACK").catch(() => undefined);
+      migrator.release();
+    }
+    const migratorAudit = await admin.query(
+      "SELECT audit_id,action FROM app.w3_tc_identity_audit WHERE entity_id=$1",
+      [mappingId]
+    );
+    expect(migratorAudit.rows).toHaveLength(1);
+    expect(migratorAudit.rows[0].action).toBe("w3_tc_user_mapping.revoked");
+
+    // Revoke a second mapping under the allowed database administrator role.
+    const adminSource = "legacy-admin-revocation-" + randomUUID().slice(0, 8);
+    const adminTarget = randomUUID();
+    await admin.query(
+      "INSERT INTO app.users (id,login,pass_hash,pass_salt,status) VALUES ($1,$2,'synthetic','synthetic','active')",
+      [adminTarget, "w4-audit-admin-" + adminTarget.slice(0, 8)]
+    );
+    const second = await admin.query(
+      `INSERT INTO app.w3_tc_user_mappings
+         (source_user_id,target_user_id,mapping_state,mapping_generation,evidence_ref,approved_by,approval_ref,approved_at)
+       VALUES ($1,$2,'approved',1,'synthetic-evidence:admin-insert','synthetic-owner','synthetic-approval:admin-insert',now())
+       RETURNING mapping_id`,
+      [adminSource, adminTarget]
+    );
+    const secondId = second.rows[0].mapping_id;
+    await admin.query(
+      `UPDATE app.w3_tc_user_mappings
+          SET mapping_state='revoked', mapping_generation=mapping_generation+1,
+              evidence_ref='synthetic-evidence:admin-revoke', approved_by='synthetic-owner',
+              approval_ref='synthetic-approval:admin-revoke', approved_at=now(), revoked_at=now()
+        WHERE mapping_id=$1`,
+      [secondId]
+    );
+    expect((await admin.query(
+      "SELECT count(*)::int AS count FROM app.w3_tc_identity_audit WHERE entity_id=$1 AND action='w3_tc_user_mapping.revoked'",
+      [secondId]
+    )).rows[0].count).toBe(1);
+
+    // Neither the runtime role nor table owner can mutate or directly append.
+    const appClient = await app.connect();
+    try {
+      await expect(appClient.query(
+        `INSERT INTO app.w3_tc_identity_audit(actor_type,action,entity_type,entity_id,payload)
+         VALUES ('system','forged','w3_tc_user_mapping',$1,'{}'::jsonb)`,
+        [randomUUID()]
+      )).rejects.toMatchObject({ code: "42501" });
+      await expect(appClient.query(
+        "SELECT app.fn_w3_tc_identity_audit_append($1,'{}'::jsonb)", [randomUUID()]
+      )).rejects.toMatchObject({ code: "42501" });
+      await expect(appClient.query("UPDATE app.w3_tc_identity_audit SET action='forged'"))
+        .rejects.toMatchObject({ code: "42501" });
+      await expect(appClient.query("DELETE FROM app.w3_tc_identity_audit"))
+        .rejects.toMatchObject({ code: "42501" });
+    } finally {
+      appClient.release();
+    }
+
+    const auditId = migratorAudit.rows[0].audit_id;
+    const owner = await admin.connect();
+    try {
+      await owner.query("BEGIN");
+      await owner.query("SET LOCAL ROLE aiws_migrator");
+      await expect(owner.query(
+        "UPDATE app.w3_tc_identity_audit SET action='forged' WHERE audit_id=$1",
+        [auditId]
+      )).rejects.toMatchObject({ code: "55000" });
+      await owner.query("ROLLBACK");
+      await owner.query("BEGIN");
+      await owner.query("SET LOCAL ROLE aiws_migrator");
+      await expect(owner.query(
+        "DELETE FROM app.w3_tc_identity_audit WHERE audit_id=$1",
+        [auditId]
+      )).rejects.toMatchObject({ code: "55000" });
+      await owner.query("ROLLBACK");
+    } finally {
+      await owner.query("ROLLBACK").catch(() => undefined);
+      owner.release();
+    }
+    await expect(admin.query(
+      "UPDATE app.w3_tc_identity_audit SET action='forged' WHERE audit_id=$1",
+      [auditId]
+    )).rejects.toMatchObject({ code: "55000" });
+    await expect(admin.query(
+      "DELETE FROM app.w3_tc_identity_audit WHERE audit_id=$1",
+      [auditId]
+    )).rejects.toMatchObject({ code: "55000" });
   });
 
   it("revoking the W-3/TC Workspace crosswalk blocks user resolution and active worker transactions", async () => {
