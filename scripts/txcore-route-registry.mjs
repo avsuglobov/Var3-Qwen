@@ -39,7 +39,7 @@ function classify(file) {
   const writes = /\b(?:POST|PUT|PATCH|DELETE)\b/.test(methods.join(" ")) ||
     /\b(?:executeCommand|\.create\(|\.update\(|\.delete\(|\.insert\(|writeFile|unlink|rename)\b/.test(src);
   const directSql = /\b(?:INSERT\s+INTO|UPDATE\s+[\w.]+\s+SET|DELETE\s+FROM|\.query\s*\()/i.test(src);
-  const legacy = /\b(?:createLocalApi|StorageLike|withFaults|writeFileSync|readFileSync|createSearchSync|getAuthoritativeStorage)\b/.test(src);
+  const legacy = /\b(?:createLocalApi|StorageLike|withFaults|writeFileSync|readFileSync|createSearchSync|getAuthoritativeStorage|repoOf|getServerStore|createStorageDriver)\b/.test(src);
   const tx = /\bexecuteCommand\s*\(/.test(src);
   const klass = writes ? "mutation" : "read-or-unknown";
   const normalizedPath = rel(file).toLowerCase();
