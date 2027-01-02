@@ -150,6 +150,11 @@ CREATE TABLE app.w3_tc_identity_audit (
 ALTER TABLE app.w3_tc_identity_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_identity_audit OWNER TO aiws_migrator;
+-- FORCE RLS also applies to the table owner. Permit the migration owner to
+-- inspect audit rows so UPDATE/DELETE attempts reach the append-only trigger
+-- and fail explicitly instead of silently affecting zero rows.
+CREATE POLICY w3_tc_identity_audit_migrator_read
+  ON app.w3_tc_identity_audit FOR SELECT TO aiws_migrator USING (true);
 DO $w4_audit_role$
 BEGIN
   CREATE ROLE aiws_audit_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
