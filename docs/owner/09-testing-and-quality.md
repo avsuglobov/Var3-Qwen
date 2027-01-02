@@ -120,3 +120,14 @@ Global Actions feed целиком не инвентаризировался; п
 - SECURITY current HEAD `d4e6dd8`: latest workflow batch was on previous SHA `11c84b4` and remained in progress at last observation; exact-HEAD acceptance not confirmed.
 
 Test results must be tied to the exact commit SHA. A green run on a parent commit, an older branch head, a queued workflow or a workflow cancelled by a newer push is not a PASS for the current HEAD.
+
+
+## Live exact-SHA verification — 2027-01-02 11:40 UTC+07
+
+- Main `3ed1bcd36d3619601c1dc8b5a90883aa2021eff7`: CI [#53248865414](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248865414) SUCCESS.
+- CORE `dcea9577ec2d49d3982f1b6910582364ce10efc0`: W-4 [#53249023366](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53249023366) FAILURE, both PG16 and PG17; failing step is the integrated TAC/TX/RLS/W-3/W-5 test execution.
+- DESIGN `c17c9f59a91aff2d704e9498b5766a220b5f4adc`: full UI audit [#53248452116](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53248452116) IN_PROGRESS on PG16 and PG17.
+- SECURITY `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb`: CI #53248406625, W-4 #53248406571, W-3.1 #53248406621, UI W-4 #53248406578 and drift #53248406565 SUCCESS; UI audit #53248406581 IN_PROGRESS.
+- OPS, AI PLATFORM, COMMERCIAL: no task-specific Actions runs found.
+
+The main CI pass validates the owner-doc commit only; it does not convert branch-only work into main or prove SaaS/production readiness. All results are bound to the exact SHA listed above.
