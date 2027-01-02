@@ -1009,8 +1009,16 @@ async function main() {
         audit: []
       }
     }), { mode: 0o600 });
+
+    // Этап 29 удалил global secrets.json, после чего сервер закэшировал open mode.
+    // Восстановление файла само по себе не переинициализирует auth-блок: перезапускаем
+    // изолированный Next.js так же, как на этапе 18, чтобы он перечитал secrets.json.
+    stopServer(server);
+    server = await startServer();
+    await waitReady("/integrations");
+
     const aiLogin = await page.request.post(BASE + "/api/auth/login", { data: { login: "admin", password: "Password123" } });
-    check("этап 16: после сброса auth-блока восстановлена новая admin-сессия через login (200)", aiLogin.status() === 200, JSON.stringify({ status: aiLogin.status() }));
+    check("этап 16: после восстановления secrets.json и рестарта сервера создана новая admin-сессия (200)", aiLogin.status() === 200, JSON.stringify({ status: aiLogin.status() }));
     if (!aiLogin.ok()) throw new Error("этап 16: не удалось восстановить admin-сессию — " + aiLogin.status() + " " + (await aiLogin.text()).slice(0, 180));
 
     // После нового login явно выбираем Tenant Workspace с сохранённым workspace-scoped AI fixture.
