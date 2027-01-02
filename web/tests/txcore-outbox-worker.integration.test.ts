@@ -976,6 +976,17 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     await expect(app.query(
       "UPDATE app.transactional_outbox SET status='pending' WHERE id=$1",[eventId]
     )).rejects.toMatchObject({ code: "42501" });
+    await provisioner.query("SET ROLE aiws_outbox_replay_admin");
+    try {
+      await expect(provisioner.query(
+        "UPDATE app.transactional_outbox SET status='pending' WHERE id=$1",[eventId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await expect(provisioner.query(
+        "SELECT * FROM app.outbox_replay_audit WHERE replay_id=$1",[replayId]
+      )).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await provisioner.query("RESET ROLE");
+    }
   });
 
   it("rejects replay of non-dead and cross-Tenant events", async () => {
