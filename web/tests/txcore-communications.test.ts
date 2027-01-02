@@ -1,5 +1,5 @@
 import { describe,expect,it,vi } from "vitest";
-import { appendConversationMessageCommand,createConversationCommand,updateConversationCommand } from "@/lib/server/tx/commands/communications";
+import { appendConversationMessageCommand,archiveConversationCommand,createConversationCommand,updateConversationCommand } from "@/lib/server/tx/commands/communications";
 import type { TransactionContext } from "@/lib/server/tx/context";
 import type { TxHandle } from "@/lib/server/tx/tm";
 
