@@ -122,3 +122,36 @@ A second external review supplied a **READY TO MERGE / APPROVE** verdict for the
 ### Disposition
 
 The proposed test enhancement has been committed, but its test execution and all required CI checks on the new exact head remain unverified. The PR is **not yet cleared for merge**. Recheck the new SHA's CI, confirm GitHub mergeability, obtain the required recorded security review, and resolve any base/merge-state issue before considering merge. No merge, production deployment, migration, customer-data admission, or worker activation was performed.
+
+## Independent audit #2 — technical triage against current PR head — 2027-01-02
+
+The second audit's report is tied to old PR head `7c65ea2bbf1602fd1f9ae231e8cc0fd612ba85d3`. The current branch has the additional concurrent Workspace test commit `54d760488271a55e3afc5df4c1c4f13e084ac828`. The following SQL findings were checked directly against the current branch file `infra/txcore/w4/TC-W4-004-w3-tc-workspace-identity-bridge.sql`.
+
+### Confirmed blocker: source-generation mapping cannot be renewed (F-1)
+
+- Lines 11–43 define `w3_tc_workspace_mappings`; line 31 has unconditional `UNIQUE (source_tenant_id, source_workspace_id)`.
+- Lines 174–183 prohibit changing `source_generation_epoch` and permit only `pending_review→approved` or `approved→revoked`.
+- Lines 218–221 make `fn_w3_tc_workspace_resolve` require exact equality between stored `source_generation_epoch` and the current source generation, plus `mapping_state='approved'`.
+- Therefore, once the W-3 source generation changes, the existing mapping cannot resolve; it cannot be replaced for the same source pair because of the unconditional unique constraint, and the guard has no renewal/reapproval transition. This is a confirmed lifecycle/availability defect (not an authorization bypass).
+- Required remediation: define an auditable successor/reapproval lifecycle that preserves history and one-to-one target mapping, increments `mapping_generation`, and safely binds the new source epoch; add a PG regression for approve@N → epoch bump → approved resolve@N+1 and rejection of stale @N.
+
+### Confirmed cross-layer mismatch: Tenant Admin (F-2)
+
+- `web/lib/server/tenant-context.ts` explicitly permits `tenant_admin` without a `workspace_members` row and synthesizes Workspace role `admin`.
+- In TC-W4-004 lines 344–348, `fn_w3_tc_identity_resolve` unconditionally INNER JOINs an active `workspace_memberships` row for the mapped user and Workspace.
+- For a W-3 Tenant Admin who has no TC Workspace membership, W-3 authorization succeeds but the W-3→TC identity resolver returns no row. This is a confirmed availability/functional mismatch for that authorization path. Do not solve it by blindly bypassing TC membership/RLS: the intended TC permission model and downstream command policies must be established first.
+- Required remediation: explicitly decide and implement the Tenant Admin cross-layer authorization contract, then add a PostgreSQL end-to-end test for the no-workspace-membership admin path and verify least privilege on the target Workspace.
+
+### Partially confirmed audit-path concern (F-3) — scope narrowed
+
+- `w3_tc_identity_audit` is FORCE-RLS (lines 113–115), has no policy declared in this migration, and grants INSERT only to `aiws_rls_helper` (lines 116–117).
+- `fn_guard_w3_tc_user_mapping` inserts into this relation on `approved→revoked` (lines 127–160), but is not declared `SECURITY DEFINER`; ownership by `aiws_rls_helper` does not itself make a trigger function execute with definer privileges.
+- This makes user-mapping revocation dependent on the invoking role's effective INSERT/RLS rights on `w3_tc_identity_audit`. The audit's specific claim that this necessarily fails under `aiws_migrator` still requires checking the actual execution role and role attributes/grants in the base role migrations; it is not asserted here as runtime-reproduced.
+- The workspace-mapping guard is a separate path: it writes to `app.audit_events` (lines 189–201), not `w3_tc_identity_audit`. The broad claim that both guards write to the same FORCE-RLS relation is inaccurate.
+- Required remediation: inspect base role/policy grants and add a PG16/17 test that revokes a user mapping under the intended non-superuser operator role. If the role cannot insert under FORCE RLS, use a narrowly scoped SECURITY DEFINER audit append function owned by the helper, with fixed search_path and no general-purpose write capability.
+
+### Evidence limits and decision
+
+- The additional concurrent Workspace test is committed in PR branch commit `54d760488271a55e3afc5df4c1c4f13e084ac828`; its execution has not yet been evidenced on that SHA.
+- This triage did not execute PostgreSQL tests and did not complete review of all integration tests, webhook handler, Python administration scripts, or deployment workflows. The external report itself explicitly says those areas were not fully reviewed.
+- F-1 and F-2 are confirmed from the current source; F-3 is a credible RLS/trigger execution risk requiring role-level integration proof. PR #180 remains **NOT READY TO MERGE** pending remediation and exact-head PostgreSQL regression evidence. No merge or production action is authorized by this finding.
