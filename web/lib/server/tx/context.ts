@@ -117,6 +117,9 @@ export interface TrustedWorkerGrant {
 export interface WorkerTransactionContext extends VerifiedTacContext {
   principal: "worker" | "webhook";
   tacKeyId: string;
+  sourceTenantId: string;
+  sourceWorkspaceId: string;
+  sourceGenerationEpoch: number;
 }
 
 /** Build a worker TAC context from a provisioned grant; PostgreSQL revalidates it on every TX. */
@@ -124,8 +127,12 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
   if (!grant || (grant.principalType !== "worker" && grant.principalType !== "webhook")) {
     throw new Error("A provisioned worker or webhook grant is required");
   }
-  for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId]] as const) {
+  for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId], ["sourceTenantId", grant.sourceTenantId]] as const) {
     if (typeof value !== "string" || !UUID_RE.test(value)) throw new Error("Trusted service grant " + label + " must be a canonical UUID");
+  }
+  if (typeof grant.sourceWorkspaceId !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(grant.sourceWorkspaceId) ||
+      !Number.isSafeInteger(grant.sourceGenerationEpoch) || grant.sourceGenerationEpoch < 1) {
+    throw new Error("Trusted service grant source Workspace generation is required");
   }
   const keyPattern = grant.principalType === "worker"
     ? /^tac-20[0-9]{4}-(dev|test|staging|production)-2[0-9]{3}$/
@@ -133,7 +140,12 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
   if (typeof grant.tacKeyId !== "string" || !keyPattern.test(grant.tacKeyId)) {
     throw new Error("Trusted service grant tacKeyId is outside its reserved TAC key range");
   }
-  return { actorId: grant.principalId, tenantId: grant.tenantId, workspaceId: grant.workspaceId, scope: "workspace", principal: grant.principalType, tacKeyId: grant.tacKeyId };
+  return {
+    actorId: grant.principalId,tenantId:grant.tenantId,workspaceId:grant.workspaceId,
+    scope:"workspace",principal:grant.principalType,tacKeyId:grant.tacKeyId,
+    sourceTenantId:grant.sourceTenantId,sourceWorkspaceId:grant.sourceWorkspaceId,
+    sourceGenerationEpoch:grant.sourceGenerationEpoch
+  };
 }
 
 /** Read one immutable grant injected by the deployment secret/configuration manager. */
