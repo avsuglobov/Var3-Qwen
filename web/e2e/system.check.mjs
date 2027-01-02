@@ -24,7 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
-import { provisionA11yTenant, resetUiAuditControlPlane, resetUiAuditFixture } from "./lib/audit-fixture.mjs";
+import { grantUiAuditPlatformOperator, provisionA11yTenant, resetUiAuditControlPlane, resetUiAuditFixture } from "./lib/audit-fixture.mjs";
 
 const { check, done } = reporter();
 
@@ -900,6 +900,10 @@ async function main() {
       }
     }), { mode: 0o600 });
     const login29 = await page.request.post(BASE + "/api/auth/login", { data: { login: "admin", password: "Password123" } });
+    const systemBackupsDenied29 = await page.request.get(BASE + "/api/backups");
+    check("этап 29: обычный администратор без Platform Operator grant не получает системные копии (403)", systemBackupsDenied29.status() === 403, `status=${systemBackupsDenied29.status()}`);
+    // The following positive backup flow uses an explicit synthetic grant in the disposable audit DB.
+    await grantUiAuditPlatformOperator("u-admin-e2e");
     check("этап 29: auth-блок восстановлен, админ вошёл (200)", login29.status() === 200);
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-security]").click();
