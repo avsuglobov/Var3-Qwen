@@ -13,6 +13,7 @@ import { issueTacAssertion, issueWorkerTacAssertion } from "@/lib/server/tac/iss
 import { executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
 import { readInboundWorkspaceWithPool } from "@/lib/server/tx/read-inbound";
 import { parseTcLegacyConversationProjection, parseTcLegacyLeadProjection } from "@/lib/server/tx/legacy-inbound-projection";
+import { resolveWorkspaceIntegrationSecret } from "@/lib/server/tx/workspace-execution";
 import { workerTransactionContextFromTrustedGrant } from "@/lib/server/tx/context";
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
@@ -1347,6 +1348,62 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       throw error;
     } finally {
       await releaseTacClient(clientAfterRotation);
+    }
+
+    // Exercise the server facade end-to-end with a synthetic vault provider.
+    // The test uses only an opaque handle; no credential material is returned.
+    const previousRuntimeFlag = process.env.AIWS_TXCORE_RUNTIME_ENABLED;
+    const previousRuntimeUrl = process.env.AIWS_TXCORE_DATABASE_URL;
+    const previousGrantDescriptors = process.env.AIWS_WORKER_GRANTS_JSON;
+    const runtimeUrl = new URL(adminUrl!);
+    runtimeUrl.username = "app_login";
+    runtimeUrl.password = "txcore-test-app-login-only";
+    process.env.AIWS_TXCORE_RUNTIME_ENABLED = "true";
+    process.env.AIWS_TXCORE_DATABASE_URL = runtimeUrl.toString();
+    process.env.AIWS_WORKER_GRANTS_JSON = JSON.stringify({
+      version:1,
+      grants:[{
+        sourceTenantId:tenantId,sourceWorkspaceId:workspaceId,
+        principalId:workerActorId,principalType:"worker",tacKeyId:WORKER_KEY_ID
+      }]
+    });
+    const issuedVaultHandles: Array<Record<string,unknown>> = [];
+    const syntheticVault = {
+      async issueHandle(input: {
+        secretReferenceId:string;tenantId:string;workspaceId:string;bindingId:string;
+        bindingGeneration:number;keyVersion:number;provider:"imap"|"telegram";audience:string;
+      }) {
+        issuedVaultHandles.push(input);
+        return {
+          value:"opaque-synthetic-vault-handle",
+          expiresAt:new Date(Date.now()+30_000).toISOString(),
+          keyVersion:input.keyVersion,
+          bindingGeneration:input.bindingGeneration,
+          audience:input.audience
+        };
+      }
+    };
+    try {
+      const resolved = await resolveWorkspaceIntegrationSecret(
+        {tenantId,workspaceId,generationEpoch:1},
+        "imap","mailbox-sales","imap-worker","worker",syntheticVault
+      );
+      expect(resolved).toMatchObject({
+        bindingId:bindingA,bindingGeneration:2,keyVersion:2,
+        audience:"imap-worker",handle:"opaque-synthetic-vault-handle"
+      });
+      expect(issuedVaultHandles).toHaveLength(1);
+      expect(issuedVaultHandles[0]).toMatchObject({
+        secretReferenceId:refA2,tenantId,workspaceId,bindingId:bindingA,
+        bindingGeneration:2,keyVersion:2,provider:"imap",audience:"imap-worker"
+      });
+    } finally {
+      if (previousRuntimeFlag === undefined) delete process.env.AIWS_TXCORE_RUNTIME_ENABLED;
+      else process.env.AIWS_TXCORE_RUNTIME_ENABLED = previousRuntimeFlag;
+      if (previousRuntimeUrl === undefined) delete process.env.AIWS_TXCORE_DATABASE_URL;
+      else process.env.AIWS_TXCORE_DATABASE_URL = previousRuntimeUrl;
+      if (previousGrantDescriptors === undefined) delete process.env.AIWS_WORKER_GRANTS_JSON;
+      else process.env.AIWS_WORKER_GRANTS_JSON = previousGrantDescriptors;
     }
 
     await admin.query("SELECT app.fn_revoke_integration_account($1)",[bindingA]);
