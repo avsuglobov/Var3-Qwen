@@ -123,3 +123,11 @@
 - Added feature-gated TC handlers for collection Lead GET/POST/PUT/DELETE and batch import. The flag is `AIWS_TXCORE_CRM_LEADS_ENABLED`; it is false unless explicitly configured. The runtime additionally requires `AIWS_TXCORE_RUNTIME_ENABLED=true`, `AIWS_TXCORE_DATABASE_URL`, `AIWS_TXCORE_TAC_KEY_ID`, and a securely loaded TAC keyring.
 - All mutating requests require a caller-supplied `Idempotency-Key`. No server-generated key is substituted.
 - The legacy route path remains default. Do not enable the flag until staging confirms the W-3→TC UUID crosswalk, W5 schema, user TAC, legacy projection parity for every visible Lead, and end-to-end replay/conflict/busy/cross-tenant tests. `GET /api/v1/leads` remains a separate legacy surface and is not included in this gated collection cutover.
+
+
+### CRM REST idempotency and CI confirmation
+
+- The REST adapter now attaches a fresh UUID `Idempotency-Key` to collection create/update/delete and batch-create requests; tests assert the header is present. The key is generated at mutation invocation and is not reused across separate user actions.
+- The gated TC path covers collection GET/POST/PUT/DELETE plus batch import. `GET /api/v1/leads` remains a separate legacy surface; CRM cutover is therefore not yet complete.
+- CI [run 53269942742](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53269942742) — SUCCESS on exact SHA `b3d498ec2d918f1b1fbaed1dcfc5c3471b5146d8`: registry fixture test, 100% discovery/artifact generation, web TypeScript check, and 5 focused CRM command tests all PASS.
+- The feature flag remains OFF. Runtime database, TAC keyring/key ID, W-3 crosswalk, staging data parity, and end-to-end route acceptance are not provisioned/verified in this task.
