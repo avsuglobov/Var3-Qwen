@@ -134,13 +134,13 @@ export async function resolveIntegrationSecretHandle(
     if (binding.integrationStatus !== "enabled" || binding.bindingStatus !== "enabled" ||
         !binding.catalogActive || !binding.versionActive) {
       decisionReason = "integration_or_binding_inactive";
-      deny(decisionReason);
+      deny();
     }
     if (!binding.secretReferenceId || !Number.isSafeInteger(binding.secretKeyVersion) ||
         (binding.secretKeyVersion ?? 0) < 1 || !Number.isSafeInteger(binding.bindingGeneration) ||
         binding.bindingGeneration < 1) {
       decisionReason = "secret_reference_missing_or_invalid";
-      deny(decisionReason);
+      deny();
     }
 
     decisionReason = "vault_resolution_failed";
@@ -152,7 +152,7 @@ export async function resolveIntegrationSecretHandle(
         handle.bindingGeneration !== binding.bindingGeneration || handle.audience !== input.audience ||
         !Number.isFinite(expires) || expires <= Date.now()) {
       decisionReason = "stale_or_invalid_handle";
-      deny(decisionReason);
+      deny();
     }
     auditAttempted = true;
     await repository.audit({
