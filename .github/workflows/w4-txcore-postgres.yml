@@ -53,6 +53,8 @@ on:
       - "web/tests/txcore-postgres.integration.test.ts"
       - "web/tests/txcore-crm-leads.test.ts"
       - "web/tests/api-v1.test.ts"
+      - "web/app/api/v1/leads/route.ts"
+      - "web/app/api/collections/**"
       - "web/tests/auth.test.ts"
       - "web/tests/tenant-context.test.ts"
       - "web/tests/tx-context.test.ts"
