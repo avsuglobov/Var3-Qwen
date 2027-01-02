@@ -81,8 +81,27 @@
 
 | Этап | Статус на момент фиксации |
 |---|---|
-| 1. Migration framework/inventory | В работе; исходный F1 baseline есть, executable coverage ещё не подтверждён |
-| 2. Domain command cutover | Не начат / не принят |
+| 1. Migration framework/inventory | **Реестр сгенерирован; fixture tests и CI registry job PASS на SHA `1359a9fc62befb905eacc3c59428a89f975dd5ec`; 128 API route-файлов обнаруживаются. Полная семантическая классификация server actions/workers требует review.** |
+| 2. Domain command cutover | **В работе: добавлены TC command specs для CRM leads create/update/archive и unit fixtures; route/read-adapter cutover ещё не включён и не принят.** |
 | 3. Backfill and reader cutover | Заблокирован отсутствием завершённых domain commands и staging data |
 | 4. Retirement/full acceptance | Заблокирован Gate 2/3 и отсутствием staging runtime |
 
+
+
+## Execution update — 2027-01-02
+
+### Stage 1
+
+- Registry CI: [run 53268220058](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53268220058) — SUCCESS on exact SHA `1359a9fc62befb905eacc3c59428a89f975dd5ec`.
+- The isolated registry fixture test passed; full inventory JSON/Markdown artifact was uploaded as `txcore-route-registry`.
+- Repository tree contains 128 API `route.ts` handlers; scanner traverses the complete `web/` source tree and records detected API routes, `use server` action files and likely worker candidates. The 128 figure is route-file discovery coverage, not semantic proof that every side-effect path has been classified.
+- CI was extended to run web typecheck and CRM command tests. The first run failed at the broad TypeScript check before CRM tests; the next run is configured to run CRM tests regardless and preserve the registry artifact. This broad typecheck failure is not yet attributed to the new CRM module.
+
+### Stage 2 — CRM vertical (in progress)
+
+- Added `web/lib/server/tx/commands/crm-leads.ts`: create, update and non-destructive archive command specifications using workspace-scoped TC UUIDs, `app.leads`, `app.contacts`, `app.lead_events`, audit and outbox within TX-2.
+- Legacy source lead IDs are retained as `data.legacy_id`; DB row IDs remain UUIDs. Channel translation preserves source channel separately. Contact identity conflicts matching multiple contacts fail closed; archive marks a tombstone instead of deleting the row.
+- Added `web/tests/txcore-crm-leads.test.ts` for command-spec behavior.
+- These are command primitives, not yet an application cutover. Generic collection routes still use the legacy repository, TC reads/legacy projection are not yet wired, and runtime requires the owner-provisioned TAC keyring, identity crosswalk, dedicated DB pool and explicit runtime enablement. Do not enable the CRM mutation flag until the corresponding tenant-fenced read adapter and end-to-end acceptance are in place.
+
+**Current gate:** Stage 1 registry generation/fixture checks PASS; broad web typecheck and CRM command tests pending final CI evidence. Stage 2 remains IN PROGRESS; no CRM route is claimed migrated.
