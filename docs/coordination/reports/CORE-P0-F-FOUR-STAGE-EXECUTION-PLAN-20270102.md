@@ -115,3 +115,11 @@
 - Domain totals: analytics 4; communications 41; content 5; CRM 7; identity/tenancy 22; operations 8; platform 14; shared collections 4; system 32.
 - Persistence evidence: 50 legacy-path candidates; 87 records have no direct persistence token in the handler and remain explicit review blockers. This does not imply they are safe or migrated; indirect helper behavior must be resolved during route-by-route domain cutover.
 - CRM command vertical: web typecheck PASS and focused command tests PASS in the same CI job. The batch command adds atomic multi-row create under one idempotent TX-2 operation.
+
+
+### CRM route wiring (gated, not enabled)
+
+- Added a TC-fenced Lead reader that establishes a fresh user TAC, reads only the authorized Tenant/Workspace under RLS, and accepts only versioned legacy Lead projections.
+- Added feature-gated TC handlers for collection Lead GET/POST/PUT/DELETE and batch import. The flag is `AIWS_TXCORE_CRM_LEADS_ENABLED`; it is false unless explicitly configured. The runtime additionally requires `AIWS_TXCORE_RUNTIME_ENABLED=true`, `AIWS_TXCORE_DATABASE_URL`, `AIWS_TXCORE_TAC_KEY_ID`, and a securely loaded TAC keyring.
+- All mutating requests require a caller-supplied `Idempotency-Key`. No server-generated key is substituted.
+- The legacy route path remains default. Do not enable the flag until staging confirms the W-3→TC UUID crosswalk, W5 schema, user TAC, legacy projection parity for every visible Lead, and end-to-end replay/conflict/busy/cross-tenant tests. `GET /api/v1/leads` remains a separate legacy surface and is not included in this gated collection cutover.
