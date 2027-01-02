@@ -209,20 +209,22 @@ export function createPostgresIntegrationSecretResolverRepository(
  * The scheduler must have installed a freshly checked system_worker context carrying
  * the W-3 generation. Credentials are visible only inside the supplied callback.
  */
-export async function withCurrentWorkerIntegrationAccount<T>(
+async function withCurrentServiceIntegrationAccount<T>(
+  principalType: "worker" | "webhook",
   provider: ProviderKind,
   accountKey: string,
   audience: string,
   action: (credential: MailAccount | TelegramBot, scope: VerifiedIntegrationScope, grant: TrustedWorkerGrant) => Promise<T>
 ): Promise<T> {
   const active = workspaceContext();
-  if (!active || active.actorType !== "system_worker" || !active.tenantId ||
+  const expectedActor = principalType === "worker" ? "system_worker" : "public_route_anonymous";
+  if (!active || active.actorType !== expectedActor || !active.tenantId ||
       !Number.isSafeInteger(active.scopeGenerationEpoch) || (active.scopeGenerationEpoch ?? 0) < 1 ||
       active.workspaceId === "default") {
-    throw new Error("A freshly authorized Tenant Workspace worker context is required");
+    throw new Error("A freshly authorized Tenant Workspace " + principalType + " context is required");
   }
   const grant = await trustedWorkerGrantForW3Workspace(
-    active.tenantId,active.workspaceId,active.scopeGenerationEpoch!,"worker"
+    active.tenantId,active.workspaceId,active.scopeGenerationEpoch!,principalType
   );
   const scope: VerifiedIntegrationScope = {
     tenantId:grant.tenantId,
@@ -231,17 +233,36 @@ export async function withCurrentWorkerIntegrationAccount<T>(
     sourceWorkspaceId:grant.sourceWorkspaceId!,
     generationEpoch:grant.sourceGenerationEpoch!,
     actorId:grant.principalId,
-    principal:"worker",
+    principal:principalType,
     tacKeyId:grant.tacKeyId
   };
   const vault = getWorkspaceFileIntegrationVaultHandleProvider();
   const repository = createPostgresIntegrationSecretResolverRepository(scope,vault);
-  const resolved = await resolveIntegrationSecretHandle(repository,{
-    scope,provider,accountKey,audience
-  });
+  const resolved = await resolveIntegrationSecretHandle(repository,{scope,provider,accountKey,audience});
   return provider === "imap"
     ? vault.withImapAccount(resolved,(account) => action(account,scope,grant))
     : vault.withTelegramBot(resolved,(bot) => action(bot,scope,grant));
+}
+
+/** Poller entrypoint: service context and dedicated worker TAC only. */
+export function withCurrentWorkerIntegrationAccount<T>(
+  provider: ProviderKind,
+  accountKey: string,
+  audience: string,
+  action: (credential: MailAccount | TelegramBot, scope: VerifiedIntegrationScope, grant: TrustedWorkerGrant) => Promise<T>
+): Promise<T> {
+  return withCurrentServiceIntegrationAccount("worker",provider,accountKey,audience,action);
+}
+
+/** Public Telegram webhook entrypoint: public-route scope and dedicated webhook TAC only. */
+export function withCurrentWebhookIntegrationAccount<T>(
+  provider: ProviderKind,
+  accountKey: string,
+  audience: string,
+  action: (credential: MailAccount | TelegramBot, scope: VerifiedIntegrationScope, grant: TrustedWorkerGrant) => Promise<T>
+): Promise<T> {
+  if (provider !== "telegram") throw new Error("Webhook credential access is limited to Telegram");
+  return withCurrentServiceIntegrationAccount("webhook",provider,accountKey,audience,action);
 }
 
 export interface IntegrationAccountCursor {
