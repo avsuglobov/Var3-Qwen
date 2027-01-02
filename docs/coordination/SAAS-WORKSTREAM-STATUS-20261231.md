@@ -702,3 +702,6 @@ CI [#53239301453] queued; W-4 TC/TX [#53239301481] in progress; W-3.1
 and UI W-4 [#53239301411] queued. **Acceptance remains pending; no PASS claim.**
 The third fix is not accepted until exact-head PG16/PG17 tests pass.
 [Detailed failure and remediation report](reports/SECURITY-OX-0004-DEAD-LETTER-REPLAY-IMPLEMENTATION-20270102.md).
+
+
+CORE W5 / projection update (2027-01-02): exact HEAD `781d96ef8cdc6b543b64d7438bed7a5a54a79123`, W-4 [#53239047291](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53239047291): **PG16 PASS + PG17 PASS**. W5-001 account bindings/secret refs/cursors + TAC DB resolver/rotate/revoke; W5-002 approved W-3 agent mapping + Lead stage identity + narrow helper-owned inbound event append; DB resolver facade; TX2 complete Lead/Conversation projections and strict W-3-authenticated read adapter are implemented and covered by PG16/PG17 tests. Remaining hard gates: concrete vault handle provider with use-time revocation fencing, real approved Workspace/account/agent bindings, authoritative backfill of existing TC rows lacking projections. **No consumer cutover:** IMAP poller, Telegram poller/webhook and UI/API remain on existing paths until those gates close. No dual-write, production provisioning or runtime enablement. Customer-data admission **NO-GO**.
