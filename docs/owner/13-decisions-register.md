@@ -305,3 +305,8 @@
 | 2026-12-25 | Delivery — at-least-once с durable retry до подтверждённого TC commit acknowledgement | Принято владельцем как operational baseline | Тот же owner comment; W-4 relay acceptance contract |
 
 **Граница решения:** принят operational baseline и критерии проверки, но не принята реализация в production. Реальная commercial Tenant → TC Tenant mapping, OAD-05 service identity, emergency signer/transport и shared-environment migration остаются отдельными воротами. Не считать эту запись разрешением на production DDL, route cutover, live billing или provider activation.
+
+
+## Approval gates reaffirmed — 2027-01-02
+
+No new owner approvals are implied by the latest branch work. The following remain explicit decisions/gates: approved Tenant→TC Tenant mapping and Data Owner identity package; production/shared-environment DDL and cutover; secret-vault provider/region/key custody; RPO/RTO and retention targets; data residency/legal commitments; commercial prices, numerical quotas and subscription/payment activation; production worker and dead-letter replay operator identity; customer-data admission. Proposed values or successful disposable PG tests do not constitute owner approval. No live payments, customer-data onboarding, production migrations or provider activation are authorized by this documentation update.
