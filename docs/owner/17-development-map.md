@@ -400,3 +400,8 @@ flowchart TD
 ## Execution map refresh — 2027-01-02
 
 The active dependency chain is now: CORE Tenant Lifecycle resolver/schema/projection acceptance → poller → webhook → UI/API, with SECURITY async tenant isolation and OX-0004 acceptance running in parallel; DESIGN accessibility/system-E2E remediation is a separate required gate. OPS storage/DR, AI PLATFORM gateway/RAG and COMMERCIAL tariff/ledger workstreams have assigned branches and issues but no substantive branch-specific commits yet. Do not schedule downstream cutover or launch work until the preceding exact-SHA gates pass and owner decisions are recorded. Current live SHAs and CI links are in [00-project-status.md](00-project-status.md).
+
+
+## Проверка карты разработки — 2027-01-02 11:40 UTC+07
+
+Текущая рабочая цепочка: CORE HEAD `dcea957` W-4 FAIL PG16/PG17 (#53249023366) → исправление и повторная exact-SHA acceptance → завершение DB resolver/schema evolution/TC projections и owner-approved bindings → poller → webhook → UI/API. DESIGN full UI audit #53248452116 ещё выполняется на PG16/PG17. SECURITY HEAD `d4e6dd8` имеет PASS CI/W-4/W-3.1/UI static/drift; UI audit #53248406581 выполняется, PR #180 открыт. OPS/AI PLATFORM/COMMERCIAL без уникальных commits и task CI. Main `3ed1bcd` CI #53248865414 PASS. См. 00-project-status.md для точных refs.
