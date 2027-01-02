@@ -23,6 +23,8 @@ export interface InboundTelegramEvent {
   updateId?: number;
   fromUser?: string | null;
   username?: string | null;
+  /** Telegram Chat.type; optional only for legacy callers, never inferred. */
+  chatType?: "private" | "group" | "supergroup" | "channel";
   text?: string | null;
   occurredAt: string;
 }
@@ -332,6 +334,9 @@ export async function executeInboundTelegramCommand(
   const chatId = required(event.chatId, "Telegram chat id", 300);
   const messageId = required(event.messageId, "Telegram message id", MAX_EXTERNAL_ID);
   const text = event.text ?? null;
+  if (event.chatType !== undefined && !["private", "group", "supergroup", "channel"].includes(event.chatType)) {
+    throw new Error("Invalid Telegram chat type");
+  }
   if (text !== null && Buffer.byteLength(text, "utf8") > 4096) throw new Error("Telegram text exceeds TC channel_messages limit");
   if (event.updateId !== undefined && (!Number.isSafeInteger(event.updateId) || event.updateId < 0)) {
     throw new Error("Invalid Telegram update_id");
@@ -401,7 +406,7 @@ export async function executeInboundTelegramCommand(
         `INSERT INTO app.messages (tenant_id, workspace_id, conversation_id, direction, text, data)
          VALUES ($1,$2,$3,'in',$4,$5::jsonb) RETURNING id`,
         [context.tenantId, context.workspaceId, conversationId, text,
-         JSON.stringify({ provider: "telegram", accountId, chatId, messageId, username: normalized.username })]
+         JSON.stringify({ provider: "telegram", accountId, chatId, messageId, username: normalized.username, chatType: event.chatType ?? null })]
       );
       await tx.client.query(
         "UPDATE app.channel_messages SET lead_id = $1, conversation_id = $2 WHERE id = $3",
