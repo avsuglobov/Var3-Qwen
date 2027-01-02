@@ -110,6 +110,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       `CREATE ROLE "${provisionerRole}" LOGIN PASSWORD '${provisionerPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`
     );
     await admin.query(`GRANT aiws_service_actor_admin TO "${provisionerRole}"`);
+    await admin.query(`GRANT aiws_outbox_replay_admin TO "${provisionerRole}"`);
     await admin.query(`GRANT CONNECT ON DATABASE "${databaseName}" TO "${provisionerRole}"`);
     const provisionerUrl = new URL(adminUrl!);
     provisionerUrl.username = provisionerRole;
@@ -922,6 +923,76 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     expect(finalState.rows[0]).toEqual({
       status: "delivered", attempts: 2, receiver_effects: 1
     });
+  });
+
+  it("replays dead letters only through the audited idempotent admin API", async () => {
+    const eventId = await insertOutbox("test.dead-letter-replay", 2);
+    const replayId = randomUUID();
+    await admin.query(
+      "UPDATE app.transactional_outbox SET status='dead',attempts=2,last_error='synthetic_terminal' WHERE id=$1",
+      [eventId]
+    );
+
+    await provisioner.query("SET ROLE aiws_outbox_replay_admin");
+    try {
+      const first = await provisioner.query(
+        "SELECT app.fn_outbox_replay_dead($1,$2,$3,$4,$5) AS generation",
+        [tenantId,eventId,replayId,"change-ticket-ox4","Corrected downstream configuration"]
+      );
+      expect(first.rows[0].generation).toBe(1);
+      const duplicate = await provisioner.query(
+        "SELECT app.fn_outbox_replay_dead($1,$2,$3,$4,$5) AS generation",
+        [tenantId,eventId,replayId,"change-ticket-ox4","Corrected downstream configuration"]
+      );
+      expect(duplicate.rows[0].generation).toBe(1);
+      await expect(provisioner.query(
+        "SELECT app.fn_outbox_replay_dead($1,$2,$3,$4,$5)",
+        [tenantId,eventId,replayId,"different-change","Altered reason"]
+      )).rejects.toMatchObject({ code: "23505" });
+    } finally {
+      await provisioner.query("RESET ROLE");
+    }
+
+    const state = await admin.query(
+      "SELECT status,attempts,replay_count,last_error,claim_token,lease_until FROM app.transactional_outbox WHERE id=$1",
+      [eventId]
+    );
+    expect(state.rows[0]).toEqual({
+      status: "pending", attempts: 0, replay_count: 1, last_error: null,
+      claim_token: null, lease_until: null
+    });
+    const audit = await admin.query(
+      "SELECT event_id,tenant_id,prior_attempts,prior_replay_count,generation,operator_principal,change_ref,reason FROM app.outbox_replay_audit WHERE replay_id=$1",
+      [replayId]
+    );
+    expect(audit.rows[0]).toMatchObject({
+      event_id: eventId, tenant_id: tenantId, prior_attempts: 2,
+      prior_replay_count: 0, generation: 1, operator_principal: provisionerRole,
+      change_ref: "change-ticket-ox4", reason: "Corrected downstream configuration"
+    });
+
+    await expect(app.query("SELECT * FROM app.outbox_replay_audit WHERE replay_id=$1",[replayId]))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(app.query(
+      "UPDATE app.transactional_outbox SET status='pending' WHERE id=$1",[eventId]
+    )).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("rejects replay of non-dead and cross-Tenant events", async () => {
+    const pendingId = await insertOutbox("test.replay-not-dead");
+    await provisioner.query("SET ROLE aiws_outbox_replay_admin");
+    try {
+      await expect(provisioner.query(
+        "SELECT app.fn_outbox_replay_dead($1,$2,$3,$4,$5)",
+        [tenantId,pendingId,randomUUID(),"change-ticket-ox4","Must remain pending"]
+      )).rejects.toMatchObject({ code: "55000" });
+      await expect(provisioner.query(
+        "SELECT app.fn_outbox_replay_dead($1,$2,$3,$4,$5)",
+        [foreignTenantId,pendingId,randomUUID(),"change-ticket-ox4","Cross tenant attempt"]
+      )).rejects.toMatchObject({ code: "P0002" });
+    } finally {
+      await provisioner.query("RESET ROLE");
+    }
   });
 
 });
