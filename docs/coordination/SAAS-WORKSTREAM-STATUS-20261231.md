@@ -774,3 +774,29 @@ was silently redirected. Before route wiring, complete approved W-3 identity
 mapping, production TX pool/TAC key provisioning and a reviewed API contract.
 No production DDL, service-principal provisioning, adapter activation, worker
 enablement or replay operation.
+
+
+## SECURITY — exact-HEAD TX-2 acceptance and identity bridge dependency (2027-01-02)
+
+SECURITY work HEAD `81764b2181a38a5eccf2374477f65133c7338b90` has now passed
+the complete acceptance matrix, including full UI audit
+[#53254971182](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53254971182)
+(**SUCCESS**). The TX-2 `createContactWithOutbox` producer helper has PG17 W-4
+acceptance and PG16/PG17 TXCORE isolation coverage. It remains a tested helper,
+not an HTTP route.
+
+A read-only cross-branch audit found the W-3→TC identity bridge implemented on
+CORE HEAD `5290b3d30cfbedc9557825d8519432089fb6447b`, with exact-HEAD W-4
+PG16/PG17 **SUCCESS** in run
+[#53255887510](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53255887510).
+That bridge is not yet in SECURITY: SECURITY currently has W-4-001/002 only,
+whereas CORE carries W-4-003/004 and the approved DB-backed identity resolver.
+No real mapping manifest or source/target rows have been provisioned.
+
+No route cutover is safe yet: `/api/v1/leads` is a Lead/legacy-Store contract,
+not the tested TC Contact producer contract. The next source-only block is to
+reconcile the CORE W-4-003/004 identity bridge into SECURITY and then implement
+a domain-correct route slice with PG16/PG17 acceptance. No UUID coercion,
+legacy dual-write, production DDL, service-principal provisioning, secret
+installation, external adapter activation, worker enablement or replay action.
+PR #180 remains open/unmerged.
