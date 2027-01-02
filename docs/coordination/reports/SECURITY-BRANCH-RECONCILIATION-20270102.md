@@ -98,3 +98,27 @@ Therefore, the external report's central statement that no code or tests are cha
 ### Disposition
 
 The CI-pending rationale in the earlier report is obsolete/incorrect. The lack of a formal review remains a review-process gap, but the correct next step is a real, evidence-based review of the 79-file diff, not to demand code changes on the false premise that the PR contains no code. Do not merge based solely on green CI. No merge or code modification was performed as part of this reconciliation.
+
+## Follow-up security review and adversarial test — 2027-01-02 11:55 UTC
+
+A second external review supplied a **READY TO MERGE / APPROVE** verdict for the previous head `7c65ea2bbf1602fd1f9ae231e8cc0fd612ba85d3`, and proposed an additional concurrent `AsyncLocalStorage` isolation test.
+
+### Verified action
+
+- Re-fetched PR #180 and the exact existing test file before editing.
+- Applied the proposed adversarial test to the existing branch `security/ASYNC-TENANT-ISOLATION-20270101`; no branch or PR was created.
+- Commit: `54d760488271a55e3afc5df4c1c4f13e084ac828`.
+- Changed file: `web/tests/workspace-async-isolation.test.ts`.
+- The new test runs two overlapping `runWithWorkspace` async callbacks for distinct Workspace IDs and asserts each continuation observes its own context and that the caller context is empty afterward.
+- The patch is a Workspace/AsyncLocalStorage concurrency regression test. It does not independently prove database-level Tenant isolation; that claim must rest on the PostgreSQL/RLS integration tests and their exact-head CI evidence.
+
+### Current gate state after the commit
+
+- PR #180 head is now `54d760488271a55e3afc5df4c1c4f13e084ac828`; PR remains OPEN and UNMERGED.
+- GitHub PR metadata currently reports `mergeable=false`. Although the compare endpoint reports the branch is not behind `main`, do not infer mergeability; recheck GitHub's merge state before any merge decision.
+- No Actions workflow runs or legacy commit statuses were returned for the new commit at this recheck. The earlier 42 successful Check Runs belong to the previous SHA and must not be attributed to this commit.
+- GitHub PR Reviews remains empty. The external report's APPROVE text has not been submitted as a GitHub review and is not an authenticated GitHub approval.
+
+### Disposition
+
+The proposed test enhancement has been committed, but its test execution and all required CI checks on the new exact head remain unverified. The PR is **not yet cleared for merge**. Recheck the new SHA's CI, confirm GitHub mergeability, obtain the required recorded security review, and resolve any base/merge-state issue before considering merge. No merge, production deployment, migration, customer-data admission, or worker activation was performed.
