@@ -86,10 +86,10 @@ export class WorkspaceFileIntegrationVaultHandleProvider implements ConsumableIn
     this.handles.clear();
   }
 
-  private async withSecret<T>(
+  private async withSecret<T,TSecret extends MailAccount | TelegramBot>(
     provider: ProviderKind,
     handle: ResolvedIntegrationSecret,
-    action: (secret: MailAccount | TelegramBot) => Promise<T>
+    action: (secret: TSecret) => Promise<T>
   ): Promise<T> {
     const entry = this.handles.get(handle.handle);
     if (!entry || entry.provider !== provider ||
@@ -105,7 +105,7 @@ export class WorkspaceFileIntegrationVaultHandleProvider implements ConsumableIn
     // Consume before executing the action: concurrent/re-entrant calls cannot reuse it.
     this.handles.delete(handle.handle);
     await entry.assertCurrent();
-    return action(entry.secret);
+    return action(entry.secret as TSecret);
   }
 
   private pruneExpired(): void {
