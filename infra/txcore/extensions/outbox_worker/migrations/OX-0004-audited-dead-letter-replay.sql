@@ -98,7 +98,12 @@ SET search_path = app, pg_temp
 AS $ox4_replay$
 DECLARE
   v_existing app.outbox_replay_audit%ROWTYPE;
-  v_row app.transactional_outbox%ROWTYPE;
+  v_status text;
+  v_attempts integer;
+  v_replay_count integer;
+  v_locked_by text;
+  v_claim_token uuid;
+  v_lease_until timestamptz;
   v_operator text;
   v_generation integer;
 BEGIN
@@ -137,28 +142,28 @@ BEGIN
     RAISE EXCEPTION 'Tenant or Tenant control is inactive' USING ERRCODE='42501';
   END IF;
 
-  SELECT id,tenant_id,status,attempts,replay_count,locked_by,claim_token,lease_until,
-         next_attempt_at,last_error
-    INTO v_row FROM app.transactional_outbox
+  SELECT status,attempts,replay_count,locked_by,claim_token,lease_until
+    INTO v_status,v_attempts,v_replay_count,v_locked_by,v_claim_token,v_lease_until
+    FROM app.transactional_outbox
    WHERE id=p_event AND tenant_id=p_tenant FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'outbox event not found for Tenant' USING ERRCODE='P0002';
   END IF;
-  IF v_row.status<>'dead' OR v_row.claim_token IS NOT NULL
-     OR v_row.locked_by IS NOT NULL OR v_row.lease_until IS NOT NULL THEN
+  IF v_status<>'dead' OR v_claim_token IS NOT NULL
+     OR v_locked_by IS NOT NULL OR v_lease_until IS NOT NULL THEN
     RAISE EXCEPTION 'only unclaimed dead-letter events may be replayed'
       USING ERRCODE='55000';
   END IF;
-  IF v_row.replay_count>=3 THEN
+  IF v_replay_count>=3 THEN
     RAISE EXCEPTION 'outbox replay limit reached' USING ERRCODE='54000';
   END IF;
-  v_generation := v_row.replay_count+1;
+  v_generation := v_replay_count+1;
 
   INSERT INTO app.outbox_replay_audit
     (replay_id,event_id,tenant_id,prior_attempts,prior_replay_count,generation,
      operator_principal,change_ref,reason)
   VALUES
-    (p_replay_id,p_event,p_tenant,v_row.attempts,v_row.replay_count,v_generation,
+    (p_replay_id,p_event,p_tenant,v_attempts,v_replay_count,v_generation,
      v_operator,btrim(p_change_ref),btrim(p_reason));
 
   UPDATE app.transactional_outbox
