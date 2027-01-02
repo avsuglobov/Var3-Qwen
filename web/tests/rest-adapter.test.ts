@@ -15,7 +15,7 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 const lead = { ...SEED_DATA.LEADS[0]!, id: "LD-7000", name: "Тестовый лид" };
-const captured = { method: "", url: "", body: "" };
+const captured = { method: "", url: "", body: "", idempotencyKey: "" };
 
 describe("адаптер REST: чтение", () => {
   it("list → GET /api/collections/leads, записи разбираются", async () => {
@@ -76,28 +76,34 @@ describe("адаптер REST: запись", () => {
     server.use(
       http.post(`${BASE}/api/collections/leads`, async ({ request }) => {
         captured.body = await request.text();
+        captured.idempotencyKey = request.headers.get("idempotency-key") ?? "";
         return HttpResponse.json(lead, { status: 201 });
       })
     );
     expect(await api.leads.create(lead)).toEqual(lead);
     expect(JSON.parse(captured.body)).toEqual(lead);
+    expect(captured.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
   });
 
   it("update → PUT патчем по id; remove → DELETE и 204 без тела", async () => {
-    server.use(http.put(`${BASE}/api/collections/leads/LD-7000`, async ({ request }) => HttpResponse.json({ ...lead, name: "Правка" }, { headers: { "x-method": request.method } })));
+    server.use(http.put(`${BASE}/api/collections/leads/LD-7000`, async ({ request }) => { captured.idempotencyKey = request.headers.get("idempotency-key") ?? ""; return HttpResponse.json({ ...lead, name: "Правка" }, { headers: { "x-method": request.method } }); }));
     expect(await api.leads.update("LD-7000", { name: "Правка" })).toEqual({ ...lead, name: "Правка" });
-    server.use(http.delete(`${BASE}/api/collections/leads/LD-7000`, () => new HttpResponse(null, { status: 204 })));
+    expect(captured.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
+    server.use(http.delete(`${BASE}/api/collections/leads/LD-7000`, ({ request }) => { captured.idempotencyKey = request.headers.get("idempotency-key") ?? ""; return new HttpResponse(null, { status: 204 }); }));
     await expect(api.leads.remove("LD-7000")).resolves.toBeUndefined();
+    expect(captured.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
   });
 
   it("createMany → POST /leads/batch с {items}, ответ {items}", async () => {
     server.use(
       http.post(`${BASE}/api/collections/leads/batch`, async ({ request }) => {
+        captured.idempotencyKey = request.headers.get("idempotency-key") ?? "";
         const body = (await request.json()) as { items: unknown[] };
         return HttpResponse.json({ items: body.items }, { status: 201 });
       })
     );
     expect(await api.leads.createMany([lead])).toEqual([lead]);
+    expect(captured.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
   });
 
   it("courses.complete → POST /courses/[id]/complete, ответ — сертификат", async () => {
