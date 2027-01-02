@@ -1,0 +1,93 @@
+import { getTransactionPool } from "./pool";
+import {
+  resolveTransactionContextFromRequest,
+  trustedWorkerGrantForW3Workspace
+} from "./context";
+import {
+  executeInboundMailCommand,
+  executeInboundTelegramCommand,
+  type InboundMailEvent,
+  type InboundTelegramEvent
+} from "./commands/inbound";
+import {
+  readInboundWorkspace,
+  type InboundWorkspaceReadModel
+} from "./read-inbound";
+import type { CommandResult } from "./tm";
+import type { InboundDomainResult } from "./commands/inbound";
+
+export interface W3WorkspaceExecutionScope {
+  /** W-3 identifiers obtained from the authenticated server-side workspace context. */
+  tenantId: string;
+  workspaceId: string;
+  generationEpoch: number;
+}
+
+function assertScope(scope: W3WorkspaceExecutionScope): void {
+  if (!scope || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(scope.tenantId) ||
+      !/^[A-Za-z0-9-]{1,64}$/.test(scope.workspaceId) ||
+      scope.workspaceId === "default" || scope.workspaceId === "default-workspace" ||
+      !Number.isSafeInteger(scope.generationEpoch) || scope.generationEpoch < 1) {
+    throw new Error("A concrete, current W-3 Tenant/Workspace generation is required");
+  }
+}
+
+/**
+ * Server-side execution facade shared by IMAP and Telegram consumers.
+ * The W-3 scope is resolved by the caller from trusted control-plane state;
+ * TC Tenant/Workspace IDs and service principal IDs are never accepted here.
+ */
+export async function executeWorkspaceInboundMail(
+  scope: W3WorkspaceExecutionScope,
+  event: InboundMailEvent
+): Promise<CommandResult<InboundDomainResult>> {
+  assertScope(scope);
+  const grant = await trustedWorkerGrantForW3Workspace(
+    scope.tenantId, scope.workspaceId, scope.generationEpoch, "worker"
+  );
+  return executeInboundMailCommand(
+    await getTransactionPool(), grant, grant.tacKeyId, event
+  );
+}
+
+/** Webhook transport uses its own dedicated webhook principal and TAC key namespace. */
+export async function executeWorkspaceInboundTelegramWebhook(
+  scope: W3WorkspaceExecutionScope,
+  event: InboundTelegramEvent
+): Promise<CommandResult<InboundDomainResult>> {
+  assertScope(scope);
+  const grant = await trustedWorkerGrantForW3Workspace(
+    scope.tenantId, scope.workspaceId, scope.generationEpoch, "webhook"
+  );
+  return executeInboundTelegramCommand(
+    await getTransactionPool(), grant, grant.tacKeyId, event
+  );
+}
+
+/** Telegram long-polling worker has a worker grant, separate from the webhook grant. */
+export async function executeWorkspaceInboundTelegramPoll(
+  scope: W3WorkspaceExecutionScope,
+  event: InboundTelegramEvent
+): Promise<CommandResult<InboundDomainResult>> {
+  assertScope(scope);
+  const grant = await trustedWorkerGrantForW3Workspace(
+    scope.tenantId, scope.workspaceId, scope.generationEpoch, "worker"
+  );
+  return executeInboundTelegramCommand(
+    await getTransactionPool(), grant, grant.tacKeyId, event
+  );
+}
+
+/**
+ * User-facing TC read entrypoint. Authentication and W-3.1 membership are
+ * revalidated before the TC RLS read; callers must not fall back to the
+ * snapshot Store when this fails.
+ */
+export async function readWorkspaceInboundForRequest(
+  req: Request,
+  keyId: string,
+  limit = 100
+): Promise<InboundWorkspaceReadModel> {
+  const context = await resolveTransactionContextFromRequest(req);
+  return readInboundWorkspace(context, keyId, limit);
+}
