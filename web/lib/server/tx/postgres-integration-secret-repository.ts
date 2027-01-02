@@ -3,6 +3,7 @@ import { issueWorkerTacAssertion } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
 import { workerTransactionContextFromTrustedGrant } from "./context";
 import { getTransactionPool } from "./pool";
+import { executeReadTransaction } from "./tm";
 import { executeCommand } from "./tm";
 import type { MailAccount, TelegramBot } from "@/lib/integrations/types";
 import type {
@@ -52,6 +53,9 @@ function trustedContext(scope: VerifiedIntegrationScope) {
     principalId: scope.actorId,
     tenantId: scope.tenantId,
     workspaceId: scope.workspaceId,
+    sourceTenantId: scope.sourceTenantId,
+    sourceWorkspaceId: scope.sourceWorkspaceId,
+    sourceGenerationEpoch: scope.generationEpoch,
     principalType: scope.principal,
     tacKeyId: scope.tacKeyId
   });
@@ -192,4 +196,49 @@ export function createPostgresIntegrationSecretResolverRepository(
       }
     }
   };
+}
+
+
+export interface IntegrationAccountCursor {
+  cursorEpoch: string;
+  cursorOrder: number;
+  cursorValue: Record<string,unknown>;
+}
+
+/** Resolve the active account binding, then read its cursor under the same Workspace TAC/RLS. */
+export async function readIntegrationAccountCursor(
+  scope: VerifiedIntegrationScope,
+  provider: ProviderKind,
+  accountKey: string,
+  cursorKind: string
+): Promise<IntegrationAccountCursor | null> {
+  const validKind = provider === "imap"
+    ? /^imap:[A-Za-z0-9._/-]{1,100}$/.test(cursorKind)
+    : cursorKind === "telegram:updates";
+  if (!validKind) throw new Error("Invalid integration account cursor kind");
+  const binding = await resolveDbBinding(scope,provider,accountKey);
+  if (!binding) return null;
+  const pool = await getTransactionPool();
+  return executeReadTransaction(pool,trustedContext(scope),scope.tacKeyId,async (client) => {
+    const result = await client.query(
+      `SELECT cursor_epoch,cursor_order,cursor_value
+         FROM app.integration_account_cursors
+        WHERE binding_id=$1 AND cursor_kind=$2
+        LIMIT 1`,
+      [binding.bindingId,cursorKind]
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    const cursorOrder = Number(row.cursor_order);
+    if (!Number.isSafeInteger(cursorOrder) || cursorOrder < 0 ||
+        typeof row.cursor_epoch !== "string" ||
+        !row.cursor_value || typeof row.cursor_value !== "object" || Array.isArray(row.cursor_value)) {
+      throw new Error("Stored integration account cursor is invalid");
+    }
+    return {
+      cursorEpoch:row.cursor_epoch,
+      cursorOrder,
+      cursorValue:row.cursor_value as Record<string,unknown>
+    };
+  });
 }
