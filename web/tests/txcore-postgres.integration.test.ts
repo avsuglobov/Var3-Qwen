@@ -1442,6 +1442,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       "SELECT mapping_state,mapping_generation FROM app.w3_tc_user_mappings WHERE mapping_id=$1",
       [mappingId]
     );
+    // node-postgres keeps PostgreSQL bigint/int8 values as strings by default.
     expect(unchanged.rows[0]).toEqual({ mapping_state: "approved", mapping_generation: "1" });
     expect((await admin.query(
       "SELECT count(*)::int AS count FROM app.w3_tc_identity_audit WHERE entity_id=$1",
