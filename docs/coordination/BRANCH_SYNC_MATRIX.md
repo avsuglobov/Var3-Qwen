@@ -249,3 +249,17 @@ The active SECURITY branch received documentation-only commits to publish this c
 The preceding code-validation SHA is `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`. W-4 PG16/PG17, W-3.1, drift-check, staging and deployment preflight succeeded on that code SHA. Those results are not exact-HEAD evidence for the later documentation-only commit.
 
 New exact-HEAD runs for `0ed665c60023ff4534bd4c18221f2b7dcda9f2bb` are queued/pending at publication: CI #53301285741; CORE hosted E2E #53301285686; UI audit #53301285678; W-4 PG16/PG17 #53301285689; W-3.1 #53301285693; SECURITY staging #53301285687; deployment preflight #53301285706; W-1 PG16/PG17 #53301285722; security drift #53301285679; UI W-4 static #53301285654. No current-HEAD PASS is claimed. PR #180 remains **NOT READY TO MERGE** pending completion of required exact-HEAD checks and formal security review.
+
+
+## Latest workflow poll — 2027-01-02 20:05 +07
+
+PR #180 remains OPEN / UNMERGED / mergeable=true at exact HEAD `0ed665c60023ff4534bd4c18221f2b7dcda9f2bb`. Latest poll of workflows for this exact SHA:
+- SUCCESS: W-4 TC/TX PostgreSQL acceptance PG16/PG17 #53301285689.
+- SUCCESS: W-3.1 Tenant control-plane PostgreSQL integration #53301285693.
+- SUCCESS: SECURITY staging bundle #53301285687.
+- SUCCESS: SECURITY deployment preflight #53301285706.
+- SUCCESS: Transactional Core security drift-check #53301285679.
+- IN PROGRESS: W-1 Database Foundation PG16/PG17 #53301285722; UI W-4 static #53301285654; UI audit #53301285678.
+- QUEUED: CI #53301285741; CORE hosted E2E #53301285686.
+
+These are now exact-current-HEAD results. Do not mark the PR fully accepted: required CI and CORE hosted E2E are still queued, UI/W-1 jobs remain in progress, and formal security review is still required. Merge gate remains **NOT READY TO MERGE**.
