@@ -77,11 +77,11 @@ describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     const operationId = randomUUID();
     const requestHash = createHash("sha256").update("search-doc").digest("hex");
     const document = { key: "search-1", type: "article", refId: "article-1", title: "Тарифы", body: "Стоимость тарифов и обслуживания", section: "kb", typeLabel: "Статья" };
-    await storage.enqueueSearch({ workspaceId, operationId, requestHash, documentKey: document.key, document });
+    await storage.writeDocument({ workspaceId, operationId, requestHash, namespace: "search-source", key: document.key, expectedVersion: 0, value: document, search: document });
     expect(await storage.search(workspaceId, "тарифы")).toHaveLength(0);
-    expect(await storage.processSearchOutbox("vitest-worker")).toBe(1);
+    expect(await storage.processSearchOutbox(workspaceId, "vitest-worker")).toBe(1);
     expect(await storage.search(workspaceId, "тарифы")).toHaveLength(1);
-    await storage.enqueueSearch({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("delete-search-doc").digest("hex"), documentKey: document.key, document: null });
+    await storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("delete-search-doc").digest("hex"), namespace: "search-source", key: document.key, expectedVersion: 1, value: { deleted: true }, search: null });
     expect(await storage.processSearchOutbox("vitest-worker")).toBe(1);
     expect(await storage.search(workspaceId, "тарифы")).toHaveLength(0);
   });
