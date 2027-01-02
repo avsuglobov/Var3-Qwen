@@ -51,7 +51,7 @@ CREATE INDEX w3_tc_workspace_mapping_active_idx
 
 CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert()
 RETURNS trigger
-LANGUAGE plpgsql
+LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = app, pg_temp
 AS $
 DECLARE v_generation bigint; v_epoch bigint;
@@ -86,8 +86,10 @@ BEGIN
   RETURN NEW;
 END;
 $;
-ALTER FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert() OWNER TO aiws_migrator;
+ALTER FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert() FROM PUBLIC;
+GRANT SELECT (id, status, generation_epoch) ON public.saas_tenants TO aiws_rls_helper;
+GRANT SELECT (tenant_id, workspace_id, mapping_state) ON public.saas_tenant_workspaces TO aiws_rls_helper;
 CREATE TRIGGER w3_tc_workspace_mapping_insert_guard
   BEFORE INSERT ON app.w3_tc_workspace_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert();
