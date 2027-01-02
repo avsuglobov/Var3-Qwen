@@ -130,8 +130,10 @@ ALTER TABLE app.w3_tc_user_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_user_mappings FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_user_mappings OWNER TO aiws_migrator;
 REVOKE ALL ON app.w3_tc_user_mappings FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
-CREATE POLICY w3_tc_user_mappings_migrator ON app.w3_tc_user_mappings
-  FOR ALL TO aiws_migrator USING (true) WITH CHECK (true);
+CREATE POLICY w3_tc_user_mappings_migrator_read ON app.w3_tc_user_mappings
+  FOR SELECT TO aiws_migrator USING (true);
+CREATE POLICY w3_tc_user_mappings_migrator_update ON app.w3_tc_user_mappings
+  FOR UPDATE TO aiws_migrator USING (true) WITH CHECK (true);
 GRANT SELECT ON app.w3_tc_user_mappings TO aiws_rls_helper;
 
 -- User identity mappings are global, while app.audit_events requires a
@@ -244,8 +246,10 @@ ALTER TABLE app.w3_tc_workspace_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.w3_tc_workspace_mappings OWNER TO aiws_migrator;
 REVOKE ALL ON app.w3_tc_workspace_mappings FROM PUBLIC, aiws_app, aiws_readonly, aiws_operator;
-CREATE POLICY w3_tc_workspace_mappings_migrator ON app.w3_tc_workspace_mappings
-  FOR ALL TO aiws_migrator USING (true) WITH CHECK (true);
+CREATE POLICY w3_tc_workspace_mappings_migrator_read ON app.w3_tc_workspace_mappings
+  FOR SELECT TO aiws_migrator USING (true);
+CREATE POLICY w3_tc_workspace_mappings_migrator_update ON app.w3_tc_workspace_mappings
+  FOR UPDATE TO aiws_migrator USING (true) WITH CHECK (true);
 GRANT SELECT ON app.w3_tc_workspace_mappings TO aiws_rls_helper;
 
 CREATE OR REPLACE FUNCTION app.fn_guard_w3_tc_workspace_mapping()
