@@ -175,3 +175,12 @@ Implemented in the CORE branch:
 PG16 and PG17 acceptance includes account and secret-reference RLS, cross-Workspace and stale-epoch denial, rotation/key-version and generation fencing, per-account and parent revocation, sibling provider isolation, worker/webhook cursor rules, agent mapping approval/revocation, and inbound projection read/write tests.
 
 **Cutover is still blocked, intentionally:** the vault adapter is an injected interface, not yet a deployed concrete provider; no real secret references or approved customer account/agent mappings were provisioned; existing TC rows without complete projections still need authoritative backfill. Therefore IMAP poller, Telegram poller/webhook, and UI/API consumers have **not** been switched. No dual-write, legacy fallback, production provisioning or runtime activation. Customer-data admission remains **NO-GO**.
+
+
+### DB-backed W-3 → W5 resolver facade exact-HEAD acceptance (2027-01-02)
+
+CORE commit `5b05f2d80f70ac6a442e538c8a7fca282e264564` passed W-4 [#53240192266](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53240192266): **PG16 SUCCESS + PG17 SUCCESS**. The integration test now exercises `resolveWorkspaceIntegrationSecret` through the real W-3 mapping, trusted worker grant, W5 TAC-bound integration-account resolver, rotation generation/key-version checks and audit path. A synthetic vault returns only an opaque handle; the test verifies the rotated reference and generation are used. No real secret is read or provisioned.
+
+The same run validates the corrected runtime-pool health check: runtime app login is required *not* to have worker-principal create/revoke privileges; admin-only functions are inspected through catalog privilege checks without requiring them to be executable by the app role.
+
+Remaining hard gates are unchanged: concrete vault handle consumption/use-time revocation fencing, real approved Workspace/account/agent bindings, and authoritative backfill for existing TC rows without complete projections. No poller/webhook/UI/API cutover, dual-write, production provisioning or runtime activation. Customer-data admission remains **NO-GO**.
