@@ -711,3 +711,21 @@ CORE resolver facade follow-up (2027-01-02): exact HEAD `5b05f2d80f70ac6a442e538
 
 
 CORE encrypted Workspace vault provider follow-up (2027-01-02): exact HEAD `d2585b3fed87faeba90fefab679c2fdc9f760587`, W-4 [#53241706961](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53241706961): **PG16 PASS + PG17 PASS**. Added concrete encrypted-Workspace-file vault provider with 30-second process-local opaque one-shot handles, exact account-key/provider/reference/key-version checks, and use-time DB revalidation for rotation/revocation. Tests cover IMAP/Telegram, cross-Workspace/provider, rotated refs, stale generation, wrong audience, revocation and cleanup. Remaining: real approved secret-reference metadata/TC account bindings and authoritative projection backfill. Consumer cutover has not started; poller → webhook → UI/API remain gated. No production provisioning or runtime activation.
+
+
+## SECURITY OX-0004 acceptance — 2027-01-02
+
+OX-0004 audited dead-letter replay is **PASS** on exact HEAD
+`d4e6dd8e1180fe3405cbe97efbc843bde514a8eb`: CI [#53248406625],
+W-4 PG acceptance [#53248406571], W-3.1 [#53248406621], UI audit
+[#53248406581], UI W-4 [#53248406578] and TXCORE drift [#53248406565]
+all succeeded. PR #180 remains open and unmerged; production worker remains
+disabled.
+
+Next lifecycle hardening adds a PostgreSQL-backed graceful-shutdown test for
+the existing long-running loop. Exact candidate HEAD
+`d222fb3f84a9dd3e07f0f5adb970632bc0f707de`; CI [#53251861421], W-4
+[#53251861450], W-3.1 [#53251861416], UI audit [#53251861415], UI W-4
+[#53251861417] and drift-check [#53251861424] are queued/in progress.
+Acceptance remains pending on that SHA. No production adapters or runtime
+activation.
