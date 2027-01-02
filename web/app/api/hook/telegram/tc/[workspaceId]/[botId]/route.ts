@@ -1,5 +1,5 @@
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
-import { resolveMappedTenantIdentity } from "@/lib/server/workspaces";
+import { resolveMappedTenantServiceIdentity } from "@/lib/server/workspaces";
 import { withCurrentWebhookIntegrationAccount } from "@/lib/server/tx/postgres-integration-secret-repository";
 import { getTransactionPool } from "@/lib/server/tx/pool";
 import {
@@ -28,7 +28,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!/^[A-Za-z0-9-]{1,64}$/.test(workspaceId) || !/^[A-Za-z0-9-]{1,60}$/.test(botId)) {
     return Response.json({ code:"not_found" },{status:404});
   }
-  const identity = await resolveMappedTenantIdentity(workspaceId);
+  const identity = await resolveMappedTenantServiceIdentity(workspaceId);
   if (!identity) return Response.json({code:"not_found"},{status:404});
 
   return runWithWorkspace(identity.workspaceId,() => handleTcTelegramWebhook(req,botId),{
