@@ -43,13 +43,12 @@ function resolved(handle: {
 
 beforeEach(() => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(),"aiws-workspace-vault-"));
-  for (const key of ["AIWS_DATA_DIR","AIWS_MASTER_KEY","AIWS_REQUIRE_MASTER_KEY","NODE_ENV"]) {
+  for (const key of ["AIWS_DATA_DIR","AIWS_MASTER_KEY","AIWS_REQUIRE_MASTER_KEY"]) {
     previousEnv[key] = process.env[key];
   }
   process.env.AIWS_DATA_DIR = dataDir;
   process.env.AIWS_MASTER_KEY = Buffer.alloc(32,0x42).toString("base64");
   process.env.AIWS_REQUIRE_MASTER_KEY = "1";
-  process.env.NODE_ENV = "test";
   writeWorkspaceCredentialsForVault(workspaceId,{
     version:1,credentials:{},
     mail:{accounts:[mailAccount],pollIntervalSec:120},
