@@ -498,3 +498,8 @@ PR #127 содержит W-4 SaaS foundation и новый disposable source out
 - SECURITY PR [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) remains OPEN / UNMERGED; exact latest branch HEAD `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb` still requires completed OX-0004 acceptance and review.
 - CORE and DESIGN changes referenced in the current owner status are branch-only; this snapshot does not establish a merged PR for them.
 - This is a focused active-workstream update, not a complete PR inventory recount. No PR was merged, closed or retargeted.
+
+
+## Проверка полного PR inventory — 2027-01-02 11:40 UTC+07
+
+GitHub API pagination проверена: page 1 = 100 PR, page 2 = 74 PR, page 3 не запрашивалась, поскольку page 2 вернула оставшиеся записи. Итого **174 PR: 131 merged, 42 closed-unmerged, 1 open**. Единственный открытый PR — [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180), `security/ASYNC-TENANT-ISOLATION-20270101` → `main`, source HEAD `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb`; он OPEN / UNMERGED. Старые сводные числа 129/133 PR в исторических разделах ниже не являются текущим inventory и superseded этой записью.
