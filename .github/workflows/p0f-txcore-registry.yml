@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - core/P0-F-LEGACY-CUTOVER-20270102
+      - core/P0-F-COMMUNICATIONS-20270102
     paths:
       - "scripts/txcore-route-registry*"
       - "web/**"
@@ -42,13 +43,13 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: npm ci
-      - name: Typecheck Transaction Core CRM command module
+      - name: Typecheck Transaction Core domain command modules
         working-directory: web
         run: npm run typecheck
-      - name: CRM lead command tests
+      - name: CRM and Communications command tests
         if: always()
         working-directory: web
-        run: npx vitest run tests/txcore-crm-leads.test.ts tests/rest-adapter.test.ts tests/api-v1.test.ts
+        run: npx vitest run tests/txcore-crm-leads.test.ts tests/txcore-communications.test.ts tests/rest-adapter.test.ts tests/api-v1.test.ts
       - name: Upload inventory artifact
         if: always()
         uses: actions/upload-artifact@v4
