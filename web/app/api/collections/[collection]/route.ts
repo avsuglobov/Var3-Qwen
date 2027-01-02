@@ -4,7 +4,10 @@ import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
 import { withTenantWorkspace } from "@/lib/server/auth";
 import { logAudit } from "@/lib/server/audit-log";
-import type { Agent } from "@/lib/schemas";
+import type { Agent, Lead } from "@/lib/schemas";
+import { createLeadViaTransactionCore, crmCommandResponse, readLeadsViaTransactionCore } from "@/lib/server/tx/crm-leads-runtime";
+
+const txCoreCrmLeadsEnabled = () => process.env.AIWS_TXCORE_CRM_LEADS_ENABLED === "true";
 
 type Ctx = { params: Promise<{ collection: string }> };
 
@@ -13,6 +16,9 @@ export async function GET(req: Request, ctx: Ctx) {
   return withTenantWorkspace(req, undefined, async () => {
     try {
     const { collection } = await ctx.params;
+    if (collection === "leads" && txCoreCrmLeadsEnabled()) {
+      return Response.json(await readLeadsViaTransactionCore(req));
+    }
     return Response.json(await repoOf(collection).list());
     } catch (e) {
       return errorResponse(e);
@@ -31,6 +37,10 @@ export async function POST(req: Request, ctx: Ctx) {
     try {
     const { collection } = await ctx.params;
     const item = await readJsonBody(req);
+    if (collection === "leads" && txCoreCrmLeadsEnabled()) {
+      const result = await createLeadViaTransactionCore(req, item as Lead);
+      return crmCommandResponse(result, 201);
+    }
     const created = await repoOf(collection).create(item as ItemOf<Exclude<CollectionName, "COMPANY_PROFILE">>);
     if (collection === "leads") {
       const lead = created as Lead;
