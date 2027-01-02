@@ -1504,6 +1504,90 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     }
   });
 
+  it("stores CSAT responses once under webhook TAC and fences Workspace scope", async () => {
+    switchTestKeyring([WEBHOOK_KEY_ID]);
+    const grant = workerTransactionContextFromTrustedGrant({
+      principalId:webhookActorId,tenantId,workspaceId,principalType:"webhook",
+      tacKeyId:WEBHOOK_KEY_ID,sourceTenantId:tenantId,
+      sourceWorkspaceId:workspaceId,sourceGenerationEpoch:1
+    });
+    const conversation = await admin.query(
+      "INSERT INTO app.conversations (tenant_id,workspace_id,channel,external_id) VALUES ($1,$2,'telegram',$3) RETURNING id",
+      [tenantId,workspaceId,"csat-schema-"+randomUUID()]
+    );
+    const conversationId = String(conversation.rows[0].id);
+    const tokenHash = randomBytes(32);
+    const request = await admin.query(
+      `INSERT INTO app.csat_requests
+         (tenant_id,workspace_id,conversation_id,channel,account_key,chat_id,
+          token_hash,expected_provider_user_id,expires_at)
+       VALUES ($1,$2,$3,'telegram','bot-csat','900',$4,'900',now()+interval '1 hour')
+       RETURNING id`,
+      [tenantId,workspaceId,conversationId,tokenHash]
+    );
+    const requestId = String(request.rows[0].id);
+    const inbox = await admin.query(
+      `INSERT INTO app.transactional_inbox
+         (tenant_id,workspace_id,source,external_event_id,payload)
+       VALUES ($1,$2,'telegram','csat-callback:'+randomUUID(),'{"kind":"telegram.callback_query"}'::jsonb)
+       RETURNING id`,
+      [tenantId,workspaceId]
+    );
+    const inboxId = String(inbox.rows[0].id);
+    const assertion = issueWorkerTacAssertion(grant,WEBHOOK_KEY_ID);
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId,assertion.nonce,assertion.until,assertion.actorId,
+         assertion.tenantId,assertion.workspaceId,assertion.scope,assertion.signature]
+      );
+      const visible = await client.query(
+        "SELECT id,token_hash FROM app.csat_requests WHERE id=$1",[requestId]
+      );
+      expect(visible.rows).toHaveLength(1);
+      expect(Buffer.from(visible.rows[0].token_hash)).toEqual(tokenHash);
+      const foreign = await client.query(
+        "SELECT id FROM app.csat_requests WHERE workspace_id=$1",[otherWorkspaceId]
+      );
+      expect(foreign.rows).toHaveLength(0);
+      await client.query(
+        `INSERT INTO app.csat_responses
+           (tenant_id,workspace_id,request_id,inbox_event_id,rating,provider_user_id,callback_query_id)
+         VALUES ($1,$2,$3,$4,5,'900','csat-callback-query:'+ $5)`,
+        [tenantId,workspaceId,requestId,inboxId,randomUUID()]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(()=>undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+    const applied = await admin.query(
+      `SELECT r.status,r.submitted_at,s.rating,s.provider_user_id
+         FROM app.csat_requests r JOIN app.csat_responses s
+           ON s.tenant_id=r.tenant_id AND s.workspace_id=r.workspace_id AND s.request_id=r.id
+        WHERE r.id=$1`,[requestId]
+    );
+    expect(applied.rows).toMatchObject([{
+      status:"submitted",submitted_at:expect.anything(),rating:5,provider_user_id:"900"
+    }]);
+    await expect(admin.query(
+      `INSERT INTO app.csat_responses
+         (tenant_id,workspace_id,request_id,inbox_event_id,rating,provider_user_id,callback_query_id)
+       VALUES ($1,$2,$3,$4,4,'900','duplicate:'+ $5)`,
+      [tenantId,workspaceId,requestId,inboxId,randomUUID()]
+    )).rejects.toMatchObject({code:"23514"});
+    await expect(admin.query(
+      `INSERT INTO app.csat_responses
+         (tenant_id,workspace_id,request_id,inbox_event_id,rating,provider_user_id,callback_query_id)
+       VALUES ($1,$2,$3,$4,6,'900','invalid-rating:'+ $5)`,
+      [tenantId,workspaceId,requestId,inboxId,randomUUID()]
+    )).rejects.toMatchObject({code:"23514"});
+  });
+
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
     const inboundW3Mapping = await admin.query(
       `SELECT mapping_id,source_generation_epoch FROM app.w3_tc_workspace_mappings
