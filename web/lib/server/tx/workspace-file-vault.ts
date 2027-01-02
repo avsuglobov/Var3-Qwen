@@ -43,6 +43,7 @@ export class WorkspaceFileIntegrationVaultHandleProvider implements ConsumableIn
   }): Promise<SecretHandle> {
     this.pruneExpired();
     await input.assertCurrent();
+    // The secret-reference metadata must name the same account key as the TC binding.
     const secret = readWorkspaceSecretForReference(
       input.sourceWorkspaceId,input.secretReferenceId,input.provider,input.keyVersion,input.accountKey
     );
