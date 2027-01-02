@@ -2,15 +2,15 @@
 
 ## Current state
 
-**DEPLOYMENT PREPARED / PG16+PG17 BASELINE ACCEPTANCE PASS / FINAL-HEAD RERUN PENDING.**
+**DEPLOYMENT PREPARED / STAGING BUNDLE + DEPLOYMENT PREFLIGHT PASS ON EXACT HEAD / PG16+PG17 APPLICATION ACCEPTANCE BASELINE PASS.**
 
 No VPS exists. No production database was contacted. No production migration,
 crosswalk row, principal, TAC key, or external adapter was provisioned/enabled.
 
 Working branch: `security/ASYNC-TENANT-ISOLATION-20270101`.
 PR: https://github.com/avsuglobov/Var3-Qwen/pull/180 (remains open; do not merge).
-Latest code candidate when this report was prepared:
-`89c3875b861ab3c15617dc6f3dd967784449dc8b`.
+Exact branch HEAD checked for deployment preflight and staging bundle:
+`b4ebe40bc40c6a668470625166424c478be42442`.
 
 ## PostgreSQL acceptance evidence
 
@@ -53,21 +53,21 @@ Existing isolated Compose harnesses are reused:
 - PG16: `127.0.0.1:54326`, project `aiws-w01-staging16`.
 - PG17: `127.0.0.1:54327`, project `aiws-w01-staging17`.
 
-The first bundle workflow exposed a brittle documentation assertion, not a
-runtime or isolation defect. The assertion was adjusted to normalize runbook
-whitespace; the final-head rerun is still required. No staging database was
-started by these workflows.
+The first two bundle attempts exposed brittle runbook-wording assertions, not
+runtime or isolation defects. The test now normalizes whitespace. The corrected
+bundle passed on the exact branch HEAD: run #9, including Bash syntax, all four
+static safety tests, and quiet Compose validation for both PG16 and PG17. No
+staging database was started by these workflows.
+
+The SECURITY deployment preflight also passed on the same exact HEAD: run #23,
+including Python compilation, contract consistency, and all 7 negative and
+positive tests. No deployment was performed.
 
 ## Exact-head gates
 
-- The PR head was advanced to `89c3875b861ab3c15617dc6f3dd967784449dc8b`
-  after the assertion correction.
-- The previous bundle run failed only the runbook wording assertion; Bash
-  syntax and the other three static tests passed.
-- A fresh run on the corrected exact HEAD must pass both
-  `SECURITY staging bundle` and `SECURITY deployment preflight`.
-- The PG16/PG17 database acceptance above is valid evidence for the
-  `c534ec7` candidate. It must not be relabelled as a run on the later HEAD.
+- The exact deployment/staging check-out SHA was `b4ebe40bc40c6a668470625166424c478be42442`; both custom workflows logged this exact SHA.
+- The PG16/PG17 application acceptance above remains evidence for candidate `c534ec7` (SECURITY head `a4b755bdd3f7126f92cdd9e5c07e3a0951b393fa`). It is not relabelled as a database acceptance rerun on `b4ebe40`.
+- The exact-HEAD deployment and staging bundle checks passed; the application-level PostgreSQL matrix still needs a fresh full PR acceptance run if required as a release gate.
 - Do not merge PR #180 or activate production worker/webhook/adapters as part
   of this preparation.
 
@@ -85,9 +85,8 @@ started by these workflows.
 
 ## Remaining gates
 
-1. Pass staging bundle and deployment preflight on the corrected exact HEAD.
-2. Run/verify the required PG16/PG17 SECURITY integration matrix on the exact
-   candidate before declaring final-head acceptance.
-3. After the VPS exists, verify OS/network/backup/restore/runtime identity and
+1. If treating the later deployment-only HEAD as a release candidate, rerun the
+   full SECURITY application integration matrix (including PG16 and PG17) on it.
+2. After the VPS exists, verify OS/network/backup/restore/runtime identity and
    the approved secret-provider delivery before any staging provisioning.
-4. Production provisioning and activation require a separate explicit approval.
+3. Production provisioning and activation require a separate explicit approval.
