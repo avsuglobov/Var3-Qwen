@@ -82,7 +82,7 @@ describe("P0-E authoritative PostgreSQL storage (live PG16/PG17)", () => {
     expect(await storage.processSearchOutbox(workspaceId, "vitest-worker")).toBe(1);
     expect(await storage.search(workspaceId, "тарифы")).toHaveLength(1);
     await storage.writeDocument({ workspaceId, operationId: randomUUID(), requestHash: createHash("sha256").update("delete-search-doc").digest("hex"), namespace: "search-source", key: document.key, expectedVersion: 1, value: { deleted: true }, search: null });
-    expect(await storage.processSearchOutbox("vitest-worker")).toBe(1);
+    expect(await storage.processSearchOutbox(workspaceId, "vitest-worker")).toBe(1);
     expect(await storage.search(workspaceId, "тарифы")).toHaveLength(0);
   });
 });
