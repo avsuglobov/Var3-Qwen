@@ -5,7 +5,7 @@ import { resolveTransactionContextFromRequest } from "./context";
 import { executeCommand, type CommandResult } from "./tm";
 import { getTransactionPool } from "./pool";
 import {
-  appendConversationMessageCommand, createConversationCommand, updateConversationCommand
+  appendConversationMessageCommand, archiveConversationCommand, createConversationCommand, updateConversationCommand
 } from "./commands/communications";
 
 function tacKeyId(): string {
@@ -55,6 +55,11 @@ export async function updateConversationViaTransactionCore(req:Request,id:string
   return executeCommand(await getTransactionPool(),updateConversationCommand(context,tacKeyId(),idem(req),id,{
     mode,status,projection:projectionOf(next)
   }));
+}
+
+export async function archiveConversationViaTransactionCore(req:Request,id:string):Promise<CommandResult<{id:string;sourceId:string;archived:boolean}>> {
+ const context=await resolveTransactionContextFromRequest(req);
+ return executeCommand(await getTransactionPool(),archiveConversationCommand(context,tacKeyId(),idem(req),id));
 }
 
 export async function appendConversationMessageViaTransactionCore(
@@ -115,5 +120,6 @@ async function readConversationWithContext(context:Awaited<ReturnType<typeof res
 export function communicationsCommandResponse<R>(result:CommandResult<R>,status:number):Response{
  if(result.kind==="conflict")return Response.json({code:"idempotency_conflict"},{status:409});
  if(result.kind==="busy")return Response.json({code:"operation_busy",operationId:result.operationId},{status:409});
+ if(status===204&&(result.kind==="committed"||result.kind==="replay")) return new Response(null,{status:204});
  return Response.json(result.kind==="committed"||result.kind==="replay"?result.result:null,{status});
 }
