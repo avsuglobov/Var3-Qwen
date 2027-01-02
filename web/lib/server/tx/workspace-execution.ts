@@ -17,6 +17,15 @@ import {
 } from "./read-inbound";
 import type { CommandResult } from "./tm";
 import type { InboundDomainResult } from "./commands/inbound";
+import {
+  resolveIntegrationSecretHandle,
+  type ProviderKind,
+  type ResolvedIntegrationSecret
+} from "./integration-secret-resolver";
+import {
+  createPostgresIntegrationSecretResolverRepository,
+  type IntegrationVaultHandleProvider
+} from "./postgres-integration-secret-repository";
 
 export interface W3WorkspaceExecutionScope {
   /** W-3 identifiers obtained from the authenticated server-side workspace context. */
@@ -107,4 +116,42 @@ export async function readWorkspaceLegacyProjectionsForRequest(
   limit = 100
 ): Promise<LegacyInboundWorkspaceReadModel> {
   return readLegacyInboundWorkspaceForRequest(req,keyId,limit);
+}
+
+
+/**
+ * Resolve an account through the exact W-3 crosswalk, W5 DB binding function and
+ * injected trusted vault. The returned value is an opaque handle only; provider
+ * credentials never enter the poller or general domain event.
+ */
+export async function resolveWorkspaceIntegrationSecret(
+  scope: W3WorkspaceExecutionScope,
+  provider: ProviderKind,
+  accountKey: string,
+  audience: string,
+  principal: "worker" | "webhook",
+  vault: IntegrationVaultHandleProvider
+): Promise<ResolvedIntegrationSecret> {
+  assertScope(scope);
+  const grant = await trustedWorkerGrantForW3Workspace(
+    scope.tenantId,scope.workspaceId,scope.generationEpoch,principal
+  );
+  if (!grant.sourceTenantId || !grant.sourceWorkspaceId ||
+      !Number.isSafeInteger(grant.sourceGenerationEpoch)) {
+    throw new Error("Trusted W-3 grant did not retain its source identity generation");
+  }
+  const verifiedScope = {
+    tenantId:grant.tenantId,
+    workspaceId:grant.workspaceId,
+    sourceTenantId:grant.sourceTenantId,
+    sourceWorkspaceId:grant.sourceWorkspaceId,
+    generationEpoch:grant.sourceGenerationEpoch!,
+    actorId:grant.principalId,
+    principal:grant.principalType,
+    tacKeyId:grant.tacKeyId
+  } as const;
+  const repository = createPostgresIntegrationSecretResolverRepository(verifiedScope,vault);
+  return resolveIntegrationSecretHandle(repository,{
+    scope:verifiedScope,provider,accountKey,audience
+  });
 }
