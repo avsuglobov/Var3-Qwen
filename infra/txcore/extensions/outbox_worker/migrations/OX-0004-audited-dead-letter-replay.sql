@@ -117,6 +117,7 @@ BEGIN
     RAISE EXCEPTION 'operator principal is too long' USING ERRCODE='22023';
   END IF;
 
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_replay_id::text, 730517342022));
   SELECT * INTO v_existing FROM app.outbox_replay_audit WHERE replay_id=p_replay_id;
   IF FOUND THEN
     IF v_existing.event_id=p_event AND v_existing.tenant_id=p_tenant
@@ -136,7 +137,9 @@ BEGIN
     RAISE EXCEPTION 'Tenant or Tenant control is inactive' USING ERRCODE='42501';
   END IF;
 
-  SELECT * INTO v_row FROM app.transactional_outbox
+  SELECT id,tenant_id,status,attempts,replay_count,locked_by,claim_token,lease_until,
+         next_attempt_at,last_error
+    INTO v_row FROM app.transactional_outbox
    WHERE id=p_event AND tenant_id=p_tenant FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'outbox event not found for Tenant' USING ERRCODE='P0002';
