@@ -11,7 +11,9 @@ import {
 } from "./commands/inbound";
 import {
   readInboundWorkspace,
-  type InboundWorkspaceReadModel
+  readLegacyInboundWorkspaceForRequest,
+  type InboundWorkspaceReadModel,
+  type LegacyInboundWorkspaceReadModel
 } from "./read-inbound";
 import type { CommandResult } from "./tm";
 import type { InboundDomainResult } from "./commands/inbound";
@@ -90,4 +92,19 @@ export async function readWorkspaceInboundForRequest(
 ): Promise<InboundWorkspaceReadModel> {
   const context = await resolveTransactionContextFromRequest(req);
   return readInboundWorkspace(context, keyId, limit);
+}
+
+
+/**
+ * Compatibility DTO read path for APIs that still speak the canonical legacy
+ * Lead/Conversation contract. It is intentionally strict and will fail until
+ * every TC row has a complete, versioned projection; callers must not fall
+ * back to snapshot collections on a TC error.
+ */
+export async function readWorkspaceLegacyProjectionsForRequest(
+  req: Request,
+  keyId: string,
+  limit = 100
+): Promise<LegacyInboundWorkspaceReadModel> {
+  return readLegacyInboundWorkspaceForRequest(req,keyId,limit);
 }
