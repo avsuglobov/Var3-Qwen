@@ -1590,6 +1590,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       messageId: "<mail-10@example.test>", fromAddress: "customer@example.test",
       fromName: "Mail Customer", toAddress: "sales@example.test",
       subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z",
+      attachments:[{name:"quote.txt",size:5,mime:"text/plain",bytes:Buffer.from("quote")}],
       legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Mail Customer"}
     };
     let mail: Awaited<ReturnType<typeof executeInboundMailCommand>>;
@@ -1635,12 +1636,14 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
          (SELECT count(*)::int FROM app.messages WHERE workspace_id=$2 AND data->>'provider'='imap') AS message_count,
          (SELECT count(*)::int FROM app.leads WHERE workspace_id=$2 AND data->>'external_id'='email:customer@example.test') AS lead_count,
          (SELECT count(*)::int FROM app.audit_events WHERE workspace_id=$2 AND action='channel.email.ingested') AS audit_count,
-         (SELECT count(*)::int FROM app.transactional_outbox WHERE workspace_id=$2 AND event_type='channel.email.received') AS outbox_count`,
+         (SELECT count(*)::int FROM app.transactional_outbox WHERE workspace_id=$2 AND event_type='channel.email.received') AS outbox_count,
+         (SELECT count(*)::int FROM app.blobs WHERE workspace_id=$2) AS blob_count,
+         (SELECT count(*)::int FROM app.message_attachments WHERE workspace_id=$2) AS attachment_count`,
       [tenantId, workspaceId]
     );
     expect(mailEvidence.rows[0]).toEqual({
       inbox_count: 3, email_count: 2, message_count: 2,
-      lead_count: 1, audit_count: 2, outbox_count: 2
+      lead_count: 1, audit_count: 2, outbox_count: 2, blob_count: 1, attachment_count: 1
     });
     const mailCursor = await admin.query(
       "SELECT cursor_epoch, cursor_order FROM app.integration_account_cursors WHERE binding_id=$1 AND cursor_kind=$2",
@@ -1658,6 +1661,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       accountId: "bot-support", chatId: "chat-900", messageId: "1",
       updateId: 100, fromUser: "Telegram Customer", username: "tg_customer", chatType: "private" as const,
       text: "Hello from Telegram", occurredAt: "2027-01-01T10:05:00.000Z",
+      attachments:[{name:"note.txt",size:5,mime:"text/plain",bytes:Buffer.from("hello")}],
       legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Telegram Customer"}
     };
     const telegram = await executeInboundTelegramCommand(app, inboundWorkerGrant, WORKER_KEY_ID, telegramEvent);
