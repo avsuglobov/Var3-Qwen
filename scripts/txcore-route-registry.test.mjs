@@ -29,7 +29,7 @@ test("registry discovers API routes, server actions and worker candidates", () =
     assert.equal(result.counts.workerCandidates, 1);
     assert.equal(result.records.length, 3);
     assert.equal(result.counts.routeDiscoveryCoverage, 100);
-    assert.equal(result.domains.crm, 1);
+    assert.equal(result.domains.crm, 2);
 
     const route = result.records.find((row) => row.kind === "api-route");
     assert.deepEqual(route.methods, ["GET", "POST"]);
