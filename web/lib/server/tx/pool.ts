@@ -54,8 +54,8 @@ export async function getTransactionPool(): Promise<TxPool> {
       "to_regclass('app.worker_principals') AS worker_principals_table, " +
       "to_regclass('app.worker_source_cursors') AS worker_cursor_table, " +
       "to_regclass('app.contacts_telegram_chat_id_uk') AS telegram_contact_index, " +
-      "to_regprocedure('app.fn_worker_principal_create(uuid,uuid,uuid,text,text,timestamptz)') AS worker_create_fn, " +
-      "to_regprocedure('app.fn_worker_principal_revoke(uuid)') AS worker_revoke_fn, " +
+      "NOT has_function_privilege(session_user, 'app.fn_worker_principal_create(uuid,uuid,uuid,text,text,timestamptz)', 'EXECUTE') AS no_worker_provisioning, " +
+      "NOT has_function_privilege(session_user, 'app.fn_worker_principal_revoke(uuid)', 'EXECUTE') AS no_worker_revocation, " +
       "to_regprocedure('app.fn_worker_assert_active(uuid,uuid,uuid)') AS worker_assert_fn, " +
       "to_regprocedure('app.fn_worker_poll_scope_allows(uuid,uuid)') AS worker_poll_scope_fn, " +
       "to_regprocedure('app.fn_session_actor_type()') AS actor_type_fn, " +
@@ -85,7 +85,7 @@ export async function getTransactionPool(): Promise<TxPool> {
     if (missingSchemaSignals.length) {
       throw new Error("Transaction Core schema is incomplete (" + missingSchemaSignals.join(", ") + "); runtime remains unavailable");
     }
-    if (row.safe_login !== true || row.is_app_member !== true || row.not_migrator !== true || row.no_key_read !== true || row.no_worker_principal_read !== true || !row.worker_principals_table || !row.worker_cursor_table || !row.telegram_contact_index || !row.worker_create_fn || !row.worker_revoke_fn || !row.worker_assert_fn || !row.worker_poll_scope_fn || !row.actor_type_fn || row.worker_policy_set !== true || row.worker_leads_policy !== true || row.worker_inbox_policy !== true || row.worker_cursor_policy !== true || row.tenant_fence_policy !== true || row.workspace_fence_policy !== true || row.operations_rls !== true || row.receipts_rls !== true || row.audit_rls !== true || row.outbox_rls !== true || row.tenant_control_rls !== true || row.workspace_control_rls !== true || row.session_user === "postgres") {
+    if (row.safe_login !== true || row.is_app_member !== true || row.not_migrator !== true || row.no_key_read !== true || row.no_worker_principal_read !== true || !row.worker_principals_table || !row.worker_cursor_table || !row.telegram_contact_index || row.no_worker_provisioning !== true || row.no_worker_revocation !== true || !row.worker_assert_fn || !row.worker_poll_scope_fn || !row.actor_type_fn || row.worker_policy_set !== true || row.worker_leads_policy !== true || row.worker_inbox_policy !== true || row.worker_cursor_policy !== true || row.tenant_fence_policy !== true || row.workspace_fence_policy !== true || row.operations_rls !== true || row.receipts_rls !== true || row.audit_rls !== true || row.outbox_rls !== true || row.tenant_control_rls !== true || row.workspace_control_rls !== true || row.session_user === "postgres") {
       throw new Error("Transaction Core pool must use a non-privileged LOGIN member of aiws_app; runtime remains unavailable");
     }
   } finally {
