@@ -25,12 +25,16 @@ describe("readBoundedRequestText", () => {
 
   it("cancels a chunked body as soon as the byte ceiling is crossed", async () => {
     let cancelled = false;
+    let chunksPulled = 0;
     const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new Uint8Array(4));
-        controller.enqueue(new Uint8Array(4));
-        controller.enqueue(new Uint8Array(4));
-        controller.close();
+      pull(controller) {
+        // Keep the source open after the over-limit chunk so cancel() is observable.
+        // Closing in start() would make the stream already closed before the reader
+        // crosses the ceiling, in which case the underlying cancel hook cannot run.
+        if (chunksPulled < 3) {
+          chunksPulled += 1;
+          controller.enqueue(new Uint8Array(4));
+        }
       },
       cancel() { cancelled = true; }
     });
