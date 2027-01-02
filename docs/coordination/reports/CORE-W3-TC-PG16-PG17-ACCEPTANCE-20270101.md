@@ -184,3 +184,14 @@ CORE commit `5b05f2d80f70ac6a442e538c8a7fca282e264564` passed W-4 [#53240192266]
 The same run validates the corrected runtime-pool health check: runtime app login is required *not* to have worker-principal create/revoke privileges; admin-only functions are inspected through catalog privilege checks without requiring them to be executable by the app role.
 
 Remaining hard gates are unchanged: concrete vault handle consumption/use-time revocation fencing, real approved Workspace/account/agent bindings, and authoritative backfill for existing TC rows without complete projections. No poller/webhook/UI/API cutover, dual-write, production provisioning or runtime activation. Customer-data admission remains **NO-GO**.
+
+
+### Concrete encrypted Workspace vault provider — exact-HEAD acceptance (2027-01-02)
+
+CORE HEAD `d2585b3fed87faeba90fefab679c2fdc9f760587` passed W-4 [#53241706961](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53241706961): **PG16 SUCCESS + PG17 SUCCESS**.
+
+Added `WorkspaceFileIntegrationVaultHandleProvider` over the existing AES-256-GCM encrypted per-Workspace secret files. The encrypted file stores only non-secret secret-reference/account-key/provider/key-version metadata. The provider issues process-local 30-second opaque handles, verifies exact source Workspace + provider + account key + reference + key version, consumes handles once, and re-runs the DB-backed binding generation/revocation assertion immediately before credential use inside a callback. No credential plaintext is stored in TC, returned in the handle, or written to audit logs.
+
+Focused PG16/PG17 suites cover IMAP and Telegram handles, cross-provider and cross-Workspace denial, wrong account key/version, rotated references, stale generations, wrong audience, use-time revocation, one-shot consumption, and handle cleanup. The same run passed the W-3 → W5 DB resolver facade integration using a synthetic vault handle and the full W5/TX/RLS acceptance.
+
+Remaining gates: provision the non-secret reference metadata for each approved real Workspace account/bot and corresponding TC secret references; authoritative backfill for existing TC Lead/Conversation rows without complete projections; then wire consumers to the facade in the mandated order. No poller, webhook or UI/API cutover has occurred. No dual-write, production provisioning or runtime activation. Customer-data admission remains **NO-GO**.
