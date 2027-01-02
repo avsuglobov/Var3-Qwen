@@ -56,6 +56,64 @@ export interface InboundTelegramEvent {
   occurredAt: string;
 }
 
+export interface InboundTelegramCallbackEvent {
+  accountId: string;
+  callbackQueryId: string;
+  callbackData: string;
+  updateId: number;
+  chatId?: string | null;
+  messageId?: number | null;
+  fromUserId?: string | null;
+}
+
+/**
+ * Durable handoff for Telegram callback_query deliveries. The webhook principal may
+ * persist a callback but cannot advance polling cursors or mark the callback applied.
+ * A later TC CSAT consumer owns the received -> applied transition and Bot API reply.
+ */
+export async function executeInboundTelegramCallbackCommand(
+  pool: TxPool,
+  grant: TrustedWorkerGrant,
+  keyId: string,
+  event: InboundTelegramCallbackEvent
+): Promise<CommandResult<{ inboxId: string; duplicate: boolean; status: "received" }>> {
+  const context = workerTransactionContextFromTrustedGrant(grant);
+  serviceContext(context);
+  if (context.principal !== "webhook") {
+    throw new Error("Telegram callback deliveries require the dedicated webhook principal");
+  }
+  const accountId = required(event.accountId,"Telegram account",MAX_ACCOUNT_KEY);
+  const callbackQueryId = required(event.callbackQueryId,"callback query id",MAX_EXTERNAL_ID);
+  const callbackData = required(event.callbackData,"callback data",256);
+  if (!Number.isSafeInteger(event.updateId) || event.updateId < 0) {
+    throw new Error("Telegram callback requires a valid update_id");
+  }
+  const normalized = {
+    kind:"telegram.callback_query",
+    accountId,callbackQueryId,callbackData,updateId:event.updateId,
+    chatId:event.chatId ? required(event.chatId,"callback chat id",300) : null,
+    messageId:event.messageId ?? null,
+    fromUserId:event.fromUserId ? required(event.fromUserId,"callback user id",100) : null
+  };
+  if (normalized.messageId !== null && (!Number.isSafeInteger(normalized.messageId) || normalized.messageId < 0)) {
+    throw new Error("Invalid Telegram callback message_id");
+  }
+  const externalId = "callback:" + accountId + ":" + callbackQueryId;
+  return executeCommand(pool,{
+    namespace:"channel.telegram.callback.receive",
+    context,keyId,
+    idempotencyKey:providerKey("telegram-callback",externalId),
+    payload:normalized,
+    execute:async(tx)=>{
+      await resolveIntegrationAccountBinding(tx,context,"telegram",accountId);
+      const inbox = await claimInbox(tx,context.tenantId,context.workspaceId!,"telegram",externalId,normalized);
+      // Intentionally leave status='received'. It is a durable work item, not an
+      // acknowledged CSAT rating. A separate consumer must commit its result first.
+      return {inboxId:inbox.id,duplicate:inbox.duplicate,status:"received" as const};
+    }
+  });
+}
+
 export interface InboundDomainResult {
   duplicate: boolean;
   inboxId: string;
