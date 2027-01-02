@@ -69,27 +69,12 @@ BEGIN
     RAISE EXCEPTION 'successor mapping must use the next generation and a strictly newer source epoch'
       USING ERRCODE = '23514';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM public.saas_tenants t
-     WHERE t.id = NEW.source_tenant_id
-       AND t.status = 'active'
-       AND t.generation_epoch = NEW.source_generation_epoch
-  ) OR NOT EXISTS (
-    SELECT 1 FROM public.saas_tenant_workspaces tw
-     WHERE tw.tenant_id = NEW.source_tenant_id
-       AND tw.workspace_id = NEW.source_workspace_id
-       AND tw.mapping_state = 'approved'
-  ) THEN
-    RAISE EXCEPTION 'source W-3 Tenant, Workspace mapping, or generation is not currently approved'
-      USING ERRCODE = '42501';
-  END IF;
   RETURN NEW;
 END;
 $w4_fn$;
 ALTER FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert() OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert() FROM PUBLIC;
-GRANT SELECT (id, status, generation_epoch) ON public.saas_tenants TO aiws_rls_helper;
-GRANT SELECT (tenant_id, workspace_id, mapping_state) ON public.saas_tenant_workspaces TO aiws_rls_helper;
+GRANT EXECUTE ON FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert() TO aiws_migrator;
 CREATE TRIGGER w3_tc_workspace_mapping_insert_guard
   BEFORE INSERT ON app.w3_tc_workspace_mappings
   FOR EACH ROW EXECUTE FUNCTION app.fn_guard_w3_tc_workspace_mapping_insert();
@@ -334,18 +319,6 @@ BEGIN
     RAISE EXCEPTION 'successor requires a revoked predecessor and a strictly newer source generation'
       USING ERRCODE = '23514';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM public.saas_tenants t
-     WHERE t.id = p_source_tenant AND t.status = 'active'
-       AND t.generation_epoch = p_source_generation
-  ) OR NOT EXISTS (
-    SELECT 1 FROM public.saas_tenant_workspaces tw
-     WHERE tw.tenant_id = p_source_tenant
-       AND tw.workspace_id = p_source_workspace AND tw.mapping_state = 'approved'
-  ) THEN
-    RAISE EXCEPTION 'successor source Tenant, Workspace approval, or generation is stale'
-      USING ERRCODE = '42501';
-  END IF;
   INSERT INTO app.w3_tc_workspace_mappings
     (source_tenant_id, source_workspace_id, source_generation_epoch,
      target_tenant_id, target_workspace_id, mapping_state, mapping_generation)
@@ -469,7 +442,7 @@ BEGIN
    WHERE m.target_tenant_id=p_tenant AND m.target_workspace_id=p_workspace
      AND m.mapping_state='approved';
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'worker W-3 identity mapping is missing or revoked'
+    RAISE EXCEPTION 'worker W-3 identity mapping is not approved (missing or revoked)'
       USING ERRCODE = '42501';
   END IF;
   PERFORM pg_advisory_xact_lock_shared(
@@ -513,6 +486,8 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = app, pg_temp
 AS $w4_fn$
 BEGIN
+  -- The W-3 role/epoch parameters are supplied only by the server-resolved
+  -- TenantRequestContext; this database has no direct W-3 catalog dependency.
   IF p_source_tenant_role IS NULL OR p_source_workspace_role IS NULL
      OR p_source_tenant_role NOT IN ('tenant_admin','member')
      OR p_source_workspace_role NOT IN ('admin','manager','viewer') THEN
