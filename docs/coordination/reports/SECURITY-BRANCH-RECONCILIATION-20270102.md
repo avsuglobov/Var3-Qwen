@@ -66,3 +66,35 @@ Fresh post-sync runs remain pinned to `7c65ea2bbf1602fd1f9ae231e8cc0fd612ba85d3`
 - SECURITY staging bundle and deployment preflight — SUCCESS, runs 53287841659 and 53287841698.
 - UI audit (53287841665), UI W-4 static acceptance (53287841750), CI (53287841743) and CORE hosted E2E (53287841686) were still in progress/queued at this recheck. Do not mark the post-sync gate green until these finish.
 - GitHub's PR test merge commit is `5b29faf3849dc11699493a104c0776d467b03053`, with parents current main `b979e324a439ae8aeee27d8f67dc30287f44e67c` and synchronized branch head `7c65ea2bbf1602fd1f9ae231e8cc0fd612ba85d3`.
+
+## Independent audit reconciliation — 2027-01-02
+
+An external audit report claimed that PR #180 changes only workflow/documentation files and contains no application code or tests. This claim is **incorrect**.
+
+### Repository evidence
+
+- PR #180 is still OPEN and UNMERGED; head remains `7c65ea2bbf1602fd1f9ae231e8cc0fd612ba85d3`.
+- GitHub PR metadata reports 79 changed files, not a workflow/documentation-only change.
+- The complete changed-file list includes application code, database migrations, and tests, including:
+  - `web/lib/server/tenant-context.ts`
+  - `web/lib/server/tenant-control-plane.ts`
+  - `web/lib/server/workers/outbox-adapter.ts`
+  - `web/lib/server/workers/outbox-worker.ts`
+  - `web/tests/workspace-async-isolation.test.ts`
+  - `web/e2e/tenant-http.check.mjs`
+  - `infra/txcore/extensions/outbox_worker/migrations/OX-0001-service-actor-outbox-rls.sql` through `OX-0004-audited-dead-letter-replay.sql`
+- The source at the exact PR head contains the membership generation check `tm.scope_generation_epoch = t.generation_epoch` in `web/lib/server/tenant-context.ts`.
+- The worker async-isolation test exists in the PR's changed-file set and includes separate Workspace tick context, worker failure containment, and callback payload non-authority assertions.
+
+Therefore, the external report's central statement that no code or tests are changed is contradicted by GitHub's PR file listing and exact-head file contents. Its proposed REQUEST_CHANGES text is not accepted as a valid code audit. This does **not** by itself establish that the implementation is secure; a substantive review of the actual diff and test quality remains necessary.
+
+### Exact-head checks and review state
+
+- GitHub Check Runs for exact HEAD: 42 total; all 42 are completed with conclusion `success`; no queued, in-progress, or failed check run was returned.
+- GitHub Commit Status: `pending`, `total_count=0`, `statuses=[]`. This is an empty legacy Commit Status collection and is not evidence of queued Actions checks.
+- GitHub PR Reviews API returned an empty list. No formal review is recorded.
+- PR metadata: `mergeable=true`, state `open`, `merged=false`.
+
+### Disposition
+
+The CI-pending rationale in the earlier report is obsolete/incorrect. The lack of a formal review remains a review-process gap, but the correct next step is a real, evidence-based review of the 79-file diff, not to demand code changes on the false premise that the PR contains no code. Do not merge based solely on green CI. No merge or code modification was performed as part of this reconciliation.
