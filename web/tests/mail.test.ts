@@ -144,7 +144,7 @@ describe("IMAP-клиент поверх фейкового сокета (эта
     const { socket, factory } = fakeFactory([
       "A001 OK Logged in",
       "* OK [UIDVALIDITY 88] UIDs valid\r\nA002 OK Select completed",
-      "* SEARCH 2 4 9\\r\\nA003 OK done",
+      "* SEARCH 2 4 9\r\nA003 OK done",
       "A004 OK LOGOUT"
     ]);
     const result = await imapFetchNew(IMAP_CFG, "INBOX", 100, factory, "77");
