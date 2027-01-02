@@ -271,17 +271,17 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     expect(context).toMatchObject({ actorId, tenantId, workspaceId, scope: "workspace", principal: "user" });
     expect(() => transactionContextFromTenantAuthorization(w3Context!)).toThrow(/owner-approved identity mapping/);
     const wrongGeneration = await app.query(
-      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,2,$3)",
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,2,$3,'tenant_admin','admin')",
       [sourceTenantId, sourceWorkspaceId, sourceUserId]
     );
     expect(wrongGeneration.rows).toHaveLength(0);
     const wrongSourceTenant = await app.query(
-      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3,'tenant_admin','admin')",
       [foreignTenantId, sourceWorkspaceId, sourceUserId]
     );
     expect(wrongSourceTenant.rows).toHaveLength(0);
     const unmappedUser = await app.query(
-      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3)",
+      "SELECT * FROM app.fn_w3_tc_identity_resolve($1,$2,1,$3,'tenant_admin','admin')",
       [sourceTenantId, sourceWorkspaceId, "legacy-user-not-mapped"]
     );
     expect(unmappedUser.rows).toHaveLength(0);
@@ -1399,6 +1399,10 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
     // A missing append privilege must abort the mapping state change atomically.
     await admin.query("REVOKE INSERT ON app.w3_tc_identity_audit FROM aiws_rls_helper");
+    const revokedPrivilege = await admin.query(
+      "SELECT has_table_privilege('aiws_rls_helper','app.w3_tc_identity_audit','INSERT') AS helper_can_insert"
+    );
+    expect(revokedPrivilege.rows[0].helper_can_insert).toBe(false);
     const denied = await admin.connect();
     try {
       await denied.query("BEGIN");
