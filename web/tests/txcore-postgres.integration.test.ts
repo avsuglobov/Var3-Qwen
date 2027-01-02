@@ -12,6 +12,7 @@ import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/t
 import { issueTacAssertion, issueWorkerTacAssertion } from "@/lib/server/tac/issuer";
 import { executeInboundMailCommand, executeInboundTelegramCommand } from "@/lib/server/tx/commands/inbound";
 import { readInboundWorkspaceWithPool } from "@/lib/server/tx/read-inbound";
+import { parseTcLegacyConversationProjection, parseTcLegacyLeadProjection } from "@/lib/server/tx/legacy-inbound-projection";
 import { workerTransactionContextFromTrustedGrant } from "@/lib/server/tx/context";
 import { loadTacKeyring } from "@/lib/server/tac/keys";
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
@@ -1624,6 +1625,40 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       (lead.data as Record<string, unknown>)?.external_id === "telegram:chat-900"
     )).toBe(true);
     expect(tcRead.leads.some((lead) => lead.workspace_id === otherWorkspaceId)).toBe(false);
+
+    const mailLeadRow = tcRead.leads.find((lead) =>
+      (lead.data as Record<string,unknown>)?.external_id === "email:customer@example.test"
+    );
+    const telegramLeadRow = tcRead.leads.find((lead) =>
+      (lead.data as Record<string,unknown>)?.external_id === "telegram:chat-900"
+    );
+    expect(parseTcLegacyLeadProjection(mailLeadRow?.data)).toMatchObject({
+      channel:"email",stageId:"stage-new",funnelId:"funnel-sales",agentId:"agent-sales",
+      email:"customer@example.test"
+    });
+    expect(parseTcLegacyLeadProjection(telegramLeadRow?.data)).toMatchObject({
+      channel:"telegram",stageId:"stage-new",funnelId:"funnel-sales",agentId:"agent-sales",
+      telegramChatId:"chat-900",telegramUsername:"tg_customer"
+    });
+    const mailConversationRow = tcRead.conversations.find((row) =>
+      row.external_id === "imap-account-1:customer@example.test"
+    );
+    const telegramConversationRow = tcRead.conversations.find((row) =>
+      row.external_id === "telegram-bot-1:chat-900"
+    );
+    const webhookConversationRow = tcRead.conversations.find((row) =>
+      row.external_id === "telegram-bot-1:chat-webhook"
+    );
+    expect(parseTcLegacyConversationProjection(mailConversationRow?.data)).toMatchObject({
+      agentId:"agent-sales",status:"Новое",messages:[{from:"client",text:"Please contact me."}],
+      context:{nextStep:"Review the inbound request and prepare the next sales action."}
+    });
+    expect(parseTcLegacyConversationProjection(telegramConversationRow?.data)).toMatchObject({
+      agentId:"agent-sales",status:"Новое",messages:[{from:"client",text:"Hello from Telegram"}]
+    });
+    expect(parseTcLegacyConversationProjection(webhookConversationRow?.data)).toMatchObject({
+      agentId:"agent-sales",status:"Новое",messages:[{from:"client",text:"Webhook delivery"}]
+    });
 
     let entered!: () => void;
     let release!: () => void;
