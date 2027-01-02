@@ -201,12 +201,13 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   });
 
 
-  it("uses the OX-0003 exact journal manifest and fails closed on actor/Tenant mismatch", async () => {
+  it("uses the OX-0004 exact journal manifest and fails closed on actor/Tenant mismatch", async () => {
     const client = await app.connect();
     const manifest = {
       "OX-0001": "9ba51ac28c1e33f62a1dcabee8b30c6196efc36d67a32655306a98ccb069b3f3",
       "OX-0002": "4202a86b7af5dd10a037f5354e0f6abb1570cbd6653cfc8a0d2f61be160d316e",
-      "OX-0003": "010cdd2d8cf859303227aec019ed917253179961f8112faea484585dbbb6d4a0"
+      "OX-0003": "010cdd2d8cf859303227aec019ed917253179961f8112faea484585dbbb6d4a0",
+      "OX-0004": "1b7a0be9b59c06e1f17d5d481cde1fc0641a423f7463a67875e1456c39acdd02"
     };
     try {
       await client.query("BEGIN");
@@ -443,8 +444,20 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       );
       expect(claimed.rowCount).toBe(1);
       token = claimed.rows[0].claim_token;
+      const claimedState = await admin.query(
+        "SELECT status,claim_token FROM app.transactional_outbox WHERE id=$1",[eventId]
+      );
+      expect(claimedState.rows[0]).toMatchObject({ status: "delivering", claim_token: token });
       await client.query("COMMIT");
-      await admin.query("UPDATE app.users SET status='disabled' WHERE id=$1", [foreignServiceActorId]);
+      const disabled = await admin.query(
+        "UPDATE app.users SET status='disabled' WHERE id=$1 RETURNING status",[foreignServiceActorId]
+      );
+      expect(disabled.rows[0].status).toBe("disabled");
+      const revoked = await admin.query(
+        "SELECT status,revoked_by FROM app.outbox_service_actors WHERE tenant_id=$1 AND actor_id=$2",
+        [foreignTenantId, foreignServiceActorId]
+      );
+      expect(revoked.rows[0]).toEqual({ status: "revoked", revoked_by: "user_disabled" });
       const fenced = await admin.query(
         "SELECT status,claim_token,last_error FROM app.transactional_outbox WHERE id=$1",
         [eventId]
