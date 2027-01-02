@@ -31,3 +31,8 @@ For `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`:
 PR #180 remains **NOT READY TO MERGE** while required exact-HEAD runs are queued/in progress and formal security review is outstanding. Do not copy old green checks to a newer SHA. No merge, production migration, deployment, worker activation, or customer-data admission is authorized. AUDIT-008/009 remain open; customer-data admission remains NO-GO.
 
 This snapshot does not change this branch's implementation scope or authorize code changes. The branch's own workstream status and acceptance criteria remain authoritative for its domain.
+
+
+## Correction — current PR head after documentation-only commits (2027-01-02 20:02 +07)
+
+PR #180 current HEAD is `0ed665c60023ff4534bd4c18221f2b7dcda9f2bb`, OPEN / UNMERGED / mergeable=true. The earlier `f8726fb...` is the code-validation SHA for the completed W-4/W-3.1/security checks, not the current PR head. Intervening commits on the active SECURITY branch changed documentation only. Fresh workflows for current HEAD are queued/pending: CI #53301285741, CORE hosted E2E #53301285686, UI audit #53301285678, W-4 PG16/PG17 #53301285689, W-3.1 #53301285693, SECURITY staging #53301285687, deployment preflight #53301285706, W-1 PG16/PG17 #53301285722, security drift #53301285679, UI W-4 static #53301285654. Do not treat prior SHA results as exact-current-HEAD PASS. PR remains NOT READY TO MERGE until required checks complete and formal security review is recorded.
