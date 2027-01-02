@@ -54,3 +54,12 @@ Therefore:
 ## Next gate
 
 With the requested PG16/PG17 acceptance gate green, the next safe stage is an explicitly reviewed deployment/provisioning and consumer-cutover plan: obtain evidence-backed real W-3→TC Workspace mappings, provision least-privilege principals through the documented DBA path, inject TAC keyring material through the deployment secret manager, then route IMAP/Telegram pollers and webhook ingress to TC commands and move UI/API reads to the TC read adapter without dual-write. Do not enable production until that separate stage has its own acceptance and rollback evidence.
+
+
+## Follow-up — Workspace execution facade acceptance (2027-01-02)
+
+CORE advanced to `85f5eb7d568b5ad7e3be563f265a34a2acc9fe9f`. This commit adds `web/lib/server/tx/workspace-execution.ts`: fail-closed server-side entrypoints for per-Workspace IMAP worker, Telegram polling worker, Telegram webhook principal, and authenticated request TC reads. The facade requires concrete W-3 Tenant/Workspace scope and generation epoch, resolves a trusted worker grant, and does not accept TC IDs or service principal IDs from request input.
+
+Exact-SHA W-4 TC/TX acceptance: [workflow #53230451603](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53230451603) — PostgreSQL 16 [job 164842063853](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53230451603/job/164842063853) SUCCESS; PostgreSQL 17 [job 164842063472](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53230451603/job/164842063472) SUCCESS.
+
+**Important boundary:** this commit is an accepted facade, not a cutover. The IMAP poller, Telegram long-polling handler and webhook still use legacy Store paths. The current TC read adapter returns normalized database rows and is not yet a full DTO adapter matching the existing Zod/UI schemas. Therefore read compatibility, poller/webhook integration, Outbox-driven post-commit side effects and real Workspace provisioning remain open. No legacy fallback is permitted after a future cutover; no dual-write or production flag activation is authorized by this acceptance. Customer-data admission remains **NO-GO**.
