@@ -203,6 +203,15 @@ jobs:
           python infra/txcore/extensions/outbox_worker/migrate.py
           python infra/txcore/extensions/outbox_worker/migrate.py --list
 
+      - name: Provision W-3 source identity schema in isolated TXCORE database
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          with psycopg.connect(os.environ["TXCORE_TEST_ADMIN_URL"]) as conn:
+              conn.execute(Path("infra/txcore/w4/test-fixtures/W3-source-identity-schema.sql").read_text())
+          print("provisioned W-3 source identity schema in isolated TXCORE database")
+          PY
       - name: Apply TC-W4-003 and TC-W4-004 after OX extension (compatibility acceptance)
         run: |
           python - <<'PY'
