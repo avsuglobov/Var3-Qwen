@@ -591,3 +591,6 @@ Evidence links:
 - SECURITY drift: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915789
 - SECURITY UI static: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915828
 - SECURITY UI audit: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915872
+
+
+CORE inbound consumer contract review (2027-01-02): before cutover, identified blockers are now recorded in the CORE acceptance report: IMAP account config lacks verified per-Workspace binding in `mailPollTick`; legacy Lead DTO requires stage/funnel/agent IDs not guaranteed by TC; Conversation requires legacy context/messages shape not represented by normalized TC rows; Telegram chatType is absent from TC channel_messages; and TC `new` statuses need explicit mapping to legacy Russian status enums. No poller/webhook switch was made; this is a deliberate fail-closed boundary, not a passed cutover. Next: per-Workspace provider-account registry, normalized schema additions, explicit DTO/status mapping and schema-backed tests, then coordinated writer/read cutover. Customer-data admission remains **NO-GO**.
