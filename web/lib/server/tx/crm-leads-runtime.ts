@@ -41,7 +41,7 @@ export async function createLeadBatchViaTransactionCore(req: Request, inputs: Le
 }
 
 /** TC reader establishes a fresh user TAC in a short read-only transaction; RLS is authoritative. */
-export async function readLeadsViaTransactionCore(req: Request): Promise<Lead[]> {
+export async function readLeadsViaTransactionCore(req: Request, sourceId?: string): Promise<Lead[]> {
   const context = await commandContext(req);
   const assertion = issueTacAssertion(context, tacKeyId());
   const pool = await getTransactionPool();
@@ -59,8 +59,9 @@ export async function readLeadsViaTransactionCore(req: Request): Promise<Lead[]>
     const result = await client.query(
       `SELECT data FROM app.leads
         WHERE tenant_id=$1 AND workspace_id=$2 AND data->>'deleted_at' IS NULL
+          AND ($3::text IS NULL OR data->>'legacy_id'=$3)
         ORDER BY updated_at DESC, id`,
-      [context.tenantId, context.workspaceId]
+      [context.tenantId, context.workspaceId, sourceId ?? null]
     );
     await client.query("COMMIT");
     return result.rows.map((row) => parseTcLegacyLeadProjection(row.data));
@@ -77,4 +78,9 @@ export function crmCommandResponse<R>(result: CommandResult<R>, successStatus: n
   if (result.kind === "busy") return Response.json({ code: "operation_busy", operationId: result.operationId }, { status: 409 });
   if (successStatus === 204) return new Response(null, { status: 204 });
   return Response.json(result.result, { status: successStatus });
+}
+
+export async function readLeadViaTransactionCore(req: Request, sourceId: string): Promise<Lead | null> {
+  const rows = await readLeadsViaTransactionCore(req, sourceId);
+  return rows[0] ?? null;
 }
