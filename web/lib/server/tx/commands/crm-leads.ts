@@ -49,6 +49,68 @@ function assertScope(context: TransactionContext): void {
 }
 
 /**
+ * Resolve legacy agent IDs only through an owner-approved mapping stored on the
+ * target agent row. A matching name/UUID or an unapproved config entry is never
+ * treated as identity evidence.
+ */
+async function resolveApprovedAgentId(tx: TxHandle, context: TransactionContext, sourceAgentId: string | undefined): Promise<string | null> {
+  if (!sourceAgentId) return null;
+  const mapped = await tx.client.query(
+    `SELECT id FROM app.agents
+      WHERE tenant_id=$1 AND workspace_id=$2
+        AND config->>'legacy_agent_id'=$3
+        AND config->>'mapping_state'='approved'
+        AND NULLIF(config->>'mapping_approval_ref','') IS NOT NULL
+      FOR SHARE`,
+    [context.tenantId, context.workspaceId, sourceAgentId]
+  );
+  if (mapped.rows.length !== 1) {
+    throw new Error("CRM agent source ID has no unique owner-approved Workspace crosswalk");
+  }
+  return String(mapped.rows[0].id);
+}
+
+/** Keep normalized contact columns and the complete legacy Lead projection in sync. */
+async function syncLeadContact(tx: TxHandle, context: TransactionContext, currentContactId: string | null, lead: Lead): Promise<string | null> {
+  const hasIdentity = Boolean(lead.email || lead.phone || lead.telegramUsername);
+  if (!hasIdentity) return null;
+  const values = [context.tenantId, context.workspaceId, lead.name, lead.email ?? null, lead.phone ?? null, lead.telegramUsername ?? null];
+  if (currentContactId) {
+    const updated = await tx.client.query(
+      `UPDATE app.contacts
+          SET name=$3, email=$4, phone=$5, telegram_username=$6, updated_at=now()
+        WHERE tenant_id=$1 AND workspace_id=$2 AND id=$7
+        RETURNING id`,
+      [...values, currentContactId]
+    );
+    if (updated.rows.length === 1) return String(updated.rows[0].id);
+    throw new Error("CRM lead contact is missing from its Tenant Workspace");
+  }
+  const inserted = await tx.client.query(
+    `INSERT INTO app.contacts
+       (tenant_id, workspace_id, name, email, phone, telegram_username, data)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
+    [...values, JSON.stringify({ source: "crm.leads", legacy_lead_id: lead.id })]
+  );
+  if (inserted.rows.length === 1) return String(inserted.rows[0].id);
+  const found = await tx.client.query(
+    `SELECT id FROM app.contacts
+      WHERE tenant_id=$1 AND workspace_id=$2
+        AND (($3::text IS NOT NULL AND lower(email)=lower($3))
+          OR ($4::text IS NOT NULL AND phone=$4)
+          OR ($5::text IS NOT NULL AND lower(telegram_username)=lower($5)))
+      FOR UPDATE`,
+    [context.tenantId, context.workspaceId, lead.email ?? null, lead.phone ?? null, lead.telegramUsername ?? null]
+  );
+  if (found.rows.length !== 1) {
+    throw new Error("CRM contact identity matches zero or multiple contacts; explicit reconciliation is required");
+  }
+  return String(found.rows[0].id);
+}
+
+/**
  * CRM Lead create is a Transaction Core command. The source-facing legacy ID is
  * retained only as data. The authoritative row key is a TC UUID and all writes,
  * contact linkage, audit, outbox and receipt commit in one TX-2 transaction.
@@ -84,45 +146,17 @@ export function createCrmLeadCommand(
         throw new Error("CRM lead source ID already exists in this Tenant Workspace");
       }
 
-      let contactId: string | null = null;
-      if (payload.email || payload.phone || payload.telegramUsername) {
-        const inserted = await tx.client.query(
-          `INSERT INTO app.contacts
-             (tenant_id, workspace_id, name, email, phone, telegram_username, data)
-           VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
-           ON CONFLICT DO NOTHING
-           RETURNING id`,
-          [context.tenantId, context.workspaceId, payload.name, payload.email ?? null,
-           payload.phone ?? null, payload.telegramUsername ?? null,
-           JSON.stringify({ source: "crm.leads.create", legacy_lead_id: payload.id })]
-        );
-        contactId = inserted.rows[0] ? String(inserted.rows[0].id) : null;
-        if (!contactId) {
-          const found = await tx.client.query(
-            `SELECT id FROM app.contacts
-              WHERE tenant_id = $1 AND workspace_id = $2
-                AND (($3::text IS NOT NULL AND lower(email) = lower($3))
-                  OR ($4::text IS NOT NULL AND phone = $4)
-                  OR ($5::text IS NOT NULL AND lower(telegram_username) = lower($5)))
-              FOR UPDATE`,
-            [context.tenantId, context.workspaceId, payload.email ?? null,
-             payload.phone ?? null, payload.telegramUsername ?? null]
-          );
-          if (found.rows.length !== 1) {
-            throw new Error("CRM email/phone identity matches zero or multiple contacts; explicit reconciliation is required");
-          }
-          contactId = String(found.rows[0].id);
-        }
-      }
+      const contactId = await syncLeadContact(tx, context, null, payload);
+      const agentId = await resolveApprovedAgentId(tx, context, payload.agentId);
 
       const tcId = randomUUID();
       const { id: sourceId, name, channel, stageId, funnelId, agentId, value, events, ...rest } = payload;
       const data = { ...rest, legacy_id: sourceId, source_channel: channel, stageId, funnelId, agentId, events, legacyProjection: createTcLegacyLeadProjection(payload) };
       await tx.client.query(
-        `INSERT INTO app.leads
-           (id, tenant_id, workspace_id, contact_id, name, channel, stage, stage_id, funnel_id, value, data)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`,
-        [tcId, context.tenantId, context.workspaceId, contactId, name,
+`INSERT INTO app.leads
+           (id, tenant_id, workspace_id, contact_id, agent_id, name, channel, stage, stage_id, funnel_id, value, data)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,
+        [tcId, context.tenantId, context.workspaceId, contactId, agentId, name,
          dbChannel(channel), stageId, stageId, funnelId, value ?? null, JSON.stringify(data)]
       );
       await tx.audit({
@@ -163,7 +197,7 @@ export function updateCrmLeadCommand(
     payload,
     execute: async (tx) => {
       const selected = await tx.client.query(
-        `SELECT id, name, channel, stage, funnel_id, value, data
+`SELECT id, contact_id, name, channel, stage, funnel_id, value, data
            FROM app.leads
           WHERE tenant_id = $1 AND workspace_id = $2 AND data->>'legacy_id' = $3
             AND data->>'deleted_at' IS NULL
@@ -177,18 +211,23 @@ export function updateCrmLeadCommand(
       const data = {
         ...(row.data as Record<string, unknown>),
         ...patch,
+        events: updatedDto.events,
         legacyProjection: createTcLegacyLeadProjection(updatedDto)
       };
+      const contactId = await syncLeadContact(tx, context, row.contact_id ? String(row.contact_id) : null, updatedDto);
+      const agentId = await resolveApprovedAgentId(tx, context, updatedDto.agentId);
       const name = typeof patch.name === "string" ? patch.name : String(row.name);
       const channel = patch.channel ? dbChannel(patch.channel) : String(row.channel);
       const stage = typeof patch.stageId === "string" ? patch.stageId : String(row.stage);
       const funnelId = typeof patch.funnelId === "string" ? patch.funnelId : String(row.funnel_id);
       const value = Object.prototype.hasOwnProperty.call(patch, "value") ? patch.value ?? null : row.value;
       await tx.client.query(
-        `UPDATE app.leads
-            SET name=$4, channel=$5, stage=$6, stage_id=$6, funnel_id=$7, value=$8, data=$9::jsonb, updated_at=now()
+`UPDATE app.leads
+            SET contact_id=$4, agent_id=$5, name=$6, channel=$7, stage=$8, stage_id=$8,
+                funnel_id=$9, value=$10, data=$11::jsonb, updated_at=now()
           WHERE tenant_id=$1 AND workspace_id=$2 AND id=$3`,
-        [context.tenantId, context.workspaceId, String(row.id), name, channel, stage, funnelId, value, JSON.stringify(data)]
+        [context.tenantId, context.workspaceId, String(row.id), contactId, agentId, name,
+         channel, stage, funnelId, value, JSON.stringify(data)]
       );
       await tx.audit({ action: "crm.lead.update", entityType: "lead", entityId: String(row.id), payload: { sourceId, fields: Object.keys(patch) } });
       await tx.outbox({ eventType: "crm.lead.updated", payload: { leadId: String(row.id), sourceId, fields: Object.keys(patch) } });
