@@ -76,3 +76,17 @@ A deeper source/schema review was performed before changing live consumers. It f
 5. The same issue exists for email status: TC defaults to `new`, while legacy UI expects `Новое | В работе | Обработано`. A deterministic translation is required and should be covered by contract tests.
 
 **Decision for safety:** no IMAP/Telegram consumer was switched in this block. There is no dual-write and no fallback. The next implementation block must establish a per-Workspace provider-account registry/control-plane binding, add missing normalized source fields (including Telegram chat type), define explicit status/Lead-stage/funnel/agent mapping semantics, and add schema-backed compatibility tests. Only after these contracts exist should the pollers/webhook and UI/API routes be changed together. The existing PG16/PG17 result validates TX command/facade acceptance, not this cutover. Production and customer-data admission remain **NO-GO**.
+
+
+## Follow-up — inbound metadata and strict compatibility contract (2027-01-02)
+
+CORE advanced beyond the previous facade commit with:
+- `web/lib/server/tx/commands/inbound.ts`: accepts the Telegram provider-owned `chatType` enum (`private | group | supergroup | channel`), validates supplied values, and persists the value in the normalized `app.messages.data` metadata. It remains optional for legacy callers; missing historical metadata is not inferred.
+- `web/lib/server/tx/read-inbound.ts`: exposes `chat_type` by joining the normalized message metadata to the channel-message identity, without changing immutable TC-0104 schema.
+- The same read module now exports explicit legacy status mapping (`new`, `in_progress`, `processed`) and Telegram chat-type mapping. Unknown statuses/types throw; historical missing chat type remains `null`.
+- `web/tests/tx-inbound-compat.test.ts` adds focused tests for the accepted mappings, unknown-value rejection and absent historical metadata.
+- `.github/workflows/w4-txcore-postgres.yml` runs the focused compatibility test in the W-4 acceptance workflow.
+
+Exact HEAD: `11722f3a15c817a45a1d6e93860e8d324997efc1`. W-4 PG16/PG17 workflow [#53231090130](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231090130) was queued and both matrix jobs entered `in_progress` at the time of this update. No result is claimed yet.
+
+This is an additive application-layer compatibility step, not a schema migration or consumer cutover. TC-0101..0108 and their immutable reference slices remain untouched; no TC-0109 was introduced. Legacy pollers/webhook remain on their existing path pending Workspace provider binding, full Lead/Conversation DTO mapping and end-to-end acceptance. Customer-data admission remains **NO-GO**.
