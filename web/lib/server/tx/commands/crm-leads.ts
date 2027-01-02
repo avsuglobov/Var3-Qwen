@@ -156,8 +156,8 @@ export function createCrmLeadCommand(
       const agentId = await resolveApprovedAgentId(tx, context, payload.agentId);
 
       const tcId = randomUUID();
-      const { id: sourceId, name, channel, stageId, funnelId, agentId, value, events, ...rest } = payload;
-      const data = { ...rest, legacy_id: sourceId, source_channel: channel, stageId, funnelId, agentId, events, legacyProjection: createTcLegacyLeadProjection(payload) };
+      const { id: sourceId, name, channel, stageId, funnelId, agentId: sourceAgentId, value, events, ...rest } = payload;
+      const data = { ...rest, legacy_id: sourceId, source_channel: channel, stageId, funnelId, agentId: sourceAgentId, events, legacyProjection: createTcLegacyLeadProjection(payload) };
       await tx.client.query(
 `INSERT INTO app.leads
            (id, tenant_id, workspace_id, contact_id, agent_id, name, channel, stage, stage_id, funnel_id, value, data)
