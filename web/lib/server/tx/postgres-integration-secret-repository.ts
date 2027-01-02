@@ -4,10 +4,12 @@ import { releaseTacClient } from "../tac/pool-hygiene";
 import { workerTransactionContextFromTrustedGrant } from "./context";
 import { getTransactionPool } from "./pool";
 import { executeCommand } from "./tm";
+import type { MailAccount, TelegramBot } from "@/lib/integrations/types";
 import type {
   IntegrationBindingDescriptor,
   IntegrationSecretResolverRepository,
   ProviderKind,
+  ResolvedIntegrationSecret,
   SecretHandle,
   VerifiedIntegrationScope
 } from "./integration-secret-resolver";
@@ -20,6 +22,8 @@ export interface IntegrationVaultHandleProvider {
    * return credential plaintext to this process.
    */
   issueHandle(input: {
+    sourceWorkspaceId: string;
+    assertCurrent: () => Promise<void>;
     secretReferenceId: string;
     tenantId: string;
     workspaceId: string;
@@ -29,6 +33,17 @@ export interface IntegrationVaultHandleProvider {
     provider: ProviderKind;
     audience: string;
   }): Promise<SecretHandle>;
+}
+
+export interface ConsumableIntegrationVaultHandleProvider extends IntegrationVaultHandleProvider {
+  withImapAccount<T>(
+    handle: ResolvedIntegrationSecret,
+    action: (account: MailAccount) => Promise<T>
+  ): Promise<T>;
+  withTelegramBot<T>(
+    handle: ResolvedIntegrationSecret,
+    action: (bot: TelegramBot) => Promise<T>
+  ): Promise<T>;
 }
 
 function trustedContext(scope: VerifiedIntegrationScope) {
@@ -108,16 +123,21 @@ export function createPostgresIntegrationSecretResolverRepository(
       resolveDbBinding(scope,provider,accountKey),
 
     async issueHandle({ binding, audience }) {
-      // Re-resolve immediately before vault exchange. The vault must additionally
-      // fence handles by bindingGeneration and invalidate old generations on rotation.
-      const current = await resolveDbBinding(scope,binding.provider,binding.accountKey);
-      if (!current || current.bindingId !== binding.bindingId ||
-          current.bindingGeneration !== binding.bindingGeneration ||
-          current.secretReferenceId !== binding.secretReferenceId ||
-          current.secretKeyVersion !== binding.secretKeyVersion) {
-        throw new Error("Integration binding changed during secret resolution");
-      }
+      // The vault receives this callback and MUST invoke it again immediately before
+      // using a handle. It fences cross-process rotation/revocation races.
+      const assertCurrent = async () => {
+        const current = await resolveDbBinding(scope,binding.provider,binding.accountKey);
+        if (!current || current.bindingId !== binding.bindingId ||
+            current.bindingGeneration !== binding.bindingGeneration ||
+            current.secretReferenceId !== binding.secretReferenceId ||
+            current.secretKeyVersion !== binding.secretKeyVersion) {
+          throw new Error("Integration binding changed, was revoked or rotated; vault handle denied");
+        }
+      };
+      await assertCurrent();
       return vault.issueHandle({
+        sourceWorkspaceId:scope.sourceWorkspaceId,
+        assertCurrent,
         secretReferenceId: binding.secretReferenceId!,
         tenantId: binding.tenantId,
         workspaceId: binding.workspaceId,
