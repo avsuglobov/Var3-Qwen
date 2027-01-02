@@ -84,6 +84,12 @@ export class WorkspaceFileIntegrationVaultHandleProvider implements ConsumableIn
     return this.withSecret("telegram",handle,action);
   }
 
+  /** Number of live opaque handles; no credential or reference data is exposed. */
+  get activeHandleCount(): number {
+    this.pruneExpired();
+    return this.handles.size;
+  }
+
   /** For tests and controlled process shutdown; it never exposes stored credential values. */
   revokeAllHandles(): void {
     this.handles.clear();
