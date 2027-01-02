@@ -130,7 +130,7 @@ export async function resolveActiveTenantWorkerWorkspace(
 ): Promise<TenantWorkerWorkspace | null> {
   if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
   const result = await db.query(
-`SELECT tw.workspace_id, t.id AS tenant_id
+`SELECT tw.workspace_id, t.id AS tenant_id, tw.scope_generation_epoch
        FROM saas_tenant_workspaces tw
        INNER JOIN saas_tenants t ON t.id = tw.tenant_id
       WHERE tw.workspace_id = $1
@@ -161,7 +161,7 @@ export async function resolvePublicRouteTenantIdentity(
 ): Promise<PublicTenantWorkspaceIdentity | null> {
   if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
   const result = await db.query(
-    `SELECT tw.workspace_id, t.id AS tenant_id, tw.scope_generation_epoch
+    `SELECT tw.workspace_id, t.id AS tenant_id
        FROM saas_tenant_workspaces tw
        INNER JOIN saas_tenants t ON t.id = tw.tenant_id
       WHERE tw.workspace_id = $1
