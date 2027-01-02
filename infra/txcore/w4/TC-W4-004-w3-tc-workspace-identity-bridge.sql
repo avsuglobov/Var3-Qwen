@@ -219,6 +219,10 @@ BEGIN
     RAISE EXCEPTION 'approval evidence is required' USING ERRCODE = '23514';
   END IF;
   IF NEW.mapping_state='revoked' THEN
+    IF NOT has_table_privilege('aiws_rls_helper', 'app.w3_tc_identity_audit', 'INSERT') THEN
+      RAISE EXCEPTION 'identity revocation requires the SECURITY DEFINER audit capability'
+        USING ERRCODE = '42501';
+    END IF;
     PERFORM app.fn_w3_tc_identity_audit_append(
       NEW.mapping_id,
       jsonb_build_object('source_user_id',NEW.source_user_id,'target_user_id',NEW.target_user_id,
