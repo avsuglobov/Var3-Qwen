@@ -648,3 +648,13 @@ not an applied migration; dead rows remain terminal pending verification of
 the canonical operator identity/audit mechanism and DB privilege model.
 Detailed update:
 [SECURITY acceptance and OX-0004 design](reports/SECURITY-OUTBOX-ADAPTER-TIMEOUT-SHUTDOWN-20270102.md).
+
+
+OX-0004 design refinement: reviewed OX-0003 and TC-0103 source. The replay
+admin contract will follow the established `session_user` + dedicated NOLOGIN
+role-membership check, and the event UUID is the immutable Outbox primary key.
+The worker's OX readiness manifest is hard-coded to exactly OX-0001..0003 in
+both runtime entrypoints; an OX-0004 rollout must update the DB readiness
+function and both compiled manifests atomically. Updated design:
+[3796be3](https://github.com/avsuglobov/Var3-Qwen/commit/3796be370510e80c89f09cefd31cd6470477d822).
+Implementation has not begun; dead rows remain terminal.
