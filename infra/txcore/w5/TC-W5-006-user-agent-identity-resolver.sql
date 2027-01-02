@@ -96,7 +96,7 @@ RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path=app,pg_temp
-AS $
+AS $$
 DECLARE
   v_actor uuid;
   v_tenant uuid;
@@ -138,7 +138,7 @@ BEGIN
   END LOOP;
   RETURN v_count;
 END
-$;
+$$;
 ALTER FUNCTION app.fn_append_user_lead_events(uuid,jsonb) OWNER TO aiws_rls_helper;
 REVOKE ALL ON FUNCTION app.fn_append_user_lead_events(uuid,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_append_user_lead_events(uuid,jsonb) TO aiws_app;
