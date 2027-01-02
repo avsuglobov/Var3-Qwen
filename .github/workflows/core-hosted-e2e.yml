@@ -158,6 +158,15 @@ jobs:
       - name: Apply TC-0101..TC-0108 to isolated cluster database
         shell: bash
         run: TX_MIGRATE_DSN="$TXCORE_TEST_ADMIN_URL" python infra/txcore/migrate.py
+      - name: Provision W-3 source identity schema in isolated TXCORE database
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          with psycopg.connect(os.environ["TXCORE_TEST_ADMIN_URL"]) as conn:
+              conn.execute(Path("infra/txcore/w4/test-fixtures/W3-source-identity-schema.sql").read_text())
+          print("provisioned W-3 source identity schema in isolated TXCORE database")
+          PY
       - name: Apply TC-W4-001..TC-W4-004 in isolated cluster
         run: |
           python - <<'PY'
