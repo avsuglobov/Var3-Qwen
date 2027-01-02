@@ -103,7 +103,7 @@ describe("W-3.1 tenant isolation and role authority", () => {
       tenantId: "00000000-0000-4000-8000-000000000001",
       workspaceId: "ws-tenant-admin-only",
       tenantRole: "tenant_admin",
-      workspaceRole: "admin"
+      workspaceRole: "admin", scopeGenerationEpoch: 1
     });
     const switched = await workspaceSwitchRoute(post("/api/workspaces/switch", { workspaceId: "ws-tenant-admin-only" }, cookie));
     expect(switched.status).toBe(200);
@@ -128,7 +128,7 @@ describe("W-3.1 tenant isolation and role authority", () => {
       tenantId: "00000000-0000-4000-8000-000000000001",
       workspaceId: "ws-auth-test",
       tenantRole: "member",
-      workspaceRole: "viewer"
+      workspaceRole: "viewer", scopeGenerationEpoch: 1
     });
     expect(await guardApi(get("/api/leads", cookie))).toBeNull();
     expect(workspaceContext()?.role).toBe("viewer");
