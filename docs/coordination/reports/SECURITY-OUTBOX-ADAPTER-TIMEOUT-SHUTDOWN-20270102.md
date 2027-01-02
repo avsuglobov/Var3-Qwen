@@ -78,3 +78,17 @@ authorization, Tenant/control fencing, concurrency and PG16/PG17 acceptance.
 No OX-0004 migration or replay runtime has been applied. Dead rows remain
 terminal until implementation gates (canonical operator identity, audit source,
 composite event key and function-owner privilege model) are verified.
+
+
+## OX-0004 design refinement
+
+Follow-up source review confirmed the existing OX-0003 administrative pattern:
+dedicated NOLOGIN role membership is checked with `pg_has_role(session_user,...)`,
+and SECURITY DEFINER records the actual database login principal. TC-0103
+defines the Outbox event UUID as its primary key. The design now records these
+as implementation constraints and calls out a coordinated update to both
+worker readiness manifests when OX-0004 is introduced.
+
+Updated design commit:
+[3796be3](https://github.com/avsuglobov/Var3-Qwen/commit/3796be370510e80c89f09cefd31cd6470477d822).
+Still design-only; no migration or runtime path exists.
