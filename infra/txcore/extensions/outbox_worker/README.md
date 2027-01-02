@@ -178,3 +178,33 @@ bounded retry and dead-letter, and audit history.
 
 No production/staging DDL, service identity provisioning, email/webhook dispatch,
 or customer data is part of CI or this implementation.
+
+
+## Adapter contract and bounded delivery
+
+The worker accepts an adapter with the following contract:
+
+- Each invocation receives the immutable event identity/type/payload and
+  `idempotencyKey` equal to the stable Outbox event UUID.
+- Each invocation receives an AbortSignal composed from worker shutdown and a
+  per-delivery deadline. The default deadline is 30 seconds; deployments may
+  choose 100..300000 ms.
+- A successful adapter promise permits token-fenced ACK. A thrown error,
+  rejected promise, or timeout is recorded through the existing token-fenced
+  failure API and follows the OX retry/backoff/dead-letter policy.
+- Adapters must stop local work when aborted where possible and MUST make
+  receiver effects idempotent by the supplied UUID. Abort/timeout cannot undo
+  a remote side effect that has already committed.
+- Shutdown prevents another claim cycle, aborts the active adapter, and the
+  failed claim remains retryable unless the OX attempt limit has been reached.
+  A stale completion cannot ACK a later claim because ACK remains fenced by
+  the claim token.
+
+`web/lib/server/workers/outbox-adapter.ts` defines the typed contract and
+`deliverWithTimeout` enforces the deadline. Unit tests cover successful
+invocation, stable idempotency key propagation, timeout abort, shutdown
+propagation, already-aborted shutdown, and invalid timeout rejection.
+
+This is still an adapter boundary only: no SMTP, webhook, Telegram, or other
+production transport is implemented or enabled by this change. The disposable
+receiver remains the only executable receiver in the acceptance harness.
