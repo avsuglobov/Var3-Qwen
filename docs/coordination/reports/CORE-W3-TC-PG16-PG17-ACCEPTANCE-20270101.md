@@ -122,3 +122,14 @@ Corrected the fixture with literal narrowing (`as const`) in CORE commit `5f5802
 Review of the actual TC-0108 dynamic policy confirms a further blocker: `tenant_integrations` receives the generic workspace RLS policy because it has both `tenant_id` and nullable `workspace_id`. A Workspace-scoped worker can see only rows whose `workspace_id` equals its signed TAC workspace; a tenant-level row with `workspace_id IS NULL` is visible only in tenant scope to a tenant manager. `secret_references` has `tenant_id` but no `workspace_id`, so it is handled by the tenant-scoped policy and is not directly readable under an ordinary Workspace worker TAC. This is correct least-privilege behaviour, not a bug to work around with a broad grant.
 
 Consequently, a future poller cannot resolve a vault secret by simply joining `tenant_integrations` to `secret_references` inside the existing worker transaction. The architecture needs a narrow audited control-plane resolver (for example a SECURITY DEFINER function that verifies the active Workspace↔Tenant integration binding and returns only a short-lived secret handle/opaque reference), or an approved schema evolution introducing a Workspace-scoped secret binding. It must not return plaintext credentials to SQL or broaden `aiws_app` RLS. Add negative tests for wrong workspace, disabled/revoked integration, absent/rotated reference, and unauthorized actor before any consumer cutover.
+
+
+## Exact-HEAD acceptance — Telegram chat-type write/read integration (2027-01-02)
+
+CORE commit `5f5802609e2b737ab9e078fa9864924bbefbde8e` passed W-4 workflow [#53231589451](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53231589451): PostgreSQL 16 job SUCCESS and PostgreSQL 17 job SUCCESS. The exact-HEAD run includes:
+- TypeScript typecheck (including the corrected literal enum fixtures).
+- Strict inbound status/chat-type compatibility unit tests on both PG versions.
+- Full W-4 schema, Tenant lifecycle, TAC/TX-1/TX-2, RLS and W-3 identity bridge acceptance.
+- The extended TC PostgreSQL integration test that writes Telegram `chatType=private` through the worker path and `chatType=group` through the webhook path, then asserts the scoped TC read adapter returns those exact values from normalized message metadata.
+
+This proves chat-type metadata persistence and retrieval in the isolated PG16/PG17 acceptance harness. It does not complete the legacy DTO/UI/API cutover, resolve provider account secrets through TC, provision real Workspace principals, or authorize production activation. Customer-data admission remains **NO-GO**.
