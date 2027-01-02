@@ -186,6 +186,77 @@ export function readCredentials(): CredentialsFile {
  * `.data/secrets-ws/<id>.json`, auth (пользователи/сессии) — в общий secrets.json. Блоки
  * default-workspace при этом не трогаются — перекрёстной записи арендаторов нет.
  */
+/**
+ * Reads one named Workspace secret file directly for the trusted TXCORE vault adapter.
+ * Unlike readCredentials(), this never falls back to the default/global secrets file.
+ */
+export function readWorkspaceCredentialsForVault(workspaceId: string): CredentialsFile {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(workspaceId) || workspaceId === DEFAULT_WORKSPACE_ID) {
+    throw new Error("A named W-3 Workspace is required for vault access");
+  }
+  const text = readSecretsText(wsSecretsPath(workspaceId));
+  if (text === null) return {version:1,credentials:{}};
+  const parsed = parseSecretsText(text);
+  if (!parsed) throw new Error("Workspace secret file is invalid; vault access denied");
+  const workspaceFile: CredentialsFile = {...parsed};
+  delete workspaceFile.auth;
+  return workspaceFile;
+}
+
+/**
+ * Provisioning-only metadata update. The binding is stored inside the already encrypted
+ * Workspace secrets file; no credential value is copied into TC JSONB or audit records.
+ */
+export function writeWorkspaceSecretReferenceBinding(input: {
+  workspaceId: string;
+  provider: "imap" | "telegram";
+  accountId: string;
+  secretReferenceId: string;
+  keyVersion: number;
+}): void {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(input.workspaceId) || input.workspaceId === DEFAULT_WORKSPACE_ID ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.secretReferenceId) ||
+      !Number.isSafeInteger(input.keyVersion) || input.keyVersion < 1 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,59}$/.test(input.accountId)) {
+    throw new Error("Invalid Workspace secret-reference binding");
+  }
+  const file = readWorkspaceCredentialsForVault(input.workspaceId);
+  const accountExists = input.provider === "imap"
+    ? Boolean(file.mail?.accounts.some((account) => account.id === input.accountId))
+    : Boolean(file.telegram?.bots.some((bot) => bot.id === input.accountId));
+  if (!accountExists) throw new Error("Secret-reference binding does not match an existing provider account");
+  const bindings = {...(file.secretReferenceBindings ?? {})};
+  for (const [id,binding] of Object.entries(bindings)) {
+    if (binding.provider === input.provider && binding.accountId === input.accountId) delete bindings[id];
+  }
+  bindings[input.secretReferenceId] = {
+    provider:input.provider,accountId:input.accountId,keyVersion:input.keyVersion
+  };
+  writeSecretsFile(wsSecretsPath(input.workspaceId),{...file,secretReferenceBindings:bindings});
+}
+
+/** Trusted server-only lookup. Callers must consume the result only inside a vault callback. */
+export function readWorkspaceSecretForReference(
+  workspaceId: string,
+  secretReferenceId: string,
+  provider: "imap" | "telegram",
+  keyVersion: number
+): MailAccount | TelegramBot {
+  const file = readWorkspaceCredentialsForVault(workspaceId);
+  const binding = file.secretReferenceBindings?.[secretReferenceId];
+  if (!binding || binding.provider !== provider || binding.keyVersion !== keyVersion) {
+    throw new Error("Workspace vault reference is absent, rotated or bound to another provider");
+  }
+  if (provider === "imap") {
+    const account = file.mail?.accounts.find((item) => item.id === binding.accountId);
+    if (!account) throw new Error("Workspace IMAP account for vault reference is missing");
+    return account;
+  }
+  const bot = file.telegram?.bots.find((item) => item.id === binding.accountId);
+  if (!bot) throw new Error("Workspace Telegram bot for vault reference is missing");
+  return bot;
+}
+
 export function writeCredentials(file: CredentialsFile): void {
   const wsPath = activeWsSecretsPath();
   if (wsPath) {
