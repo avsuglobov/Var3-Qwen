@@ -331,3 +331,18 @@ A source inspection of `infra/txcore/migrations/TC-0106-schema-E-integrations.sq
 This means the release gate above is **not** a request to invent a parallel integration-account table or to start from an empty logical model. The existing TC-0106 schema is the canonical design starting point. However, the inspected artifact is a migration/design file, not proof that the `app.*` schema is deployed to the web runtime or that a runtime credential resolver, provider-specific authorization contract, integration lifecycle service, or communications delivery adapter exists. The schema's current uniqueness and ownership shape also needs an explicit decision for Workspace-scoped provider accounts before a worker can safely select an account for a conversation.
 
 The W-3.1 runtime findings document separately warns that the web runtime must not target `app.*` merely because reference migrations exist. Therefore the next implementation must first prove the operational migration/runtime boundary and implement the resolver against the approved deployed contract; it must not read legacy secrets or accept caller-supplied tenant/workspace/secret references as a substitute.
+
+
+### 12.5 Branch-level vault adapter and schema constraints verified
+
+A follow-up inspection of the exact Communications branch (not default-branch code search) found that `web/lib/server/secrets.ts` already contains provisioning and read helpers:
+
+- `readWorkspaceCredentialsForVault(workspaceId)` reads only a named Workspace vault file and never falls back to the global/default secrets file;
+- `writeWorkspaceSecretReferenceBinding(...)` records a UUID secret-reference binding inside the encrypted Workspace file and validates an existing IMAP account or Telegram bot;
+- `readWorkspaceSecretForReference(workspaceId, secretReferenceId, provider, keyVersion, accountKey)` checks the stored binding and returns the matching IMAP account or Telegram bot.
+
+This is meaningful existing groundwork; the previous blanket statement that no runtime credential resolver exists was too broad. The verified helpers are limited to the legacy Workspace vault and the `imap`/`telegram` provider types. The inspected file does not establish a TC-authorized lookup that starts from a claimed `tenant_integration_id`, verifies its current enabled/revoked state and tenant/workspace ownership in the same trusted runtime contract, then resolves the referenced credential. Nor does it establish Messenger, Avito, VK or email delivery support through the TC communications worker. Do not duplicate these helpers; extend them only behind a TC integration authorization boundary.
+
+The TC-0106 DDL also has a concrete cardinality constraint: `UNIQUE (tenant_id, integration_id)` on `app.tenant_integrations`. Although `workspace_id` is nullable, this uniqueness rule permits at most one row per Tenant and catalog integration, not one account per Workspace. Any requirement for multiple Workspace-specific accounts for the same provider needs an explicit schema decision and migration; do not silently assume the optional Workspace column provides that cardinality.
+
+The migration plan identifies TC-0601 as the data migration/backfill for integrations and secrets. Its presence in the plan is not evidence that TC-0601 has run in the current application runtime. Before delivery implementation, verify its exact migration status and reconcile the tenant-level uniqueness rule with the required channel/account ownership model.
