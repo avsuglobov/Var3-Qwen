@@ -1,9 +1,9 @@
 # OX-0004 — Dead-letter replay contract (design; not applied)
 
 Date: 2027-01-02  
-Status: **DESIGN COMPLETE / IMPLEMENTATION NOT STARTED**  
+Status: **IMPLEMENTATION COMMITTED / PG16-PG17 ACCEPTANCE PENDING**  
 Target branch: `security/ASYNC-TENANT-ISOLATION-20270101`  
-Baseline: `f3c61c0d1c0514c3b0e39c5acbc5d4c068501d69`
+Implementation HEAD at initial OX-0004 code: `e14e5858b8dc9a06defcf300f310f2e919a5a195` (subsequent checksum-pin commits follow)
 
 ## 1. Scope and non-goals
 
@@ -177,3 +177,25 @@ grounded. Before writing OX-0004 SQL, the implementation must still verify the
 exact helper table grants, audit-table RLS/ownership conventions, migration
 readiness manifest call sites, and test harness setup. No migration has been
 created or applied by this design update.
+
+## 10. Implementation record
+
+Initial implementation is now present on the target branch:
+
+- `migrations/OX-0004-audited-dead-letter-replay.sql` adds the bounded
+  `replay_count`, forced-RLS append-only audit, dedicated
+  `aiws_outbox_replay_admin` role, audited replay SECURITY DEFINER API, and
+  the narrowly audited terminal-state trigger exception.
+- `outbox_replay_admin.py` invokes only the replay API and derives operator
+  identity from the authenticated database `session_user`.
+- Both runtime entrypoints pin the OX-0004 migration checksum in their
+  fail-closed readiness manifest.
+- The migration registry and PostgreSQL integration suite now include initial
+  OX-0004 positive/idempotency and negative cross-Tenant/non-dead cases.
+
+This is implementation-in-progress, not accepted. The CI run on the latest
+checksum-pinned branch head must pass, including the live disposable PostgreSQL
+16/17 migration and replay integration matrix. Any SQL, permission, test, or
+checksum failures must be corrected and rerun against the resulting exact HEAD.
+No production/staging migration, replay-role provisioning, event replay, or
+worker activation is authorized.
