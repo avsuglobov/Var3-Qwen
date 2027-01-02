@@ -1111,7 +1111,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
        ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=NULL,
          integration_version_id=EXCLUDED.integration_version_id,status='enabled',enabled_at=now(),disabled_at=NULL
        RETURNING id`,
-      [tenantId, workspaceId, imapCatalog.rows[0].id, imapVersion.rows[0].id]
+      [tenantId, imapCatalog.rows[0].id, imapVersion.rows[0].id]
     );
     const tgParent = await admin.query(
       `INSERT INTO app.tenant_integrations(tenant_id,workspace_id,integration_id,integration_version_id,status,enabled_at)
@@ -1119,7 +1119,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
        ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=EXCLUDED.workspace_id,
          integration_version_id=EXCLUDED.integration_version_id,status='enabled',enabled_at=now(),disabled_at=NULL
        RETURNING id`,
-      [tenantId, workspaceId, tgCatalog.rows[0].id, tgVersion.rows[0].id]
+      [tenantId, tgCatalog.rows[0].id, tgVersion.rows[0].id]
     );
     const bindingA = randomUUID(), bindingB = randomUUID(), bindingBot = randomUUID(), bindingOther = randomUUID();
     const refA1 = randomUUID(), refA2 = randomUUID(), refB = randomUUID(), refBot = randomUUID(), refOther = randomUUID();
