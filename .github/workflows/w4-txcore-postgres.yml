@@ -178,7 +178,7 @@ jobs:
       - name: Typecheck W-3 to TC identity bridge and worker grants
         working-directory: web
         run: npm run typecheck
-      - name: Run mail, Telegram and scheduled Workspace context regression tests
+      - name: Run IMAP UIDVALIDITY, mail, Telegram and scheduled Workspace context regression tests
         working-directory: web
         run: npx vitest run tests/mail.test.ts tests/telegram.test.ts tests/telegram-production.test.ts tests/workspace-context.test.ts --reporter=verbose
       - name: Run strict TC inbound compatibility mapping tests
