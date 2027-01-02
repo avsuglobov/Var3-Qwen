@@ -1107,8 +1107,8 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     );
     const imapParent = await admin.query(
       `INSERT INTO app.tenant_integrations(tenant_id,workspace_id,integration_id,integration_version_id,status,enabled_at)
-       VALUES ($1,$2,$3,$4,'enabled',now())
-       ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=EXCLUDED.workspace_id,
+       VALUES ($1,NULL,$3,$4,'enabled',now())
+       ON CONFLICT(tenant_id,integration_id) DO UPDATE SET workspace_id=NULL,
          integration_version_id=EXCLUDED.integration_version_id,status='enabled',enabled_at=now(),disabled_at=NULL
        RETURNING id`,
       [tenantId, workspaceId, imapCatalog.rows[0].id, imapVersion.rows[0].id]
@@ -1121,28 +1121,29 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
        RETURNING id`,
       [tenantId, workspaceId, tgCatalog.rows[0].id, tgVersion.rows[0].id]
     );
-    const bindingA = randomUUID(), bindingB = randomUUID(), bindingBot = randomUUID();
-    const refA1 = randomUUID(), refA2 = randomUUID(), refB = randomUUID(), refBot = randomUUID();
+    const bindingA = randomUUID(), bindingB = randomUUID(), bindingBot = randomUUID(), bindingOther = randomUUID();
+    const refA1 = randomUUID(), refA2 = randomUUID(), refB = randomUUID(), refBot = randomUUID(), refOther = randomUUID();
     await admin.query(
       `INSERT INTO app.tenant_integration_accounts(id,tenant_id,workspace_id,tenant_integration_id,provider,account_key)
        VALUES ($1,$2,$3,$4,'imap','mailbox-sales'),($5,$2,$3,$4,'imap','mailbox-support'),
-              ($6,$2,$3,$7,'telegram','bot-support')`,
-      [bindingA,tenantId,workspaceId,imapParent.rows[0].id,bindingB,bindingBot,tgParent.rows[0].id]
+              ($6,$2,$3,$7,'telegram','bot-support'),($8,$2,$9,$4,'imap','mailbox-other')`,
+      [bindingA,tenantId,workspaceId,imapParent.rows[0].id,bindingB,bindingBot,tgParent.rows[0].id,bindingOther,otherWorkspaceId]
     );
     await admin.query(
       `INSERT INTO app.secret_references(id,tenant_id,tenant_integration_id,provider,external_ref,key_version)
        VALUES ($1,$2,$3,'imap','vault://synthetic/mailbox-sales/v1',1),
               ($4,$2,$3,'imap','vault://synthetic/mailbox-support/v1',1),
-              ($5,$2,$6,'telegram','vault://synthetic/bot-support/v1',1)`,
-      [refA1,tenantId,imapParent.rows[0].id,refB,refBot,tgParent.rows[0].id]
+              ($5,$2,$6,'telegram','vault://synthetic/bot-support/v1',1),
+              ($7,$2,$3,'imap','vault://synthetic/mailbox-other/v1',1)`,
+      [refA1,tenantId,imapParent.rows[0].id,refB,refBot,tgParent.rows[0].id,refOther]
     );
     await admin.query(
       `INSERT INTO app.integration_account_secret_refs(binding_id,tenant_id,workspace_id,tenant_integration_id,
            secret_reference_id,provider,key_version)
        VALUES ($1,$2,$3,$4,$5,'imap',1),($6,$2,$3,$4,$7,'imap',1),
-              ($8,$2,$3,$9,$10,'telegram',1)`,
+              ($8,$2,$3,$9,$10,'telegram',1),($11,$2,$12,$4,$13,'imap',1)`,
       [bindingA,tenantId,workspaceId,imapParent.rows[0].id,refA1,
-       bindingB,refB,bindingBot,tgParent.rows[0].id,refBot]
+       bindingB,refB,bindingBot,tgParent.rows[0].id,refBot,bindingOther,otherWorkspaceId,refOther]
     );
     await admin.query(
       `INSERT INTO app.w3_tc_workspace_mappings
@@ -1178,6 +1179,10 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       expect(visible.rows).toEqual([
         { account_key: "bot-support" }, { account_key: "mailbox-sales" }, { account_key: "mailbox-support" }
       ]);
+      await expect(client.query(
+        "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-other')",
+        [tenantId,workspaceId]
+      )).rejects.toThrow(/absent, disabled, revoked/);
       const resolved = await client.query(
         "SELECT * FROM app.fn_resolve_integration_account($1,$2,1,'imap','mailbox-sales')",
         [tenantId,workspaceId]
