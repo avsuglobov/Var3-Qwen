@@ -1510,7 +1510,6 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       principalId:webhookActorId,tenantId,workspaceId,principalType:"webhook",
       tacKeyId:WEBHOOK_KEY_ID,sourceTenantId:tenantId,
       sourceWorkspaceId:workspaceId,sourceGenerationEpoch:1
-    switchTestKeyring([KEY_ID, WORKER_KEY_ID]);
     });
     const conversation = await admin.query(
       "INSERT INTO app.conversations (tenant_id,workspace_id,channel,external_id) VALUES ($1,$2,'telegram',$3) RETURNING id",
@@ -1587,6 +1586,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
        VALUES ($1,$2,$3,$4,6,'900','invalid-rating:' || $5)`,
       [tenantId,workspaceId,requestId,inboxId,randomUUID()]
     )).rejects.toMatchObject({code:"23514"});
+    switchTestKeyring([KEY_ID, WORKER_KEY_ID]);
   });
 
   it("commits IMAP and Telegram Inbox, Lead, Message, Audit, Outbox and monotonic cursor together", async () => {
