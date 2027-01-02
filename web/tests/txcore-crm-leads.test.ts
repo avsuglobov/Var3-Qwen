@@ -93,4 +93,21 @@ describe("Transaction Core CRM lead command specs", () => {
     expect(fake.audits).toHaveLength(1);
     expect(fake.outbox).toHaveLength(1);
   });
+
+  it("creates an import batch under one idempotent command boundary", async () => {
+    const { createCrmLeadBatchCommand } = await import("@/lib/server/tx/commands/crm-leads");
+    const second = { ...lead, id: "LD-9002", name: "Анна Смирнова", email: "anna@example.test", phone: null };
+    const fake = fakeTx((sql, values) => {
+      if (sql.includes("INSERT INTO app.contacts")) return [{id: values?.[4] === "+79990000000" ? "55555555-5555-4555-8555-555555555555" : "66666666-6666-4666-8666-666666666666"}];
+      return [];
+    });
+    const spec = createCrmLeadBatchCommand(context, "tac-202701-test-1", "request-batch-1", [lead, second]);
+    const result = await spec.execute(fake.tx);
+    expect(result.map((row) => row.id)).toEqual(["LD-9001", "LD-9002"]);
+    expect(fake.calls.filter((call) => call.sql.includes("INSERT INTO app.leads"))).toHaveLength(2);
+    expect(fake.audits).toHaveLength(2);
+    expect(fake.outbox).toHaveLength(2);
+    expect(spec.namespace).toBe("crm.leads.batch_create");
+  });
+
 });
