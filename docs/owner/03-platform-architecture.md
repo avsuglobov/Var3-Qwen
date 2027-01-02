@@ -49,3 +49,8 @@ P0-E Storage topology/durability: PostgreSQL как source of truth, durable com
 W-3.1 Tenant Control Plane merged в main через PR #123 (`f3fb58b`). В main находятся additive Tenant schema, durable Tenant resolver/context, control-plane primitives и route guards. Это не завершённая миграция существующих Workspace→Tenant связей: owner-approved mapping и production/staging cutover остаются отдельными воротами.
 
 OAD-TCP-01 добавлен как отдельное архитектурное решение по Trial eligibility и защите от повторного Free Trial. Он задаёт четыре логических компонента и будущие требования, но не утверждает, что они реализованы.
+
+
+## Implementation boundary update — 2027-01-02
+
+CORE's current Tenant Lifecycle work includes W5 bindings/resolver, strict legacy projections and encrypted Workspace vault provider on prior tested commits. The current branch HEAD is newer and its W-4 acceptance is pending; these components remain branch-level work, not main product capability. Consumer migration remains gated on exact-HEAD PG16/PG17 tests, DB-backed secret resolver/RLS negative tests, approved Workspace/account bindings and projection backfill. Poller → webhook → UI/API cutover has not occurred. Storage multi-instance durability and shared session authority remain unproven; do not describe the platform as horizontally production-ready.
