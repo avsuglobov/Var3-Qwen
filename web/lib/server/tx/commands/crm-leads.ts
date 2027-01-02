@@ -55,19 +55,17 @@ function assertScope(context: TransactionContext): void {
  */
 async function resolveApprovedAgentId(tx: TxHandle, context: TransactionContext, sourceAgentId: string | undefined): Promise<string | null> {
   if (!sourceAgentId) return null;
+  if (!context.sourceTenantId || !context.sourceWorkspaceId || !context.sourceGenerationEpoch) {
+    throw new Error("CRM agent resolution requires the re-resolved W-3 source Workspace context");
+  }
   const mapped = await tx.client.query(
-    `SELECT id FROM app.agents
-      WHERE tenant_id=$1 AND workspace_id=$2
-        AND config->>'legacy_agent_id'=$3
-        AND config->>'mapping_state'='approved'
-        AND NULLIF(config->>'mapping_approval_ref','') IS NOT NULL
-      FOR SHARE`,
-    [context.tenantId, context.workspaceId, sourceAgentId]
+    "SELECT target_agent_id FROM app.fn_w3_tc_agent_identity_resolve($1,$2,$3,$4)",
+    [context.sourceTenantId, context.sourceWorkspaceId, context.sourceGenerationEpoch, sourceAgentId]
   );
   if (mapped.rows.length !== 1) {
     throw new Error("CRM agent source ID has no unique owner-approved Workspace crosswalk");
   }
-  return String(mapped.rows[0].id);
+  return String(mapped.rows[0].target_agent_id);
 }
 
 /** Keep normalized contact columns and the complete legacy Lead projection in sync. */
