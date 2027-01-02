@@ -6,6 +6,9 @@ import { createDialogCsatRequest, createTelegramCsatRequest, publicOriginOf } fr
 import { logAudit } from "@/lib/server/audit-log";
 import { syncToCrmForEntity } from "@/lib/server/crm-triggers";
 import type { Agent, Conversation } from "@/lib/schemas";
+import { archiveLeadViaTransactionCore, crmCommandResponse, readLeadViaTransactionCore, updateLeadViaTransactionCore } from "@/lib/server/tx/crm-leads-runtime";
+
+const txCoreCrmLeadsEnabled = () => process.env.AIWS_TXCORE_CRM_LEADS_ENABLED === "true";
 
 type Ctx = { params: Promise<{ collection: string; id: string }> };
 
@@ -14,7 +17,9 @@ export async function GET(req: Request, ctx: Ctx) {
   return withTenantWorkspace(req, undefined, async () => {
     try {
     const { collection, id } = await ctx.params;
-    const item = await repoOf(collection).get(id);
+    const item = collection === "leads" && txCoreCrmLeadsEnabled()
+      ? await readLeadViaTransactionCore(req, id)
+      : await repoOf(collection).get(id);
     if (!item) return Response.json({ code: "not_found", message: `Запись ${id} не найдена` }, { status: 404 });
     return Response.json(item);
     } catch (e) {
@@ -30,6 +35,10 @@ export async function PUT(req: Request, ctx: Ctx) {
     try {
     const { collection, id } = await ctx.params;
     const patch = (await readJsonBody(req)) as Record<string, unknown>;
+    if (collection === "leads" && txCoreCrmLeadsEnabled()) {
+      const result = await updateLeadViaTransactionCore(req, id, patch);
+      return crmCommandResponse(result, 200);
+    }
     const updated = await repoOf(collection).update(id, patch);
     if (collection === "dialogs" && patch.mode === "human") {
       const contact = typeof (updated as { contactName?: unknown }).contactName === "string" ? (updated as { contactName: string }).contactName : "";
@@ -96,6 +105,10 @@ export async function DELETE(req: Request, ctx: Ctx) {
   return withTenantWorkspace(req, undefined, async () => {
     try {
     const { collection, id } = await ctx.params;
+    if (collection === "leads" && txCoreCrmLeadsEnabled()) {
+      const result = await archiveLeadViaTransactionCore(req, id);
+      return crmCommandResponse(result, 204);
+    }
     // Волна 3 (Шаг 10): удаление AI-сотрудника — событие аудита до удаления записи.
     if (collection === "agents") {
       const agent = await repoOf(collection).get(id);
