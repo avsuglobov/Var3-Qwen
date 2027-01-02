@@ -941,11 +941,19 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
   });
 
   it("gracefully stops the long-running loop and releases undispatched claims", async () => {
+    // Earlier tests deliberately leave retryable events behind; isolate this
+    // loop test so its two events are the only eligible rows in the Tenant.
+    await admin.query(
+      "UPDATE app.transactional_outbox SET status='delivered',claim_token=NULL,lease_until=NULL,claimed_by=NULL WHERE tenant_id=$1 AND status IN ('pending','failed')",
+      [tenantId]
+    );
     const first = await insertOutbox("test.loop.shutdown.first");
     const second = await insertOutbox("test.loop.shutdown.second");
     const controller = new AbortController();
     let markStarted!: () => void;
+    let markLoopError!: (error: unknown) => void;
     const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const loopFailed = new Promise<never>((_resolve, reject) => { markLoopError = reject; });
 
     const loop = runOutboxWorkerLoop({
       pool: app,
@@ -956,6 +964,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       signal: controller.signal,
       idlePollMs: 100,
       errorBackoffMs: 100,
+      onError: markLoopError,
       deliver: async (_event, signal) => {
         markStarted();
         await new Promise<void>((_resolve, reject) => {
@@ -968,7 +977,7 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
       }
     });
 
-    await started;
+    await Promise.race([started, loopFailed]);
     controller.abort(new Error("integration_shutdown"));
     await loop;
 
