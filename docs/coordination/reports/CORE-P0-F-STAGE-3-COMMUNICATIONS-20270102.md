@@ -19,6 +19,15 @@ Communications includes conversations, durable messages, channel/provider identi
 - Added `web/tests/txcore-communications.test.ts` for create, duplicate rejection, update, message append and fail-closed validation.
 - Extended P0-F CI workflow to typecheck and run the Communications command suite alongside CRM/REST/V1 regressions.
 
+## CI evidence — initial command foundation
+
+- Workflow [53303193984](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53303193984) — SUCCESS on exact code SHA `3f303edcd612d2f56fe995f75ce1ee47c9c41a42`.
+- Registry fixture and discovery check PASS (128 API routes, 9 worker candidates; 87 remain unverified).
+- Web TypeScript check PASS.
+- Focused tests PASS: CRM 5, Communications 5, REST adapter 16, V1 API 10; total 36/36.
+- CI predates the final documentation-only commit; tested Communications code is unchanged. No PG16/17 integration or route-level acceptance is claimed.
+- Stacked Draft PR: [#185](https://github.com/avsuglobov/Var3-Qwen/pull/185), targeting the P0-F baseline branch; not merged.
+
 ## Explicit non-completions / blockers
 
 - No communications API route is switched to these commands yet. Existing conversation CRUD, reply, AI, mail, Telegram, messenger and webhook routes still require route-by-route mapping and gated adapters.
