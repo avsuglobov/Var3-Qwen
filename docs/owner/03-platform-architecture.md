@@ -54,3 +54,8 @@ OAD-TCP-01 добавлен как отдельное архитектурное
 ## Implementation boundary update — 2027-01-02
 
 CORE's current Tenant Lifecycle work includes W5 bindings/resolver, strict legacy projections and encrypted Workspace vault provider on prior tested commits. The current branch HEAD is newer and its W-4 acceptance is pending; these components remain branch-level work, not main product capability. Consumer migration remains gated on exact-HEAD PG16/PG17 tests, DB-backed secret resolver/RLS negative tests, approved Workspace/account bindings and projection backfill. Poller → webhook → UI/API cutover has not occurred. Storage multi-instance durability and shared session authority remain unproven; do not describe the platform as horizontally production-ready.
+
+
+## Проверка архитектурного статуса — 2027-01-02 11:40 UTC+07
+
+Существующий W-4/Tenant Control Plane/TC/TX/UI фундамент находится в main, но новые W5 resolver/vault provider изменения развиваются отдельно в CORE. Последний CORE HEAD `dcea9577ec2d49d3982f1b6910582364ce10efc0` не прошёл W-4 PG16/PG17 (#53249023366). Поэтому не описывать W5 integration binding и provider как принятые в main. Multi-instance Storage durability и shared session authority по-прежнему не доказаны; DB-backed resolver/projection backfill и owner-approved bindings остаются gates до poller → webhook → UI/API cutover.
