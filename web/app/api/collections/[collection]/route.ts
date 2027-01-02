@@ -4,7 +4,7 @@ import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
 import { withTenantWorkspace } from "@/lib/server/auth";
 import { logAudit } from "@/lib/server/audit-log";
-import type { Agent, Lead } from "@/lib/schemas";
+import type { Agent } from "@/lib/schemas";
 import { createLeadViaTransactionCore, crmCommandResponse, readLeadsViaTransactionCore } from "@/lib/server/tx/crm-leads-runtime";
 
 const txCoreCrmLeadsEnabled = () => process.env.AIWS_TXCORE_CRM_LEADS_ENABLED === "true";
