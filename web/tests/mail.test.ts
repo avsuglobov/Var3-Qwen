@@ -120,13 +120,13 @@ describe("IMAP-клиент поверх фейкового сокета (эта
     const literal = Buffer.from("From: a@b\r\n\r\nbody", "utf8");
     const { socket, factory } = fakeFactory([
       "A001 OK Logged in",
-      "* 3 EXISTS\r\nA002 OK [READ-WRITE] Select completed",
+      "* 3 EXISTS\r\n* OK [UIDVALIDITY 77] UIDs valid\r\nA002 OK [READ-WRITE] Select completed",
       "* SEARCH 4 7\r\nA003 OK SEARCH done",
       `* 4 FETCH (UID 4 BODY[] {${literal.length}}\r\n${literal.toString("binary")}\r\n)\r\nA004 OK Fetch completed`,
       "A005 OK LOGOUT completed"
     ]);
     const session = await imapConnect(IMAP_CFG, factory);
-    await session.selectFolder("INBOX");
+    await expect(session.selectFolder("INBOX")).resolves.toBe("77");
     expect(await session.searchUids("UID 5:*")).toEqual([4, 7]);
     const raw = await session.fetchRaw(4);
     expect(raw.toString("utf8")).toContain("From: a@b");
@@ -139,16 +139,31 @@ describe("IMAP-клиент поверх фейкового сокета (эта
     await expect(imapConnect(IMAP_CFG, factory)).rejects.toThrow("LOGIN");
   });
 
+
+  it("does not replay old UIDs when IMAP UIDVALIDITY changes", async () => {
+    const { socket, factory } = fakeFactory([
+      "A001 OK Logged in",
+      "* OK [UIDVALIDITY 88] UIDs valid\\r\\nA002 OK Select completed",
+      "* SEARCH 2 4 9\\r\\nA003 OK done",
+      "A004 OK LOGOUT"
+    ]);
+    const result = await imapFetchNew(IMAP_CFG, "INBOX", 100, factory, "77");
+    expect(result).toMatchObject({ messages: [], maxUid: 9, uidValidity: "88", epochChanged: true });
+    expect(socket.sent).not.toContain("UID FETCH");
+  });
+
   it("imapFetchNew: первый запуск ставит курсор без загрузки тел; инкремент возвращает письма", async () => {
     const { factory } = fakeFactory([
       "A001 OK Logged in",
-      "A002 OK Select completed",
+      "* OK [UIDVALIDITY 77] UIDs valid\r\nA002 OK Select completed",
       "* SEARCH 3 9\r\nA003 OK done",
       "A004 OK LOGOUT"
     ]);
     const first = await imapFetchNew(IMAP_CFG, "INBOX", null, factory);
     expect(first.messages).toHaveLength(0);
     expect(first.maxUid).toBe(9);
+    expect(first.uidValidity).toBe("77");
+    expect(first.epochChanged).toBe(false);
   });
 });
 
