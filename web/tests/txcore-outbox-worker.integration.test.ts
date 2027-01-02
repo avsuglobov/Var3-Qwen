@@ -11,7 +11,7 @@ import { issueTacAssertion, type VerifiedTacContext } from "@/lib/server/tac/iss
 import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 import { createContactWithOutbox } from "@/lib/server/tx/commands/create-contact";
 import { executeCommand } from "@/lib/server/tx/tm";
-import { deliverOutboxBatch } from "@/lib/server/workers/outbox-worker";
+import { deliverOutboxBatch, runOutboxWorkerLoop } from "@/lib/server/workers/outbox-worker";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 const enabled = Boolean(adminUrl && process.env.TXCORE_OUTBOX_EXTENSION_REQUIRED === "1");
@@ -938,6 +938,46 @@ describe.skipIf(!enabled)("TC durable outbox worker extension PostgreSQL integra
     expect(finalState.rows[0]).toEqual({
       status: "delivered", attempts: 2, receiver_effects: 1
     });
+  });
+
+  it("gracefully stops the long-running loop and releases undispatched claims", async () => {
+    const first = await insertOutbox("test.loop.shutdown.first");
+    const second = await insertOutbox("test.loop.shutdown.second");
+    const controller = new AbortController();
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+
+    const loop = runOutboxWorkerLoop({
+      pool: app,
+      context: workerContext,
+      keyId: KEY_ID,
+      workerId: "worker-loop-shutdown",
+      limit: 2,
+      signal: controller.signal,
+      idlePollMs: 100,
+      errorBackoffMs: 100,
+      deliver: async (_event, signal) => {
+        markStarted();
+        await new Promise<void>((_resolve, reject) => {
+          if (signal?.aborted) {
+            reject(signal.reason ?? new Error("shutdown"));
+            return;
+          }
+          signal?.addEventListener("abort", () => reject(signal.reason ?? new Error("shutdown")), { once: true });
+        });
+      }
+    });
+
+    await started;
+    controller.abort(new Error("integration_shutdown"));
+    await loop;
+
+    const states = await admin.query(
+      "SELECT id,status,claim_token FROM app.transactional_outbox WHERE id = ANY($1::uuid[]) ORDER BY id",
+      [[first, second]]
+    );
+    expect(states.rows).toHaveLength(2);
+    expect(states.rows.every((row) => row.status === "failed" && row.claim_token === null)).toBe(true);
   });
 
   it("replays dead letters only through the audited idempotent admin API", async () => {
