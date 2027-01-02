@@ -84,7 +84,7 @@ try {
   assert.equal(rb.version, 1);
   a.child.stdin.write("go\n");
   b.child.stdin.write("go\n");
-  const waitExit = child => new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", (code, signal) => resolve([code, signal])); });
+  const waitExit = child => new Promise((resolve, reject) => { child.once("error", reject); child.once("close", (code, signal) => resolve([code, signal])); });
   const [ca, cb] = await Promise.all([waitExit(a.child), waitExit(b.child)]);
   assert.equal(ca[0], 0, a.stderr);
   assert.equal(cb[0], 0, b.stderr);
@@ -126,7 +126,7 @@ try {
     let out = "", err = "";
     child.stdout.on("data", c => out += c.toString());
     child.stderr.on("data", c => err += c.toString());
-    const [code] = await new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", (code, signal) => resolve([code, signal])); });
+    const [code] = await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", (code, signal) => resolve([code, signal])); });
     assert.equal(code, 0, err);
     return out.trim();
   }));
