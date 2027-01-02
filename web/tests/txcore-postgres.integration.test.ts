@@ -1529,9 +1529,9 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
     const inbox = await admin.query(
       `INSERT INTO app.transactional_inbox
          (tenant_id,workspace_id,source,external_event_id,payload)
-       VALUES ($1,$2,'telegram','csat-callback:'+randomUUID(),'{"kind":"telegram.callback_query"}'::jsonb)
+       VALUES ($1,$2,'telegram','csat-callback:' || $3,'{"kind":"telegram.callback_query"}'::jsonb)
        RETURNING id`,
-      [tenantId,workspaceId]
+      [tenantId,workspaceId,randomUUID()]
     );
     const inboxId = String(inbox.rows[0].id);
     const assertion = issueWorkerTacAssertion(grant,WEBHOOK_KEY_ID);
