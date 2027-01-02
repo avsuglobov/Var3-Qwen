@@ -207,3 +207,52 @@ changing TC-0101..0108 or the OX migration ledger), then add a real route-specif
 TX-2 integration slice only where the domain model and API semantics match.
 Re-run exact-HEAD PG16/PG17 W-4, CI, W-3.1, drift and UI acceptance. Production
 runtime, real mapping rows, secrets, worker and external adapters remain off.
+
+
+## 15. TC-W4-003/004 identity bridge integrated with OX/TX-2 — 2027-01-02
+
+Implemented on SECURITY branch `security/ASYNC-TENANT-ISOLATION-20270101`,
+exact HEAD `ce2dfa09255bfacd5ccb02d4149429366724567a`.
+
+### Reconciliation and runtime path
+
+- Transferred CORE's additive `TC-W4-003-worker-principals.sql` and
+  `TC-W4-004-w3-tc-workspace-identity-bridge.sql` into SECURITY. Canonical
+  TC-0101..TC-0108 and the OX-0001..OX-0004 journal/checksums were not changed.
+- Added the server-side W-3 → TC identity resolution path. W-3 authorization
+  supplies its current `saas_tenants.generation_epoch` and membership epoch;
+  TC returns target UUID identities only through approved Workspace and user
+  crosswalks, active users, memberships and active Tenant/Workspace controls.
+  No UUID coercion, slug/name matching or inferred mapping is permitted.
+- Important schema correction from live PG: `saas_tenant_workspaces` has no
+  `scope_generation_epoch`; the current source epoch is `saas_tenants.generation_epoch`,
+  checked against `saas_tenant_memberships.scope_generation_epoch`.
+- Workspace worker/webhook principals are separate from OX Tenant-scoped
+  Outbox service actors. Dedicated W4 TAC namespaces (worker 2xxx, webhook
+  3xxx) are not used by OX actors. The OX integration test verifies a Tenant
+  Outbox actor remains an OX user principal, can pass OX readiness, and is
+  rejected by the Workspace-worker authorization API.
+- TX-2 contact producer is exercised using the resolved crosswalk context:
+  atomic Contact/Audit/Outbox/receipt, replay without duplicate events,
+  wrong-generation/unmapped identity denial, worker scope fencing and
+  crosswalk-revocation denial.
+
+### Exact-HEAD acceptance
+
+- W-4 TC/TX PostgreSQL acceptance [#53260322413](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322413) — **SUCCESS** (PG17 PR acceptance).
+- W-3.1 live PostgreSQL [#53260322382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322382) — **SUCCESS**.
+- CI [#53260322420](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322420) — **SUCCESS**, including TXCORE + OX integration on PG16
+  [job 164937649385](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322420/job/164937649385)
+  and PG17
+  [job 164937649386](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322420/job/164937649386).
+  Both jobs applied OX-0001..0004 first, then TC-W4-003/004, then ran the
+  TXCORE PostgreSQL integration suites successfully.
+- Transactional Core security drift-check [#53260322416](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322416) — **SUCCESS**.
+- UI W-4 static acceptance [#53260322371](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322371) — **SUCCESS**.
+- Full UI audit [#53260322410](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53260322410) — **IN PROGRESS** at this report update.
+- Quality job on CI: typecheck, lint, full Vitest, color checks, eval dry-run and production build — **SUCCESS**.
+
+No production/staging DDL, real crosswalk rows, TAC secrets, service-principal
+provisioning, external adapter activation, production worker enablement or
+replay operation occurred. Transaction Core runtime remains fail-closed.
+PR #180 remains open/unmerged.
