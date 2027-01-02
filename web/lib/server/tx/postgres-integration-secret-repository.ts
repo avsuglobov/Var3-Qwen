@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { issueWorkerTacAssertion } from "../tac/issuer";
 import { releaseTacClient } from "../tac/pool-hygiene";
-import { workerTransactionContextFromTrustedGrant, trustedWorkerGrantForW3Workspace } from "./context";
+import { workerTransactionContextFromTrustedGrant, trustedWorkerGrantForW3Workspace, type TrustedWorkerGrant } from "./context";
 import { workspaceContext } from "../workspaces/context";
 import { resolveIntegrationSecretHandle } from "./integration-secret-resolver";
 import { getWorkspaceFileIntegrationVaultHandleProvider } from "./workspace-file-vault";
@@ -213,7 +213,7 @@ export async function withCurrentWorkerIntegrationAccount<T>(
   provider: ProviderKind,
   accountKey: string,
   audience: string,
-  action: (credential: MailAccount | TelegramBot, scope: VerifiedIntegrationScope, grant: ReturnType<typeof workerTransactionContextFromTrustedGrant> extends never ? never : import("./context").TrustedWorkerGrant) => Promise<T>
+  action: (credential: MailAccount | TelegramBot, scope: VerifiedIntegrationScope, grant: TrustedWorkerGrant) => Promise<T>
 ): Promise<T> {
   const active = workspaceContext();
   if (!active || active.actorType !== "system_worker" || !active.tenantId ||
