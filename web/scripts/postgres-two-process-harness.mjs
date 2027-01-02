@@ -1,5 +1,5 @@
-// P0-E post-merge audit: this independent-process harness is also covered by W-4 branch acceptance.
 #!/usr/bin/env node
+// P0-E post-merge audit: this independent-process harness is also covered by W-4 branch acceptance.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
