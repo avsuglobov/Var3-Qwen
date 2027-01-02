@@ -27,7 +27,7 @@ test("normalizes an aborted request without treating it as success or dropping i
 });
 
 test("replaces missing, malformed and arbitrary error text with unknown", () => {
-  for (const errorText of [undefined, "", "socket reset with https://private.test/?token=secret",
+  for (const errorText of [null, "", "socket reset with https://private.test/?token=secret",
     "Error: user=private@example.test"]) {
     assert.equal(requestFailureRecord(request({ errorText })).error, "unknown");
   }
