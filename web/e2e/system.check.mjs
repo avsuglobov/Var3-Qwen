@@ -985,11 +985,12 @@ async function main() {
     await page.waitForSelector("[data-testid=settings-caldav-empty]", { timeout: 8000 });
     check("этап 24: удаление аккаунта возвращает пустое состояние (не мусорим соседним наборам)", true);
 
-    // этап 16 + 31: AI-маршруты — без блока ai честная 503 «в разработке»; недоступный провайдер — честная 503; ключ только маской
+    // этап 16 + 31: AI-маршруты — production fail-closed: 503 unavailable/ai_not_configured + handoff.
     const stAi0 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
     check("этап 16: /api/ai/status без блока ai — провайдер не настроен", stAi0.configured === false && stAi0.apiKeyMask === null);
     const repAi0 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
-    check("этап 31: /api/ai/reply без провайдера — 503 «в разработке»", repAi0.status === 503 && (await repAi0.json()).message.includes("в разработке"));
+    const repAi0Body = await repAi0.json();
+    check("этап 31: /api/ai/reply без провайдера — 503 unavailable/ai_not_configured + «Требует человека»", repAi0.status === 503 && repAi0Body.code === "unavailable" && repAi0Body.detail === "ai_not_configured" && repAi0Body.message.includes("Требует человека"));
     fs.mkdirSync(path.join(process.cwd(), ".data"), { recursive: true });
     const secretsPath = path.join(process.cwd(), ".data", "secrets.json");
     const secretsBeforeAi = fs.readFileSync(secretsPath, "utf8");
@@ -1001,8 +1002,7 @@ async function main() {
     const repFail = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     const repFailBody = await repFail.json();
     check("этап 16: недоступный LLM — 503 unavailable с честной причиной, демо-подмены нет", repFail.status === 503 && repFailBody.code === "unavailable" && /недоступен/.test(repFailBody.message));
-    // Restore the exact pre-AI secrets fixture: the billing block was created above and
-    // must survive this provider test because the public payment page reads it server-side.
+    // Restore the exact pre-AI secrets fixture: the billing block must survive this provider test.
     fs.writeFileSync(secretsPath, secretsBeforeAi, { mode: 0o600 }); // auth remains absent: open mode for remaining legacy scenarios
     const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
@@ -1033,21 +1033,19 @@ async function main() {
     // R4B: публичная ссылка/claim — по токену счёта (внутренний id на /pay больше не работает)
     const invPayToken = await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json()).then((d) => d.items[0].payToken));
     await page.locator("[data-testid=billing-qr-close]").click();
-    // публичная страница оплаты без входа в приложение
+    // В disposable UI-аудите используется default Workspace без одобренной Tenant→Workspace mapping.
+    // RLS/control-plane contract требует fail-closed: публичный токен не открывает счёт и не меняет статус.
     const payRes = await fetch(BASE + `/pay/${invPayToken}`);
     const payHtml = await payRes.text();
-    check("этап 31: /pay/<id> публична, показывает сумму (SSR-пробел может быть неразрывным), назначение и полный номер карты как реквизит", payRes.status === 200 && /12\s?500/.test(payHtml) && payHtml.includes("₽") && payHtml.includes("Абонентская плата за ноябрь (e2e)") && payHtml.includes("4242 4242 4242 4242") && !payHtml.includes("secrets"));
+    check("этап 31: /pay/<token> без одобренной Tenant mapping — единое состояние «Счёт не найден», без суммы/назначения/реквизитов", payRes.status === 200 && payHtml.includes("Счёт не найден") && !payHtml.includes('data-testid="pay-amount"') && !payHtml.includes("Абонентская плата за ноябрь (e2e)") && !payHtml.includes("4242 4242 4242 4242"));
     const claimRes = await fetch(BASE + "/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invPayToken }) });
-    check("этап 31: публичный claim — sent → claimed без входа в приложение", claimRes.status === 200 && (await claimRes.json()).status === "claimed");
+    const claimBody = await claimRes.json();
+    check("этап 31: публичный claim без одобренной Tenant mapping — 404, статус не раскрывается и не меняется", claimRes.status === 404 && claimBody.error === "not_found");
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-data]").click(); // после reload активная вкладка сбрасывается на «Профиль»
     await page.waitForSelector("[data-testid=billing-invoice]", { timeout: 8000 });
     const invStatus1 = await page.locator("[data-testid=billing-invoice-status]").first().innerText();
-    check("этап 31: после отметки клиента — «Клиент отметил оплату», у владельца кнопка подтверждения", /отметил/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 1, invStatus1);
-    await page.locator(`[data-testid=billing-confirm-${invNumber}]`).click();
-    await page.waitForFunction(() => (document.querySelector("[data-testid=billing-invoice-status]")?.textContent ?? "").includes("Оплачен"), { timeout: 8000 });
-    const payHtml2 = await fetch(BASE + `/pay/${invPayToken}`).then((r) => r.text());
-    check("этап 31: подтверждение владельцем → «Оплачен»; публичная страница показывает только статус", payHtml2.includes("Счёт оплачен") && !payHtml2.includes("4242 4242 4242 4242"), "");
+    check("этап 31: без одобренной Tenant mapping счёт остаётся «Ожидает оплаты», кнопка подтверждения недоступна", /ожидает/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 0, invStatus1);
 
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);
