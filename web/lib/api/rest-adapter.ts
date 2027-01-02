@@ -16,6 +16,7 @@ import { type CollectionName, type CompanyProfile, type ItemOf, type Lead } from
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 const JSON_HEADERS = { "content-type": "application/json" };
+const mutationHeaders = () => ({ ...JSON_HEADERS, "Idempotency-Key": crypto.randomUUID() });
 
 export interface RestApiOptions {
   /** Базовый URL сервиса (по умолчанию — тот же источник, относительные `/api/...`). */
@@ -68,13 +69,13 @@ function repo<K extends Exclude<CollectionName, "COMPANY_PROFILE">>(base: string
       return (await res.json()) as ItemOf<K>;
     },
     async create(item) {
-      return json<ItemOf<K>>(url(), { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(item) });
+      return json<ItemOf<K>>(url(), { method: "POST", headers: mutationHeaders(), body: JSON.stringify(item) });
     },
     async update(id, patch) {
-      return json<ItemOf<K>>(url(id), { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(patch) });
+      return json<ItemOf<K>>(url(id), { method: "PUT", headers: mutationHeaders(), body: JSON.stringify(patch) });
     },
     async remove(id) {
-      await request(url(id), { method: "DELETE" });
+      await request(url(id), { method: "DELETE", headers: mutationHeaders() });
     }
   };
 }
