@@ -557,3 +557,37 @@ SECURITY disposable Outbox process acceptance is now **PASS on PG16 and PG17** a
 
 
 CORE inbound TC facade follow-up (2027-01-02): CORE commit `85f5eb7d568b5ad7e3be563f265a34a2acc9fe9f` adds a server-side Workspace execution facade for IMAP worker, Telegram polling worker, Telegram webhook and authenticated TC reads. Exact-commit W-4 acceptance workflow [#53230451603](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53230451603) is **PASS**: PostgreSQL 16 job [164842063853](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53230451603/job/164842063853) SUCCESS and PostgreSQL 17 job [164842063472](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53230451603/job/164842063472) SUCCESS. This validates existing W-4 acceptance on the facade commit; it does not prove consumer cutover. Review confirms IMAP `mailPollTick`, Telegram `telegramPollTick` and webhook still invoke legacy Store handlers, while the TC read model remains raw normalized rows rather than a complete compatibility DTO for existing UI schemas. Consumer integration and UI/API read compatibility are still **NOT IMPLEMENTED**; no dual-write, real principal provisioning or production activation. Customer-data admission remains **NO-GO**.
+
+
+## Live branch verification — 2027-01-02
+
+Repository refs were re-read directly from GitHub. This is a new point-in-time snapshot; older rows above are historical and must not override these exact HEADs.
+
+| Branch | Exact HEAD | Latest evidence at this HEAD | Status |
+|---|---|---|---|
+| `Coordination` | `7aede96df0e0eceb06412c64b5fbedc89f3667e1` | Documentation-only commit updating this status register; no code CI expected. | ACTIVE — coordination/reporting |
+| `main` | `ef17be03440a1e130f2007f1e1ec95adef84ca3d` | CI #53157980508 SUCCESS. | CI PASS at recorded HEAD |
+| `core/CORE-TENANT-ISOLATION-REGRESSION-20261230` | `85f5eb7d568b5ad7e3be563f265a34a2acc9fe9f` | New commit adds `web/lib/server/tx/workspace-execution.ts` (93 lines); exact-HEAD W-4 PG16/PG17 run #53230451603 SUCCESS. No full CI run surfaced for this SHA in the checked push/PR event queries. | IMPLEMENTED; W-4 PASS; full acceptance not established |
+| `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230` | `ec765ed9c33a5bb20882654afea9ae9459a59076` | No workflow runs found for this exact SHA in push or pull_request event queries. The earlier UI-audit fix has not been validated on this HEAD. | NOT VERIFIED — full UI audit and accessibility findings remain open |
+| `security/ASYNC-TENANT-ISOLATION-20270101` | `65771d8bde04f0bc0838d638087b53b8db23e278` | Latest commit changes disposable Outbox worker shutdown. Exact-HEAD CI #53229915836 SUCCESS; W-4 #53229915839 SUCCESS; W-3.1 #53229915928 SUCCESS; TXCORE drift #53229915789 SUCCESS; UI W-4 static #53229915828 SUCCESS; UI audit #53229915872 IN_PROGRESS at check time. | TESTED; core CI gates green; UI audit pending; AUDIT-008/009 not closed by this alone |
+| `security/SAAS-SECURITY-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | Shared baseline only; listed OFQ-1 workflow successes are not security-task evidence. | NOT STARTED / NOT EVIDENCED — use active SECURITY branch instead |
+| `ops/SAAS-OPS-DR-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No workstream-specific commit or task-specific CI. | NOT STARTED / NOT EVIDENCED |
+| `ai-platform/SAAS-AI-PLATFORM-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No workstream-specific commit or task-specific CI. | NOT STARTED / NOT EVIDENCED |
+| `commercial/SAAS-COMMERCIAL-20261231` | `bcc0b1d32799a06ebfec39b5d21172cfd1d2b1ab` | No workstream-specific commit or task-specific CI. | NOT STARTED / NOT EVIDENCED |
+
+### Required next actions from this snapshot
+
+1. **CORE:** inspect the new workspace execution facade and run the complete exact-HEAD CI / relevant PG16+PG17 suites; W-4 alone is not full acceptance.
+2. **DESIGN:** dispatch the full UI audit on the current branch HEAD and close the known touch-target, responsive clipping, fixture and system-E2E gaps with artifacts.
+3. **SECURITY active:** wait for UI audit #53229915872 to finish, inspect artifacts and remaining AUDIT-008/009 negative cases; do not close findings based only on green CI.
+4. **OPS / AI PLATFORM / COMMERCIAL:** publish a first substantive branch-specific commit and a Coordination evidence report. Shared-baseline workflow runs do not count as progress.
+5. The old `security/SAAS-SECURITY-20261231` branch is stale relative to active `security/ASYNC-TENANT-ISOLATION-20270101`; do not use it as the execution branch.
+
+Evidence links:
+- CORE W-4: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53230451603
+- SECURITY CI: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915836
+- SECURITY W-4: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915839
+- SECURITY W-3.1: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915928
+- SECURITY drift: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915789
+- SECURITY UI static: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915828
+- SECURITY UI audit: https://github.com/avsuglobov/Var3-Qwen/actions/runs/53229915872
