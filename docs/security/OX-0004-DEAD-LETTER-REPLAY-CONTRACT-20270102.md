@@ -1,0 +1,143 @@
+# OX-0004 — Dead-letter replay contract (design; not applied)
+
+Date: 2027-01-02  
+Status: **DESIGN COMPLETE / IMPLEMENTATION NOT STARTED**  
+Target branch: `security/ASYNC-TENANT-ISOLATION-20270101`  
+Baseline: `f3c61c0d1c0514c3b0e39c5acbc5d4c068501d69`
+
+## 1. Scope and non-goals
+
+Define a narrowly authorized, auditable, bounded operator workflow for replaying an
+Outbox event in terminal `dead` state. This document does not apply DDL, change
+runtime behavior, enable a worker, or authorize staging/production operations.
+
+Replay is a new delivery generation for the same immutable event. It is not a
+claim reset, a direct UPDATE, a duplicate event insert, or a promise of exactly-once
+external effects. Receivers must continue deduplicating on the original event UUID.
+
+## 2. Existing invariants to preserve
+
+- Event UUID, Tenant, Workspace, event type, payload and creation identity remain
+  immutable; replay must not clone or rewrite the event.
+- Only token-fenced worker APIs can claim, authorize, ACK and fail delivery.
+- A dead row is terminal unless the reviewed OX-0004 replay function authorizes
+  the transition. No app, worker, operator, or generic admin gets table UPDATE.
+- Tenant and Tenant-control must be active; a live registered service actor and
+  Tenant-scoped TAC are required for worker processing after replay.
+- Replay never clears a live claim, bypasses lease/token fencing, or revives a
+  revoked service actor.
+- External side effects are at-least-once. Receiver deduplication uses the
+  unchanged event UUID across all replay generations.
+
+## 3. Proposed additive schema
+
+OX-0004 should add:
+
+1. `app.transactional_outbox.replay_count integer NOT NULL DEFAULT 0`, bounded
+   by a small fixed ceiling (initial proposal: 3).
+2. A private append-only `app.outbox_replay_audit` table containing:
+   `replay_id` (UUID primary key / request idempotency key), `event_id`,
+   `tenant_id`, prior attempt count, prior replay count, operator principal,
+   non-empty change reference, non-empty reason, timestamp, and resulting
+   generation number.
+3. Unique constraint on `replay_id`; unique constraint on
+   (`event_id`, generation) to prevent duplicate generation records.
+4. Composite FK from audit (`tenant_id`, `event_id`) to the event's tenant/id
+   identity, using a matching unique key if the current table does not expose one.
+
+The audit table must be RLS enabled and forced, inaccessible to app/runtime/
+readonly/operator roles, and writable only through the OX-0004 SECURITY DEFINER
+function. No DELETE or UPDATE path is exposed to runtime or replay callers.
+
+The replay function must reject a request if the audit idempotency key already
+exists with different event, Tenant, operator, reason, or change reference.
+An exact repeated request returns the already-created audit result and does not
+increment replay_count or create another delivery generation.
+
+## 4. Replay API and transaction
+
+Proposed narrow API (names/signature subject to implementation review):
+
+`fn_outbox_replay_dead(p_tenant, p_event, p_replay_id, p_change_ref, p_reason)`
+
+One database transaction must:
+
+1. Verify a backend-bound, authenticated operator/admin principal using the
+   repository's established privileged-action mechanism; never trust caller
+   GUCs or payload actor IDs.
+2. Verify active Tenant and active Tenant-control fence.
+3. Lock the target event row `FOR UPDATE`; require exact Tenant match,
+   `status='dead'`, no claim token/lease/worker, and replay_count below ceiling.
+4. Validate bounded printable change reference and reason.
+5. Insert one immutable audit row under the unique replay id and next generation.
+6. Move the same event row to `pending`, clear only terminal delivery error and
+   delivery scheduling/claim fields, set attempts to zero for the new bounded
+   generation, and increment replay_count. Preserve event UUID, payload,
+   event type, Tenant/Workspace, original created_at and all producer metadata.
+7. Commit audit and state transition atomically. Any failure rolls both back.
+
+The audit row records the prior attempts and generation before the reset, so
+attempt evidence is not discarded. The next worker claim increments attempts
+normally and continues to use the original event UUID as idempotency key.
+
+## 5. Authorization model
+
+- Add a dedicated NOLOGIN role (proposed: `aiws_outbox_replay_admin`) with no
+  BYPASSRLS, no table DML and no membership in migrator/helper/runtime roles.
+- A separate DBA-provisioned LOGIN principal may receive membership only after
+  independent approval. The role receives EXECUTE on the one replay function.
+- Function owner is the established narrow helper owner only if its privilege
+  model supports the authenticated operator check without broadening existing
+  helper rights; otherwise introduce a dedicated NOLOGIN function owner with
+  only the minimum column privileges.
+- Record authenticated database principal, explicit operator identity/change
+  reference, Tenant, event UUID, reason, prior attempts and replay generation.
+- Service-actor authorization remains a separate runtime check. Replay admin
+  authority does not confer worker delivery authority or registry access.
+
+## 6. Required acceptance tests (PG16 and PG17)
+
+Positive:
+- One dead event replays atomically to pending with replay_count=1 and attempts=0.
+- The same replay UUID + identical arguments is idempotent.
+- Two concurrent distinct replay requests serialize; exactly one succeeds and
+  the other observes non-dead state / a bounded conflict.
+- A subsequent worker claims the same event UUID and uses the ordinary token
+  fenced authorize/ACK/fail path.
+- Audit row captures prior attempts, generation, principal, reason and change
+  reference.
+
+Negative / adversarial:
+- pending, failed, delivering and delivered events cannot be replayed.
+- Cross-Tenant event IDs, inactive Tenant/control, missing/forged operator
+  identity, blank/oversized reason or change reference are rejected.
+- Revoked service actor cannot deliver after replay; replay does not reactivate it.
+- Replay count ceiling is enforced under concurrency.
+- Duplicate replay UUID with altered arguments is rejected.
+- App, worker, readonly, operator and PUBLIC cannot read/write audit table or
+  mutate event state directly.
+- A forced exception between audit insert and event transition rolls back both.
+- Event identity/payload immutability and receiver UUID dedup remain intact.
+- Migration re-run is a no-op; checksum drift/gaps fail closed.
+
+## 7. Rollout boundary
+
+OX-0004 is additive and forward-only, registered after OX-0003 in the independent
+extension manifest. It must be tested only on disposable PG16/PG17 databases.
+No production/staging DDL, operator principal provisioning, event replay, external
+adapter, or worker activation is included. Implementation begins only after the
+API owner/authentication path and the exact audit identity source are verified
+against the repository's existing administrative control-plane contract.
+
+## 8. Open implementation gates
+
+- Confirm the canonical authenticated operator identity source and privileged
+  action audit convention; do not invent an identity from a CLI flag.
+- Confirm the exact composite event key/FK and existing outbox column constraints.
+- Confirm whether the helper role can safely own the replay function or a
+  dedicated function owner is required.
+- Confirm a safe operator CLI invocation model, dry-run output and idempotency
+  key generation without storing secrets in arguments/logs.
+
+Until these gates are closed, this is a design contract only; dead-letter rows
+remain terminal and no replay path exists.
