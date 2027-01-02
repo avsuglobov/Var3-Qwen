@@ -135,45 +135,60 @@ async function markInboxApplied(tx: TxHandle, inboxId: string): Promise<void> {
   if (!result.rows.length) throw new Error("Inbound inbox state changed before commit");
 }
 
-async function advanceCursor(
-  tx: TxHandle,
-  tenantId: string,
-  workspaceId: string,
-  provider: "imap" | "telegram",
-  accountKey: string,
-  epoch: string,
-  order: number,
-  value: unknown
-): Promise<void> {
-  if (!Number.isSafeInteger(order) || order < 0) throw new Error("Invalid monotonic provider cursor");
-  const json = JSON.stringify(value);
-  if (json === undefined) throw new Error("Provider cursor must be JSON serializable");
-  const changed = await tx.client.query(
-    `INSERT INTO app.worker_source_cursors
-       (tenant_id, workspace_id, provider, account_key, cursor_epoch, cursor_order, cursor_value)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
-     ON CONFLICT (workspace_id, provider, account_key)
-     DO UPDATE SET cursor_order = EXCLUDED.cursor_order,
-                   cursor_value = EXCLUDED.cursor_value,
-                   updated_at = now()
-       WHERE app.worker_source_cursors.cursor_epoch = EXCLUDED.cursor_epoch
-         AND EXCLUDED.cursor_order >= app.worker_source_cursors.cursor_order
-     RETURNING cursor_epoch, cursor_order`,
-    [tenantId, workspaceId, provider, accountKey, epoch, order, json]
-  );
-  if (changed.rows.length) return;
-  const existing = await tx.client.query(
-    `SELECT cursor_epoch, cursor_order FROM app.worker_source_cursors
-      WHERE workspace_id = $1 AND provider = $2 AND account_key = $3
-      FOR UPDATE`,
-    [workspaceId, provider, accountKey]
-  );
-  if (!existing.rows[0] || existing.rows[0].cursor_epoch !== epoch) {
-    throw new Error("Provider cursor epoch changed; an explicit mailbox/bot cursor reset is required");
-  }
-  // An older delivery may be committed, but it can never move the cursor back.
+function imapCursorKind(folder: string): string {
+  const normalized = required(folder,"IMAP folder",500);
+  return "imap:" + createHash("sha256").update(normalized,"utf8").digest("hex");
 }
 
+async function resolveIntegrationAccountBinding(
+  tx: TxHandle,
+  context: WorkerTransactionContext,
+  provider: "imap" | "telegram",
+  accountKey: string
+): Promise<string> {
+  const result = await tx.client.query(
+    "SELECT binding_id FROM app.fn_resolve_integration_account($1,$2,$3,$4,$5)",
+    [context.sourceTenantId,context.sourceWorkspaceId,context.sourceGenerationEpoch,provider,accountKey]
+  );
+  const bindingId = result.rows[0]?.binding_id;
+  if (typeof bindingId !== "string") {
+    throw new Error("Active Workspace integration account binding is required");
+  }
+  return bindingId;
+}
+
+async function advanceAccountCursor(
+  tx: TxHandle,
+  bindingId: string,
+  cursorKind: string,
+  epoch: string,
+  order: number,
+  value: Record<string, unknown>
+): Promise<void> {
+  if (!/^(imap:[0-9a-f]{64}|telegram:updates)$/.test(cursorKind) ||
+      !epoch || epoch.length > 200 || !Number.isSafeInteger(order) || order < 0) {
+    throw new Error("Invalid integration account cursor advance");
+  }
+  const json = JSON.stringify(value);
+  if (json === undefined) throw new Error("Integration account cursor must be JSON serializable");
+  await tx.client.query(
+    `INSERT INTO app.integration_account_cursors(binding_id,cursor_kind,cursor_epoch,cursor_order,cursor_value)
+     VALUES($1,$2,$3,$4,$5::jsonb)
+     ON CONFLICT(binding_id,cursor_kind) DO UPDATE
+       SET cursor_epoch=EXCLUDED.cursor_epoch,
+           cursor_order=CASE WHEN app.integration_account_cursors.cursor_epoch=EXCLUDED.cursor_epoch
+                             THEN GREATEST(app.integration_account_cursors.cursor_order,EXCLUDED.cursor_order)
+                             ELSE EXCLUDED.cursor_order END,
+           cursor_value=CASE WHEN app.integration_account_cursors.cursor_epoch<>EXCLUDED.cursor_epoch
+                                  OR EXCLUDED.cursor_order>=app.integration_account_cursors.cursor_order
+                             THEN EXCLUDED.cursor_value
+                             ELSE app.integration_account_cursors.cursor_value END,
+           updated_at=now()
+     WHERE app.integration_account_cursors.cursor_epoch<>EXCLUDED.cursor_epoch
+        OR EXCLUDED.cursor_order>=app.integration_account_cursors.cursor_order`,
+    [bindingId,cursorKind,epoch,order,json]
+  );
+}
 function normalizeLegacyAttachments(input?: InboundAttachmentMetadata[]): InboundAttachmentMetadata[] {
   const attachments = input ?? [];
   if (attachments.length > 3) throw new Error("Legacy projection supports at most three message attachments");
