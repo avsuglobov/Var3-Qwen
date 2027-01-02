@@ -621,3 +621,30 @@ CORE resolver W-4 correction (2027-01-02): exact-HEAD run [#53233211621](https:/
 
 
 CORE resolver / DTO exact-HEAD acceptance (2027-01-02): commit `5c2b217cfe5591d357f1ba7209462cccd0d91f04`, W-4 [#53233452286](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233452286): **PG16 PASS + PG17 PASS**. Typecheck, strict inbound mapping tests, resolver policy/negative unit tests, versioned Lead/Conversation DTO contract tests, and full existing W-4 TC/TX/RLS/W-3 acceptance passed. Initial typecheck failure #53233211621 was corrected and retained in evidence. Important: no DB-backed control-plane resolver/vault bridge, no child-binding schema migration, no DB secret-reference RLS negative integration suite, and no complete TC projection materialization yet. Therefore poller/webhook and UI/API cutover remain **blocked**; no dual-write, production provisioning or runtime enablement. Customer-data admission **NO-GO**.
+
+
+## SECURITY exact-HEAD acceptance and OX-0004 design — 2027-01-02
+
+This supersedes the earlier SECURITY pending labels above. Active branch
+`security/ASYNC-TENANT-ISOLATION-20270101` and PR #180 both point to
+`f3c61c0d1c0514c3b0e39c5acbc5d4c068501d69`.
+
+- Full CI [#53233435384](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435384): **SUCCESS**, including quality/unit/eval/build, e2e security, F-001 PG16/PG17 isolation and isolated PostgreSQL suites.
+- Full UI audit [#53233435295](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435295): **SUCCESS**.
+- W-4 TC/TX [#53233435337](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435337): **SUCCESS**.
+- W-3.1 Tenant integration [#53233435363](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435363): **SUCCESS**.
+- TXCORE drift-check [#53233435343](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53233435343): **SUCCESS**.
+
+Adapter timeout/shutdown and prior disposable process crash/replay stage are
+implemented; no production adapter/worker is enabled. PR #180 remains open and
+unmerged.
+
+Next SECURITY block is OX-0004 dead-letter replay. Design-only artifact:
+[OX-0004 contract](https://github.com/avsuglobov/Var3-Qwen/blob/security/ASYNC-TENANT-ISOLATION-20270101/docs/security/OX-0004-DEAD-LETTER-REPLAY-CONTRACT-20270102.md),
+commit [b26a2a6](https://github.com/avsuglobov/Var3-Qwen/commit/b26a2a66fcd0244934b53cd67ecfa9b17841a77f).
+It specifies bounded replay generations, immutable replay audit/idempotency,
+operator authorization and Tenant fencing plus PG16/PG17 acceptance. It is
+not an applied migration; dead rows remain terminal pending verification of
+the canonical operator identity/audit mechanism and DB privilege model.
+Detailed update:
+[SECURITY acceptance and OX-0004 design](reports/SECURITY-OUTBOX-ADAPTER-TIMEOUT-SHUTDOWN-20270102.md).
