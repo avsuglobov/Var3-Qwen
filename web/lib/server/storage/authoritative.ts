@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { ensureWorkspaceRow } from "./pg-migrations";
 
 export class StorageVersionConflictError extends Error {
   readonly code = "storage_version_conflict";
@@ -40,7 +41,7 @@ export interface SearchProjection {
 export interface AuthoritativeStorage {
   mutate<T>(input: AuthoritativeMutation, work: (client: PoolClient) => Promise<T>): Promise<{ value: T; replayed: boolean }>;
   readDocument<T>(workspaceId: string, namespace: string, key: string): Promise<{ value: T; version: number } | null>;
-  writeDocument<T>(input: AuthoritativeMutation & { namespace: string; key: string; expectedVersion: number; value: T }): Promise<{ version: number; replayed: boolean }>;
+  writeDocument<T>(input: AuthoritativeMutation & { namespace: string; key: string; expectedVersion: number; value: T; search?: SearchProjection | null }): Promise<{ version: number; replayed: boolean }>;
   putBlob(input: AuthoritativeMutation & { blobId: string; bytes: Buffer; mime?: string | null; ownerType: string; ownerId: string }): Promise<{ sha256: string; replayed: boolean }>;
   readBlob(workspaceId: string, blobId: string): Promise<{ bytes: Buffer; mime: string | null } | null>;
   releaseBlobReference(input: AuthoritativeMutation & { blobId: string; ownerType: string; ownerId: string; graceSeconds?: number }): Promise<{ queued: boolean; replayed: boolean }>;
@@ -54,11 +55,12 @@ const SHA256 = /^[a-f0-9]{64}$/;
 const safeLimit = (value: number | undefined, fallback: number, max: number): number =>
   Number.isInteger(value) ? Math.min(Math.max(value as number, 1), max) : fallback;
 
-export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promise<void> = async () => undefined): AuthoritativeStorage {
+export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promise<void> = async () => undefined, assertWorkspace: (workspaceId: string) => void = () => undefined): AuthoritativeStorage {
   const mutate = async <T>(input: AuthoritativeMutation, work: (client: PoolClient) => Promise<T>) => {
     if (!input.workspaceId.trim() || !input.operationId.trim() || !SHA256.test(input.requestHash)) {
       throw new Error("Invalid authoritative mutation identity");
     }
+    assertWorkspace(input.workspaceId);
     await ensureReady();
     const client = await pool.connect();
     let transactionOpen = false;
@@ -66,6 +68,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
     try {
       await client.query("BEGIN");
       transactionOpen = true;
+      await ensureWorkspaceRow(client, input.workspaceId);
       await client.query(
         "INSERT INTO storage_operation_receipts(workspace_id,operation_id,request_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
         [input.workspaceId, input.operationId, input.requestHash]
@@ -106,6 +109,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
   return {
     mutate,
     async readDocument<T>(workspaceId: string, namespace: string, key: string) {
+      assertWorkspace(workspaceId);
       await ensureReady();
       const result = await pool.query<{ body: T; version: string }>(
         "SELECT body,version FROM storage_documents WHERE workspace_id=$1 AND namespace=$2 AND document_key=$3",
@@ -127,6 +131,13 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
           [input.workspaceId, input.namespace, input.key, JSON.stringify(input.value), input.operationId, input.expectedVersion]
         );
         if (!written.rows[0]) throw new StorageVersionConflictError(input.expectedVersion);
+        if (input.search !== undefined) {
+          await client.query(
+            `INSERT INTO storage_search_outbox(workspace_id,document_key,operation_id,action,payload)
+             VALUES($1,$2,$3,$4,$5::jsonb) ON CONFLICT(workspace_id,document_key,operation_id) DO NOTHING`,
+            [input.workspaceId, input.search?.key ?? input.key, input.operationId, input.search ? "upsert" : "delete", input.search ? JSON.stringify(input.search) : null]
+          );
+        }
         return Number(written.rows[0].version);
       });
       return { version: result.value, replayed: result.replayed };
@@ -154,6 +165,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       return { sha256: result.value, replayed: result.replayed };
     },
     async readBlob(workspaceId, blobId) {
+      assertWorkspace(workspaceId);
       await ensureReady();
       const result = await pool.query<{ bytes: Buffer; mime: string | null }>(
         "SELECT bytes,mime FROM storage_blob_objects WHERE workspace_id=$1 AND blob_id=$2",
@@ -180,6 +192,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       return { queued: result.value, replayed: result.replayed };
     },
     async sweepBlobGc(workspaceId, limit = 100) {
+      assertWorkspace(workspaceId);
       await ensureReady();
       const client = await pool.connect();
       try {
@@ -188,7 +201,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
           `SELECT q.blob_id FROM storage_blob_gc_queue q
            WHERE q.workspace_id=$1 AND q.gc_after<=now()
              AND NOT EXISTS (SELECT 1 FROM storage_blob_references r WHERE r.workspace_id=q.workspace_id AND r.blob_id=q.blob_id)
-           ORDER BY q.gc_after FOR UPDATE SKIP LOCKED LIMIT $2`,
+           ORDER BY q.gc_after LIMIT $2 FOR UPDATE SKIP LOCKED`,
           [workspaceId, safeLimit(limit, 100, 1000)]
         );
         for (const row of due.rows) {
@@ -224,7 +237,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
         await client.query("BEGIN");
         const pending = await client.query<{ id: string; workspace_id: string; document_key: string; action: string; payload: SearchProjection | null }>(
           `SELECT id,workspace_id,document_key,action,payload FROM storage_search_outbox
-           WHERE processed_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED LIMIT $1`,
+           WHERE processed_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`,
           [safeLimit(limit, 100, 1000)]
         );
         for (const row of pending.rows) {
@@ -251,6 +264,7 @@ export function createAuthoritativeStorage(pool: Pool, ensureReady: () => Promis
       } finally { client.release(); }
     },
     async search(workspaceId, query, limit = 20) {
+      assertWorkspace(workspaceId);
       await ensureReady();
       const result = await pool.query<SearchProjection>(
         `SELECT document_key AS key,type,ref_id AS "refId",title,body,section,type_label AS "typeLabel"
