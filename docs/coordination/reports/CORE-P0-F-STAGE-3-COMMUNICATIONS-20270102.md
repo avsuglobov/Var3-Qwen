@@ -1,0 +1,45 @@
+# CORE P0-F — Stage 3 Communications execution log
+
+**Date:** 2027-01-02  
+**Working branch:** `core/P0-F-COMMUNICATIONS-20270102`  
+**Parent baseline:** `core/P0-F-LEGACY-CUTOVER-20270102` at `989500081250abf7d449857d80450fd4068763e1`  
+**Status:** IN PROGRESS — command primitives added; no route cutover or domain acceptance claimed.
+
+## Scope
+
+Communications includes conversations, durable messages, channel/provider identity, inbound webhook boundaries, outbound delivery, retries, and workers. Every user mutation must use a server-derived Workspace context, TAC, RLS and `executeCommand()`; webhook/worker work must use separately provisioned trusted service principals. Provider network calls are not performed inside a database transaction.
+
+## Implemented in this wave
+
+- Added `web/lib/server/tx/commands/communications.ts`:
+  - `createConversationCommand`: workspace-scoped source/external identity serialization, duplicate rejection, TC UUID identity, legacy projection envelope, audit and outbox.
+  - `updateConversationCommand`: scoped update of mode/status/agent and projection; ownership and provider identity are not patchable.
+  - `appendConversationMessageCommand`: durable `app.messages` child row, conversation update timestamp, audit and outbox in TX-2.
+  - channel normalization maps legacy `site` to `web_widget` and `phone` to `api`, matching the existing physical schema.
+- Added `web/tests/txcore-communications.test.ts` for create, duplicate rejection, update, message append and fail-closed validation.
+- Extended P0-F CI workflow to typecheck and run the Communications command suite alongside CRM/REST/V1 regressions.
+
+## Explicit non-completions / blockers
+
+- No communications API route is switched to these commands yet. Existing conversation CRUD, reply, AI, mail, Telegram, messenger and webhook routes still require route-by-route mapping and gated adapters.
+- Existing physical schema has `app.conversations`, `app.messages`, and `app.channel_messages`, but no first-class `app.channels` entity. Provider channel configuration and credentials currently live in integration bindings/secrets. A channel lifecycle command must be designed against the approved integration-account model; do not invent a parallel channel table or copy secrets into business rows.
+- The current message append command is the authenticated user path. Provider inbound idempotency must be wired to the existing trusted webhook inbox/inbound command flow, not exposed to arbitrary user request payloads.
+- Outbound delivery needs a durable delivery/outbox state machine and provider idempotency strategy. Do not send to providers before a durable command/receipt is committed; do not retry an uncertain provider send without a provider-supported idempotency key or reconciliation rule.
+- Existing legacy conversations embed messages in JSON. Backfill, source-ID mapping, projection parity, attachment/blob references, event history and dual-read comparison are not implemented in this wave.
+- No PG16/17 Communications integration tests or end-to-end route tests have run yet. Unit tests/typecheck CI is pending for this branch.
+- No runtime flags are enabled, no credentials or real principals are provisioned, and no production/staging traffic is switched.
+
+## Acceptance checklist
+
+1. Inventory all communication routes, server actions and workers; identify exact mutation/read paths and provider side effects.
+2. Add tenant-fenced read adapters and route adapters for conversation CRUD and message history.
+3. Add channel lifecycle/configuration commands using approved integration-account bindings, with secrets remaining in the secrets boundary.
+4. Wire inbound webhook events to trusted worker/webhook TAC, transactional inbox dedupe and message/conversation writes.
+5. Add outbound delivery state machine: durable queued/sending/sent/failed/unknown states, leases, bounded retries, provider idempotency/reconciliation, and audit/outbox.
+6. Add PG16/17 tests for user TAC, worker/webhook TAC, RLS, cross-tenant negatives, duplicate provider events, retry/conflict/busy, concurrent conversation creation, append-only message history, and outbox atomicity.
+7. Add route-level feature gates default OFF; compare legacy projections and message ordering before any staging switch.
+8. Update Coordination with exact tested SHA, CI run IDs, PG16/17 evidence and remaining blockers.
+
+## Safety
+
+No legacy writes are removed, no route feature flag is enabled, no provider send is executed by these command specs, no production/staging secrets or principals are created, no PR is merged, and `AIWS_PG_MULTI_PROCESS=1` remains fail-closed.
