@@ -168,3 +168,10 @@ W-4 должен предусмотреть контракты и точки р�
 ## Security and integration activation update — 2027-01-02
 
 Security branch work has implemented OX-0004 bounded dead-letter replay design/implementation, but the latest branch HEAD `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb` still requires exact-HEAD PG16/PG17 and full CI acceptance. AUDIT-008/009 remain open. CORE secret resolution and encrypted Workspace vault provider have passed earlier disposable PG16/PG17 runs, but latest CORE W-4 is pending and consumer cutover remains blocked by approved binding metadata, resolver/RLS negative tests and projection backfill. No production worker, webhook/poller cutover, marketplace, live integration credential or external side effect is enabled.
+
+
+## Current security and integration acceptance — 2027-01-02 11:40 UTC+07
+
+SECURITY exact HEAD `d4e6dd8e1180fe3405cbe97efbc843bde514a8eb` has CI #53248406625, W-4 #53248406571, W-3.1 #53248406621, UI W-4 static #53248406578 and drift #53248406565 SUCCESS; UI audit #53248406581 remains IN_PROGRESS. PR #180 remains open/unmerged. AUDIT-008/009 are not closed by the technical PASS set alone.
+
+CORE's latest HEAD `dcea9577ec2d49d3982f1b6910582364ce10efc0` failed W-4 #53249023366 on both PG16/PG17; no poller/webhook/UI/API cutover or production integration enablement. DESIGN audit #53248452116 is still in progress. Marketplace, live integration credentials, production workers and external side effects remain disabled.
