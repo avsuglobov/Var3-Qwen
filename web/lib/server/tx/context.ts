@@ -130,7 +130,10 @@ export function workerTransactionContextFromTrustedGrant(grant: TrustedWorkerGra
   const sourceTenantId = grant.sourceTenantId;
   const sourceWorkspaceId = grant.sourceWorkspaceId;
   const sourceGenerationEpoch = grant.sourceGenerationEpoch;
-  for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId], ["sourceTenantId", sourceTenantId]] as const) {
+  if (typeof sourceTenantId !== "string" || !UUID_RE.test(sourceTenantId)) {
+    throw new Error("Trusted service grant sourceTenantId must be a canonical UUID");
+  }
+  for (const [label, value] of [["principalId", grant.principalId], ["tenantId", grant.tenantId], ["workspaceId", grant.workspaceId]] as const) {
     if (typeof value !== "string" || !UUID_RE.test(value)) throw new Error("Trusted service grant " + label + " must be a canonical UUID");
   }
   if (typeof sourceWorkspaceId !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(sourceWorkspaceId) ||
