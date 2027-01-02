@@ -1158,10 +1158,13 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       `SELECT has_table_privilege('aiws_rls_helper','app.tenant_integrations','SELECT') AS parent_select,
               has_table_privilege('aiws_rls_helper','app.integration_catalog','SELECT') AS catalog_select,
               has_table_privilege('aiws_rls_helper','app.integration_versions','SELECT') AS version_select,
+              has_column_privilege('aiws_rls_helper','app.tenant_integrations','updated_at','UPDATE') AS parent_lock,
+              has_table_privilege('aiws_rls_helper','app.integration_account_secret_refs','UPDATE') AS secret_binding_update,
               (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid='app.fn_resolve_integration_account(uuid,text,bigint,text,text)'::regprocedure) AS resolver_owner`
     );
     expect(helperPrivileges.rows[0]).toEqual({
-      parent_select: true, catalog_select: true, version_select: true, resolver_owner: "aiws_rls_helper"
+      parent_select: true, catalog_select: true, version_select: true, parent_lock: true,
+      secret_binding_update: true, resolver_owner: "aiws_rls_helper"
     });
     const client = await app.connect();
     try {
