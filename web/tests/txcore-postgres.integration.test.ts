@@ -1613,7 +1613,7 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
 
     const mailEvidence = await admin.query(
       `SELECT
-         (SELECT count(*)::int FROM app.transactional_inbox WHERE tenant_id=$1 AND source='imap' AND external_event_id LIKE 'mailbox-support:INBOX:%') AS inbox_count,
+         (SELECT count(*)::int FROM app.transactional_inbox WHERE tenant_id=$1 AND source='imap' AND external_event_id LIKE 'mailbox-support:%') AS inbox_count,
          (SELECT count(*)::int FROM app.email_messages WHERE workspace_id=$2 AND account_id='mailbox-support') AS email_count,
          (SELECT count(*)::int FROM app.messages WHERE workspace_id=$2 AND data->>'provider'='imap') AS message_count,
          (SELECT count(*)::int FROM app.leads WHERE workspace_id=$2 AND data->>'external_id'='email:customer@example.test') AS lead_count,
