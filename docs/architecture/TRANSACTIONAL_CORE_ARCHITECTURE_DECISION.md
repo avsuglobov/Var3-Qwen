@@ -291,3 +291,34 @@ Webhook/event сначала получает durable identity и фиксиру
 - Любой commit, push, PR, merge или изменение GitHub за пределами явно согласованной документационной задачи требует отдельного разрешения владельца проекта.
 - Перед работой агент обязан прочитать этот документ, SAAS_ROADMAP.md и VAR3_QWEN_TARGET_ARCHITECTURE.md, проверить актуальный main и открытые PR, затем кратко подтвердить, какую версию архитектуры он применяет.
 - При противоречии с историческим C+B remediation plan приоритет имеет этот документ.
+
+## 12. Communications delivery: implementation boundary (2027-01-02)
+
+This section records the verified implementation boundary on branch `core/P0-F-COMMUNICATIONS-20270102`; it does not authorize production enablement.
+
+### 12.1 Implemented in Transactional Core
+
+- Communications conversation and message commands persist tenant/workspace-scoped state through the Transaction Manager.
+- Outbound message append commits the message and a `communications.message.delivery.requested` outbox event atomically.
+- The communications outbox command set includes claim with a bounded lease and claim-token fencing, conditional acknowledgement, and bounded retry/dead-letter handling.
+- These commands establish durable delivery intent and queue primitives. They do **not** by themselves send a provider message.
+
+### 12.2 Existing Telegram path is a separate legacy integration
+
+The currently inspected Telegram webhook route (`web/app/api/hook/telegram/[workspaceId]/[botId]/route.ts`) resolves the mapped Tenant identity, enters the Workspace context, reads the bot from the legacy Telegram secrets block, and validates Telegram's `X-Telegram-Bot-Api-Secret-Token`. The handler then calls the legacy Telegram ingest/auto-reply path. Outbound Telegram delivery uses the legacy bot token and `tgSendOutbound` helper.
+
+The existing generic durable worker in `web/lib/server/outbox.ts` claims rows from `outbound_delivery_outbox` and delivers webhook/export HTTP requests. It is not a consumer of the Transactional Core communications outbox and does not resolve a TC integration-account credential.
+
+Consequently, neither the existing Telegram webhook nor the generic legacy outbox worker is evidence that Transactional Core provider delivery is wired.
+
+### 12.3 Required gates before provider delivery can be enabled
+
+1. Define and approve the provider integration-account binding, including provider identity, Tenant/Workspace ownership, lifecycle/revocation state, and a server-only credential reference. Do not copy raw credentials into message payloads, outbox events, logs, or client-visible configuration.
+2. Implement a secret resolver that accepts only the trusted integration-account identity from the worker's authorized scope; it must not accept Tenant/Workspace identity or credential references from an untrusted webhook/body.
+3. Implement an authenticated provider ingress that resolves Tenant/Workspace from the trusted integration binding, verifies provider signatures/secrets, and durably deduplicates provider event identity before processing.
+4. Implement a TC communications delivery worker that claims and commits a lease before network I/O, resolves credentials after claim, sends outside the database transaction, and acknowledges/fails only with the active claim token.
+5. Define provider-specific idempotency/reconciliation behavior for the ambiguous case where the provider accepts a request but the worker crashes before acknowledgement. Do not claim exactly-once delivery without provider cooperation.
+6. Add PostgreSQL 16/17 integration coverage for invalid authentication, duplicate ingress, cross-Tenant/Workspace isolation, concurrent claims, expired leases, stale acknowledgements, retry exhaustion, credential revocation, and provider idempotency/reconciliation.
+7. Complete legacy-to-TC projection/backfill parity and verify message ordering and attachment/blob handling before routing production traffic.
+
+**Release status:** Communications provider delivery remains incomplete. Keep all related feature flags OFF and the implementation PR in Draft until every applicable gate above is implemented, tested, and reviewed. No production enablement is implied by the presence of outbox commands.
