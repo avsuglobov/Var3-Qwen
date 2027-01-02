@@ -69,9 +69,9 @@ The branch HEAD after these changes is `4537820e26b7df160384878711f71fd73f5c361f
 
 ## Security / cross-branch documentation refresh — 2027-01-02 19:59 +07
 
-Live PR check: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) remains OPEN, UNMERGED, and GitHub reports mergeable=true. Active head is `f8726fb56abd3e4b9f55116669ef14c81d1cc3be` (do not use earlier audit snapshots as current HEAD).
+Live PR check at the time of this evidence snapshot: [#180](https://github.com/avsuglobov/Var3-Qwen/pull/180) was OPEN, UNMERGED, and mergeable=true. `f8726fb56abd3e4b9f55116669ef14c81d1cc3be` is the code-validation SHA for the workflow results below, not the current PR head after this documentation-only update.
 
-Exact-head Actions evidence for `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`:
+Actions evidence bound to code SHA `f8726fb56abd3e4b9f55116669ef14c81d1cc3be` (not to later documentation-only commits):
 - W-4 TC/TX PostgreSQL acceptance (PG16/PG17): SUCCESS — [#53300574854](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574854).
 - W-3.1 Tenant control-plane PostgreSQL integration: SUCCESS — [#53300574899](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574899).
 - Transactional Core security drift-check: SUCCESS — [#53300574878](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53300574878).
@@ -82,3 +82,8 @@ Exact-head Actions evidence for `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`:
 Latest commit `f8726fb56abd3e4b9f55116669ef14c81d1cc3be` changes the W-4 identity-audit migration so migration-owner UPDATE/DELETE attempts are routed through immutable-row triggers; it does not grant INSERT policy. This is source-level evidence, not a substitute for review of the complete migration and role model.
 
 F-1/F-2/F-3 remediation and PostgreSQL test coverage are described in the active SECURITY branch report. W-4 and W-3.1 exact-head suites now pass; the remaining exact-head workflows above are not yet complete. Therefore PR #180 remains **NOT READY TO MERGE** until all required checks finish, the latest migration change is reviewed, and formal security review is recorded. No merge, deployment, production migration, worker activation, or customer-data admission is authorized.
+
+
+## Documentation-only HEAD clarification
+
+This report itself was updated on the active SECURITY branch after the code-validation SHA above. The resulting commit changes documentation only; it does not change application code, SQL, migrations, tests, or workflows. Consequently, the W-4/W-3.1 and other run results above remain evidence for code SHA `f8726fb56abd3e4b9f55116669ef14c81d1cc3be`, not for the later documentation-only HEAD. Re-fetch PR #180 metadata for the live head before any further action. Do not claim exact-current-HEAD CI PASS until fresh runs for that live SHA complete.
