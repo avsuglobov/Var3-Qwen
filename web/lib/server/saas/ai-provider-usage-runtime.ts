@@ -88,7 +88,7 @@ export async function recordAiProviderUsage(input: AiProviderUsageInput): Promis
     `INSERT INTO saas_ai_provider_usage
      (id, tenant_id, user_id, operation_id, category, provider, model,
       prompt_tokens, completion_tokens, total_tokens, usage_unit, usage_amount, outcome, idempotency_key, metadata)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)
      ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
     [
       randomUUID(), context.tenantId, context.userId, normalized.operationId, normalized.category,
