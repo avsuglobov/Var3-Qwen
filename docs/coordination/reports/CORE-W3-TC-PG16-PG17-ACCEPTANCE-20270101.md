@@ -195,3 +195,21 @@ Added `WorkspaceFileIntegrationVaultHandleProvider` over the existing AES-256-GC
 Focused PG16/PG17 suites cover IMAP and Telegram handles, cross-provider and cross-Workspace denial, wrong account key/version, rotated references, stale generations, wrong audience, use-time revocation, one-shot consumption, and handle cleanup. The same run passed the W-3 → W5 DB resolver facade integration using a synthetic vault handle and the full W5/TX/RLS acceptance.
 
 Remaining gates: provision the non-secret reference metadata for each approved real Workspace account/bot and corresponding TC secret references; authoritative backfill for existing TC Lead/Conversation rows without complete projections; then wire consumers to the facade in the mandated order. No poller, webhook or UI/API cutover has occurred. No dual-write, production provisioning or runtime activation. Customer-data admission remains **NO-GO**.
+
+
+## Follow-up — TC poller adapters, blob RLS and provider identity (2027-01-02)
+
+CORE advanced to exact HEAD `16653debd172c6ed9e6f5df612fc49eb3d8b519f`. The W-4 acceptance workflow [#53253547681](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53253547681) completed **SUCCESS** on PostgreSQL 16 and PostgreSQL 17; both jobs passed **36/36 steps**.
+
+Implemented on the CORE branch:
+- Worker scheduler context now carries the verified W-3 generation epoch and clears it on Workspace scope change. The trusted vault callback exposes the verified worker grant/scope only for the lifetime of the credential callback.
+- IMAP SELECT captures `UIDVALIDITY`; a changed epoch does not replay old UIDs. The TC-native mail poller reads/writes account-specific TC cursors, uses a one-shot vault credential, persists inbound mail through TX-2 and is available only behind `AIWS_TXCORE_RUNTIME_ENABLED` plus the separate `AIWS_TXCORE_MAIL_POLLER_ENABLED` gate.
+- Inbound mail/Telegram attachment bytes are excluded from the idempotency JSON payload, SHA-256 addressed, persisted to `app.blobs`, and linked through `app.message_attachments` in the same TX-2 as the inbound domain write.
+- Additive W5 migrations `TC-W5-003` and `TC-W5-004` add exact Workspace worker SELECT/INSERT policies for blobs/attachments and allow Telegram chat ID as a first-class contact identity. TC-0104/0107/0108 reference slices were not modified.
+- Telegram inbound command now matches contacts by chat ID, username or phone. A TC-native Telegram poller adapter and unit tests exist; it is deliberately not wired into the scheduled poller yet.
+
+The W-4 workflow now includes mail, Telegram, TC mail-poller, TC Telegram-poller and Workspace context regressions. The run log confirms the new TC poller tests passed on the same matrix.
+
+### Remaining cutover boundary
+
+This is **adapter implementation and isolated acceptance**, not consumer cutover. `AIWS_TXCORE_RUNTIME_ENABLED` and the mail-specific flag remain disabled. The Telegram TC adapter intentionally fails closed when a batch contains CSAT callbacks until a TC CSAT projection exists; a transactional Outbox delivery worker is also still required before moving AI auto-replies/notifications off direct legacy side effects. TC read compatibility/UI/API and real Workspace provisioning remain open. No production/shared database migration, customer data, real TAC key provisioning, webhook switch or deployment was performed. Customer-data admission remains **NO-GO**.
