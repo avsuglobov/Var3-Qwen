@@ -100,7 +100,7 @@ BEGIN
        OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
        OR NEW.tenant_integration_id IS DISTINCT FROM OLD.tenant_integration_id
        OR NEW.provider IS DISTINCT FROM OLD.provider OR NEW.account_key IS DISTINCT FROM OLD.account_key
-       OR NEW.binding_generation < OLD.binding_generation
+       OR NEW.binding_generation NOT IN (OLD.binding_generation, OLD.binding_generation + 1)
        OR (NEW.status <> OLD.status AND NEW.binding_generation <> OLD.binding_generation + 1) THEN
       RAISE EXCEPTION 'integration account identity is immutable; status changes increment generation'
         USING ERRCODE='23514';
