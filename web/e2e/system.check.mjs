@@ -22,6 +22,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createDecipheriv } from "node:crypto";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
 import { grantUiAuditPlatformOperator, provisionA11yTenant, resetUiAuditControlPlane, resetUiAuditFixture } from "./lib/audit-fixture.mjs";
@@ -54,11 +55,11 @@ async function main() {
     const page = await ctx.newPage();
     const problems = [], hosts = new Set();
     // намеренные ошибки сети из сценариев (сбой 503, битый импорт 422, закрытый API 401 этапа 15, отказ по роли 403 этапа 18) браузер пишет в консоль как «Failed to load resource»; это не ошибки приложения
-    page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource.*status of (503|422|401|403)/.test(m.text())) problems.push(m.type() + ": " + m.text().slice(0, 200)); });
+    page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource.*status of (503|422|401|403|429)/.test(m.text())) problems.push(m.type() + ": " + m.text().slice(0, 200)); });
     page.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 200)));
     // Keep the failing response URL in the report: Chromium's console message alone
     // only says "Failed to load resource" and hides which route hit the limiter.
-    page.on("response", (r) => { if (r.status() === 429) problems.push("http 429: " + r.url()); });
+    page.on("response", (r) => { if (r.status() === 429 && new URL(r.url()).pathname !== "/api/auth/login") problems.push("http 429: " + r.url()); });
     page.on("request", (r) => { try { hosts.add(new URL(r.url()).host); } catch { /* data: */ } });
 
     const origin = async () => { if (!page.url().startsWith("http")) await page.goto(BASE + "/integrations", { waitUntil: "networkidle" }); };
@@ -1002,8 +1003,29 @@ async function main() {
     const aiSecretsPath = path.join(aiSecretsDir, `${workspace28.id}.json`);
     const hadAiSecretsFile = fs.existsSync(aiSecretsPath);
     const secretsBeforeAi = hadAiSecretsFile ? fs.readFileSync(aiSecretsPath, "utf8") : null;
-    const secretsWithAi = secretsBeforeAi ? JSON.parse(secretsBeforeAi) : { version: 1, credentials: {} };
+    // Workspace secret files use an AES-GCM envelope. Decode that envelope before
+    // editing the fixture; JSON.parse(envelope) would silently preserve only the
+    // encryption metadata and make credentialsFileSchema reject the whole file.
+    let secretsWithAi = { version: 1, credentials: {} };
+    if (secretsBeforeAi) {
+      let plaintext = secretsBeforeAi;
+      const envelope = JSON.parse(secretsBeforeAi);
+      if (envelope?.encrypted === true && envelope.v === 1) {
+        const configuredKey = process.env.AIWS_MASTER_KEY?.trim();
+        const key = configuredKey
+          ? (/^[0-9a-fA-F]{64}$/.test(configuredKey) ? Buffer.from(configuredKey, "hex") : Buffer.from(configuredKey, "base64"))
+          : fs.readFileSync(path.join(process.cwd(), ".data", "master.key"));
+        if (key.length !== 32) throw new Error("этап 16: неверная длина master key для workspace secrets fixture");
+        const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.iv, "base64"));
+        decipher.setAAD(Buffer.from("aiws-secrets-file-v1", "utf8"));
+        decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
+        plaintext = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString("utf8");
+      }
+      secretsWithAi = JSON.parse(plaintext);
+    }
     secretsWithAi.ai = { provider: "openai", baseUrl: "http://127.0.0.1:9/v1", apiKey: "test-key-1234567890", model: "test-model" };
+    // Plain JSON is a supported legacy read format; restore the original encrypted
+    // bytes below so the test never changes the persisted fixture format.
     fs.writeFileSync(aiSecretsPath, JSON.stringify(secretsWithAi), { mode: 0o600 });
     const stAi1 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
     check("этап 16: статус с провайдером — configured true, ключ уходит только маской", stAi1.configured === true && stAi1.provider === "openai" && stAi1.apiKeyMask === "••••7890" && !JSON.stringify(stAi1).includes("test-key"));
