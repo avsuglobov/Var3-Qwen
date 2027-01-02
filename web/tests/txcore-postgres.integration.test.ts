@@ -1490,7 +1490,13 @@ const WEBHOOK_KEY_ID = "tac-202701-test-3003";
       subject: "First request", body: "Please contact me.", receivedAt: "2027-01-01T10:00:00.000Z",
       legacyProjection:{sourceAgentId:"agent-sales",stageId:"stage-new",funnelId:"funnel-sales",contactName:"Mail Customer"}
     };
-    const mail = await executeInboundMailCommand(app, inboundWorkerGrant, WORKER_KEY_ID, mailEvent);
+    let mail: Awaited<ReturnType<typeof executeInboundMailCommand>>;
+    try {
+      mail = await executeInboundMailCommand(app, inboundWorkerGrant, WORKER_KEY_ID, mailEvent);
+    } catch (error) {
+      throw new Error("Inbound mail projection diagnostic: " +
+        String((error as {causeMessage?:string})?.causeMessage ?? (error as Error).message));
+    }
     expect(mail.kind).toBe("committed");
     if (mail.kind !== "committed") throw new Error("Expected IMAP command to commit");
     expect(mail.result.duplicate).toBe(false);
