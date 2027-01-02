@@ -102,3 +102,10 @@ P0-E is not complete until:
 ## 5. Immediate next engineering action
 
 After owner decisions for P0-E.0 are recorded, begin P0-E.1 on a disposable PG16/PG17 harness. Do not change the production runtime until the acceptance contract and test harness are reviewed. The current W-4 PG16/PG17 PASS remains valid for the exact CORE branch SHA above, but does not waive this Storage gate.
+
+
+## Addendum — P0-E implementation evidence (2027-01-02)
+
+The 65% aggregate above is the pre-implementation baseline and has **not** been recalculated after P0-E work. Do not quote it as the current score. The P0-E authoritative API, additive migration, real two-process PG16/PG17 harness, blob reference/GC lifecycle, durable search outbox and fail-closed multi-process guard are now implemented and pass [run #53265180664](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53265180664). Staging PITR/restore is green on PG16/PG17 in [run #53264560911](https://github.com/avsuglobov/Var3-Qwen/actions/runs/53264560911).
+
+P0-E is not fully closed: existing synchronous snapshot routes and their legacy blob/search path have not all been migrated to the authoritative API, and production backup/WAL/PITR configuration and target restore remain unperformed. See [CORE P0-E implementation and acceptance](CORE-P0-E-IMPLEMENTATION-AND-ACCEPTANCE-20270102.md) for the exact acceptance evidence and remaining gates.
